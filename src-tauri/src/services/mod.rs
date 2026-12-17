@@ -1,0 +1,11 @@
+pub mod auth;
+pub mod backup_service;
+pub mod bible_service;
+pub mod catalog;
+pub mod setlist_service;
+pub mod songs;
+
+// Backward-compatible module aliases for existing callers and integration tests
+pub use auth as auth_service;
+pub use catalog as catalog_service;
+pub use songs as song_service;

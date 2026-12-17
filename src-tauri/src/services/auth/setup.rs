@@ -1,0 +1,270 @@
+use crate::domain::{
+    ChurchConfig, ProjectorPreferences, SetupInitialResult, SetupStatus, User, UserRole,
+};
+use crate::error::{AppError, AppResult};
+use crate::services::auth::security::{
+    generate_recovery_code, hash_secret, validate_password_strength,
+};
+use crate::services::auth::users::{create_user_internal, get_user_by_uuid, list_active_users};
+use chrono::Utc;
+use rusqlite::{params, Connection, OptionalExtension};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdditionalUserInput {
+    pub username: String,
+    pub display_name: String,
+    pub password: String,
+    pub role: UserRole,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitialSetupInput {
+    pub church_name: String,
+    pub address: Option<String>,
+    pub pastor: Option<String>,
+    pub ccli_number: Option<String>,
+    pub admin_username: String,
+    pub admin_display_name: String,
+    pub admin_password: String,
+    pub additional_users: Vec<AdditionalUserInput>,
+}
+
+pub fn get_church_config(conn: &Connection) -> AppResult<Option<ChurchConfig>> {
+    let config = conn
+        .query_row(
+            "SELECT uuid, nombre, direccion, pastor, ccli_numero, actualizado_en FROM configuracion_iglesia LIMIT 1",
+            [],
+            |row| {
+                Ok(ChurchConfig {
+                    uuid: row.get(0)?,
+                    name: row.get(1)?,
+                    address: row.get(2)?,
+                    pastor: row.get(3)?,
+                    ccli_number: row.get(4)?,
+                    updated_at: row.get(5)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(config)
+}
+
+pub fn get_setup_status(conn: &Connection) -> AppResult<SetupStatus> {
+    let church = get_church_config(conn)?;
+    let admin_count: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM usuarios WHERE rol = 'Administrador' AND activo = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let users = list_active_users(conn)?;
+
+    // Resolve UI theme chosen by the common "Mi Iglesia" account, falling back to church default
+    let church_account_theme: Option<String> = conn
+        .query_row(
+            r#"
+            SELECT p.tema_interfaz
+            FROM preferencias_proyector p
+            INNER JOIN usuarios u ON u.uuid = p.usuario_uuid
+            WHERE u.es_cuenta_iglesia = 1
+            LIMIT 1
+            "#,
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let church_default_theme: Option<String> = conn
+        .query_row(
+            "SELECT tema_interfaz FROM preferencias_proyector WHERE es_predeterminado_iglesia = 1 LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let default_ui_theme = church_account_theme
+        .or(church_default_theme)
+        .unwrap_or_else(|| "system".to_string());
+
+    Ok(SetupStatus {
+        initialized: church.is_some() && admin_count > 0,
+        church,
+        users,
+        cloud_sync_enabled: cfg!(feature = "cloud-sync"),
+        default_ui_theme,
+    })
+}
+
+/// First-run wizard: registers the single local church, automatically creates the
+/// mandatory common Viewer account "Mi Iglesia" (no password by default), creates
+/// the first Administrator (mandatory Argon2id password + unique recovery code),
+/// and optionally creates additional local profiles.
+pub fn run_initial_setup(
+    conn: &Connection,
+    input: InitialSetupInput,
+) -> AppResult<SetupInitialResult> {
+    if get_church_config(conn)?.is_some() {
+        return Err(AppError::Validation(
+            "The church has already been initialized.".to_string(),
+        ));
+    }
+    if input.church_name.trim().is_empty() {
+        return Err(AppError::Validation("Church name is required.".to_string()));
+    }
+    if input.admin_username.trim().is_empty() {
+        return Err(AppError::Validation(
+            "Administrator username is required.".to_string(),
+        ));
+    }
+    validate_password_strength(&input.admin_password)?;
+
+    let now = Utc::now().to_rfc3339();
+    let church_uuid = Uuid::new_v4().to_string();
+    let recovery_code = generate_recovery_code();
+    let recovery_hash = hash_secret(&recovery_code)?;
+
+    conn.execute(
+        r#"
+        INSERT INTO configuracion_iglesia
+            (uuid, nombre, direccion, pastor, ccli_numero, hash_codigo_recuperacion, actualizado_en)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "#,
+        params![
+            church_uuid,
+            input.church_name.trim(),
+            input.address.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            input.pastor.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            input.ccli_number.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            recovery_hash,
+            now
+        ],
+    )?;
+
+    // Create mandatory common account "Mi Iglesia" (Viewer, no password by default)
+    let church_account_uuid = Uuid::new_v4().to_string();
+    conn.execute(
+        r#"
+        INSERT INTO usuarios
+            (uuid, usuario, nombre_visible, hash_contrasena, rol, es_cuenta_iglesia, activo, actualizado_en)
+        VALUES (?1, 'mi_iglesia', 'Mi Iglesia', NULL, 'Visualizador', 1, 1, ?2)
+        "#,
+        params![church_account_uuid, now],
+    )?;
+
+    // Create first Administrator (password mandatory)
+    let admin_uuid = Uuid::new_v4().to_string();
+    let admin_hash = hash_secret(&input.admin_password)?;
+    conn.execute(
+        r#"
+        INSERT INTO usuarios
+            (uuid, usuario, nombre_visible, hash_contrasena, rol, es_cuenta_iglesia, activo, actualizado_en)
+        VALUES (?1, ?2, ?3, ?4, 'Administrador', 0, 1, ?5)
+        "#,
+        params![
+            admin_uuid,
+            input.admin_username.trim().to_lowercase(),
+            input.admin_display_name.trim(),
+            admin_hash,
+            now
+        ],
+    )?;
+
+    // Create church default projector preferences
+    let defaults = ProjectorPreferences::default_for(&church_uuid, true);
+    conn.execute(
+        r#"
+        INSERT INTO preferencias_proyector (
+            usuario_uuid, es_predeterminado_iglesia, tema_interfaz, color_fondo, color_texto,
+            color_acento, fuente, tamano_base_cancion, tamano_base_biblia, negrita,
+            sombra_activa, sombra_color, borde_activo, borde_color, borde_grosor,
+            autoavance_segundos, bucle, mostrar_contador, mostrar_creditos,
+            modo_desborde_himnario, modo_desborde_biblia, ajuste_linea_himnario,
+            fondo_tipo, fondo_overlay_color, fondo_overlay_opacidad, fondo_desenfoque,
+            salvapantallas_tipo, autobloqueo_minutos, actualizado_en
+        ) VALUES (
+            ?1, 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+            ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28
+        )
+        "#,
+        params![
+            defaults.user_uuid,
+            defaults.ui_theme,
+            defaults.background_color,
+            defaults.text_color,
+            defaults.accent_color,
+            defaults.font_family,
+            defaults.song_base_font_size,
+            defaults.bible_base_font_size,
+            defaults.bold as i64,
+            defaults.shadow_enabled as i64,
+            defaults.shadow_color,
+            defaults.stroke_enabled as i64,
+            defaults.stroke_color,
+            defaults.stroke_width,
+            defaults.autoplay_seconds,
+            defaults.loop_enabled as i64,
+            defaults.show_slide_counter as i64,
+            defaults.show_credits as i64,
+            defaults.hymnal_overflow_mode,
+            defaults.bible_overflow_mode,
+            defaults.hymnal_word_wrap as i64,
+            defaults.background_type,
+            defaults.background_overlay_color,
+            defaults.background_overlay_opacity,
+            defaults.background_blur,
+            defaults.screensaver_type,
+            defaults.auto_lock_minutes,
+            now
+        ],
+    )?;
+
+    // Optional additional profiles
+    for extra in input.additional_users {
+        create_user_internal(
+            conn,
+            &extra.username,
+            &extra.display_name,
+            &extra.password,
+            extra.role,
+        )?;
+    }
+
+    let church = get_church_config(conn)?
+        .ok_or_else(|| AppError::Internal("Church missing after insert".into()))?;
+    let church_account = get_user_by_uuid(conn, &church_account_uuid)?;
+    let admin_user = get_user_by_uuid(conn, &admin_uuid)?;
+
+    Ok(SetupInitialResult {
+        church,
+        church_account,
+        admin_user,
+        recovery_code,
+    })
+}
+
+pub fn update_church_config(
+    conn: &Connection,
+    actor: &User,
+    name: &str,
+    address: Option<&str>,
+    pastor: Option<&str>,
+    ccli_number: Option<&str>,
+) -> AppResult<ChurchConfig> {
+    if !actor.role.is_admin() {
+        return Err(AppError::Forbidden(
+            "Only Administrators can update church settings.".to_string(),
+        ));
+    }
+    if name.trim().is_empty() {
+        return Err(AppError::Validation(
+            "Church name cannot be empty.".to_string(),
+        ));
+    }
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "UPDATE configuracion_iglesia SET nombre = ?1, direccion = ?2, pastor = ?3, ccli_numero = ?4, actualizado_en = ?5",
+        params![name.trim(), address, pastor, ccli_number, now],
+    )?;
+    get_church_config(conn)?
+        .ok_or_else(|| AppError::NotFound("Church configuration not found.".into()))
+}

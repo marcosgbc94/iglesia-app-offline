@@ -1,0 +1,248 @@
+import { invoke } from "@tauri-apps/api/core";
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  Author,
+  BibleBook,
+  BibleFavorite,
+  BibleVerse,
+  BibleVersion,
+  ChurchConfig,
+  DashboardStats,
+  KeyboardShortcut,
+  Language,
+  LiveProjectionPayload,
+  MonitorDescriptor,
+  ProjectorPreferences,
+  Setlist,
+  SetupInitialResult,
+  SetupStatus,
+  Song,
+  SongFilter,
+  SongInput,
+  SongLocalMedia,
+  SongSlideInput,
+  SongSummary,
+  SongType,
+  SyncStatusSummary,
+  SystemParameter,
+  Tag,
+  Tone,
+  User,
+  UserRole,
+} from "@/types/models";
+
+export const api = {
+  // Setup & Auth
+  getSetupStatus: () => invoke<SetupStatus>("get_setup_status"),
+  runInitialSetup: (input: {
+    churchName: string;
+    address?: string;
+    pastor?: string;
+    ccliNumber?: string;
+    adminUsername: string;
+    adminDisplayName: string;
+    adminPassword: string;
+    additionalUsers: { username: string; displayName: string; password: string; role: UserRole }[];
+  }) => invoke<SetupInitialResult>("run_initial_setup", { input }),
+  loginUser: (userUuid: string, password?: string) =>
+    invoke<User>("login_user", { userUuid, password: password || null }),
+  logoutUser: () => invoke<void>("logout_user"),
+  getActiveUser: () => invoke<User | null>("get_active_user"),
+  createLocalUser: (username: string, displayName: string, password: string, role: UserRole) =>
+    invoke<User>("create_local_user", { username, displayName, password, role }),
+  listAllUsers: () => invoke<User[]>("list_all_users"),
+  updateLocalUser: (
+    userUuid: string,
+    displayName: string,
+    role: UserRole,
+    activeFlag: boolean,
+    currentPassword?: string | null,
+    newPassword?: string | null
+  ) =>
+    invoke<User>("update_local_user", {
+      userUuid,
+      displayName,
+      role,
+      activeFlag,
+      currentPassword: currentPassword || null,
+      newPassword: newPassword || null,
+    }),
+  setChurchAccountPassword: (newPassword?: string | null) =>
+    invoke<User>("set_church_account_password", { newPassword: newPassword || null }),
+  resetAdminPassword: (adminUsername: string, recoveryCode: string, newPassword: string) =>
+    invoke<User>("reset_admin_password", { adminUsername, recoveryCode, newPassword }),
+  updateChurchConfig: (name: string, address?: string, pastor?: string, ccliNumber?: string) =>
+    invoke<ChurchConfig>("update_church_config", { name, address, pastor, ccliNumber }),
+  updateMyAccount: (displayName: string, currentPassword?: string, newPassword?: string) =>
+    invoke<User>("update_my_account", {
+      displayName,
+      currentPassword: currentPassword || null,
+      newPassword: newPassword || null,
+    }),
+
+  // Songs
+  searchSongs: (filter: SongFilter) => invoke<SongSummary[]>("search_songs", { filter }),
+  getSong: (songUuid: string) => invoke<Song>("get_song", { songUuid }),
+  saveSong: (input: SongInput) => invoke<Song>("save_song", { input }),
+  deleteSong: (songUuid: string) => invoke<void>("delete_song", { songUuid }),
+  restoreSong: (songUuid: string) => invoke<void>("restore_song", { songUuid }),
+  toggleSongFavorite: (songUuid: string) => invoke<boolean>("toggle_song_favorite", { songUuid }),
+  recordSongView: (songUuid: string) => invoke<void>("record_song_view", { songUuid }),
+  saveSlideTimings: (songUuid: string, timings: [string, number][]) =>
+    invoke<void>("save_slide_timings", { songUuid, timings }),
+  parseRawLyrics: (rawText: string) => invoke<SongSlideInput[]>("parse_raw_lyrics", { rawText }),
+  importMigrationPackage: (rawJson: string) => invoke<number>("import_migration_package", { rawJson }),
+
+  // Local Media Library
+  attachSongMedia: (
+    songUuid: string,
+    mediaType: "audio" | "video",
+    sourcePath: string,
+    syncToCloud: boolean
+  ) => invoke<SongLocalMedia>("attach_song_media", { songUuid, mediaType, sourcePath, syncToCloud }),
+  removeSongMedia: (songUuid: string, mediaType: "audio" | "video") =>
+    invoke<void>("remove_song_media", { songUuid, mediaType }),
+  getMediaLibraryUsage: () => invoke<[string, number]>("get_media_library_usage"),
+  openMediaLibraryFolder: () => invoke<string>("open_media_library_folder"),
+
+  // Bible
+  listBibles: (includeInactive = false) => invoke<BibleVersion[]>("list_bibles", { includeInactive }),
+  listBibleBooks: (bibleCode: string) => invoke<BibleBook[]>("list_bible_books", { bibleCode }),
+  getBibleChapter: (bibleCode: string, bookIndex: number, chapter: number) =>
+    invoke<BibleVerse[]>("get_bible_chapter", { bibleCode, bookIndex, chapter }),
+  searchBible: (bibleCode: string, query: string, limit = 50) =>
+    invoke<BibleVerse[]>("search_bible", { bibleCode, query, limit }),
+  importBibleJson: (filePath: string, name?: string, code?: string) =>
+    invoke<string>("import_bible_json", {
+      filePath,
+      name: name || null,
+      code: code || null,
+    }),
+  updateBible: (
+    originalCode: string,
+    code: string,
+    name: string,
+    languageName?: string,
+    attribution?: string,
+    copyrightNotice?: string,
+    activeFlag = true
+  ) =>
+    invoke<BibleVersion>("update_bible", {
+      originalCode,
+      code,
+      name,
+      languageName: languageName || null,
+      attribution: attribution || null,
+      copyrightNotice: copyrightNotice || null,
+      activeFlag,
+    }),
+  setBibleActive: (bibleCode: string, activeFlag: boolean) =>
+    invoke<void>("set_bible_active", { bibleCode, activeFlag }),
+  deleteBible: (bibleCode: string) => invoke<void>("delete_bible", { bibleCode }),
+  listBibleFavorites: () => invoke<BibleFavorite[]>("list_bible_favorites"),
+  addBibleFavorite: (
+    bibleCode: string,
+    bookIndex: number,
+    bookName: string,
+    chapter: number,
+    verse: number,
+    excerpt: string
+  ) =>
+    invoke<BibleFavorite>("add_bible_favorite", {
+      bibleCode,
+      bookIndex,
+      bookName,
+      chapter,
+      verse,
+      excerpt,
+    }),
+  removeBibleFavorite: (favoriteUuid: string) =>
+    invoke<void>("remove_bible_favorite", { favoriteUuid }),
+
+  // Setlists
+  listSetlists: () => invoke<Setlist[]>("list_setlists"),
+  saveSetlist: (input: {
+    uuid?: string;
+    name: string;
+    serviceDate?: string | null;
+    items: { songUuid: string; transposeSemitones: number; notes?: string | null }[];
+  }) => invoke<Setlist>("save_setlist", { input }),
+  deleteSetlist: (setlistUuid: string) => invoke<void>("delete_setlist", { setlistUuid }),
+  exportSetlistWhatsapp: (setlistUuid: string) =>
+    invoke<string>("export_setlist_whatsapp", { setlistUuid }),
+
+  // Catalogs & Preferences
+  listSongTypes: (includeInactive = false, deletedOnly = false) =>
+    invoke<SongType[]>("list_song_types", { includeInactive, deletedOnly }),
+  saveSongType: (uuid: string | null, name: string, active = true) =>
+    invoke<SongType>("save_song_type", { uuid, name, active }),
+  deleteSongType: (uuid: string) => invoke<void>("delete_song_type", { uuid }),
+  restoreSongType: (uuid: string) => invoke<void>("restore_song_type", { uuid }),
+  listLanguages: (includeInactive = false, deletedOnly = false) =>
+    invoke<Language[]>("list_languages", { includeInactive, deletedOnly }),
+  saveLanguage: (uuid: string | null, name: string, active = true) =>
+    invoke<Language>("save_language", { uuid, name, active }),
+  deleteLanguage: (uuid: string) => invoke<void>("delete_language", { uuid }),
+  restoreLanguage: (uuid: string) => invoke<void>("restore_language", { uuid }),
+  listTones: () => invoke<Tone[]>("list_tones"),
+  listAuthors: (includeInactive = false, deletedOnly = false) =>
+    invoke<Author[]>("list_authors", { includeInactive, deletedOnly }),
+  saveAuthor: (uuid: string | null, name: string, active = true) =>
+    invoke<Author>("save_author", { uuid, name, active }),
+  deleteAuthor: (uuid: string) => invoke<void>("delete_author", { uuid }),
+  restoreAuthor: (uuid: string) => invoke<void>("restore_author", { uuid }),
+  listTags: (includeInactive = false, deletedOnly = false) =>
+    invoke<Tag[]>("list_tags", { includeInactive, deletedOnly }),
+  saveTag: (uuid: string | null, name: string, color: string, active = true) =>
+    invoke<Tag>("save_tag", { uuid, name, color, active }),
+  deleteTag: (uuid: string) => invoke<void>("delete_tag", { uuid }),
+  restoreTag: (uuid: string) => invoke<void>("restore_tag", { uuid }),
+  getPreferences: () => invoke<ProjectorPreferences>("get_preferences"),
+  savePreferences: (prefs: ProjectorPreferences, asChurchDefault = false) =>
+    invoke<ProjectorPreferences>("save_preferences", { prefs, asChurchDefault }),
+  resetPreferencesToChurchDefault: () =>
+    invoke<ProjectorPreferences>("reset_preferences_to_church_default"),
+  listKeyboardShortcuts: () => invoke<KeyboardShortcut[]>("list_keyboard_shortcuts"),
+  saveKeyboardShortcuts: (shortcuts: KeyboardShortcut[]) =>
+    invoke<void>("save_keyboard_shortcuts", { shortcuts }),
+  listSystemParameters: () => invoke<SystemParameter[]>("list_system_parameters"),
+  saveSystemParameters: (updates: { key: string; value: string }[]) =>
+    invoke<SystemParameter[]>("save_system_parameters", { updates }),
+  resetSystemParameters: () => invoke<SystemParameter[]>("reset_system_parameters"),
+  getDashboardStats: () => invoke<DashboardStats>("get_dashboard_stats"),
+
+  // Backups
+  exportBackup: (outputPath: string, includeMedia: boolean) =>
+    invoke<number>("export_backup", { outputPath, includeMedia }),
+  importBackup: (inputPath: string) => invoke<void>("import_backup", { inputPath }),
+
+  // Multi-Window & Events
+  listMonitors: () => invoke<MonitorDescriptor[]>("list_monitors"),
+  openProjectorWindow: (preferredMonitor?: string | null, fullscreen = true) =>
+    invoke<void>("open_projector_window", { preferredMonitor: preferredMonitor || null, fullscreen }),
+  closeProjectorWindow: () => invoke<void>("close_projector_window"),
+  openStageWindow: (preferredMonitor?: string | null, fullscreen = false) =>
+    invoke<void>("open_stage_window", { preferredMonitor: preferredMonitor || null, fullscreen }),
+  closeStageWindow: () => invoke<void>("close_stage_window"),
+  getDisplayWindowsStatus: () => invoke<[boolean, boolean]>("get_display_windows_status"),
+  broadcastProjectionState: (payload: LiveProjectionPayload) =>
+    invoke<void>("broadcast_projection_state", { payload }).catch(() => {
+      // Fallback when running in pure web preview
+      return emit("projection:state-updated", payload).catch(() => {});
+    }),
+  broadcastScrollSync: (scrollRatio: number) =>
+    invoke<void>("broadcast_scroll_sync", { scrollRatio }).catch(() => {}),
+  listenProjectionState: (handler: (payload: LiveProjectionPayload) => void): Promise<UnlistenFn> =>
+    listen<LiveProjectionPayload>("projection:state-updated", (event) => handler(event.payload)),
+  listenScrollSync: (handler: (ratio: number) => void): Promise<UnlistenFn> =>
+    listen<number>("projection:scroll-sync", (event) => handler(event.payload)),
+  requestProjectionSync: () => emit("projection:request-sync", {}).catch(() => {}),
+  listenProjectionSyncRequest: (handler: () => void): Promise<UnlistenFn> =>
+    listen("projection:request-sync", () => handler()),
+  listenDisplayWindowsChanged: (handler: (status: [boolean, boolean]) => void): Promise<UnlistenFn> =>
+    listen<[boolean, boolean]>("display:windows-changed", (event) => handler(event.payload)),
+
+  // Cloud Sync (Feature Flag)
+  getSyncStatus: () => invoke<SyncStatusSummary>("get_sync_status"),
+  exitApp: () => invoke<void>("exit_app"),
+};

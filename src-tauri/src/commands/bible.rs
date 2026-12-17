@@ -1,0 +1,143 @@
+use crate::domain::{BibleBook, BibleFavorite, BibleVerse, BibleVersion};
+use crate::error::AppResult;
+use crate::services::bible_service;
+use crate::state::AppState;
+use std::path::PathBuf;
+use tauri::State;
+
+#[tauri::command]
+pub fn list_bibles(
+    state: State<'_, AppState>,
+    include_inactive: bool,
+) -> AppResult<Vec<BibleVersion>> {
+    state.with_session(|conn, user| {
+        bible_service::list_bibles(conn, include_inactive && user.role.is_admin())
+    })
+}
+
+#[tauri::command]
+pub fn list_bible_books(
+    state: State<'_, AppState>,
+    bible_code: String,
+) -> AppResult<Vec<BibleBook>> {
+    state.with_session(|conn, _| bible_service::list_bible_books(conn, &bible_code))
+}
+
+#[tauri::command]
+pub fn get_bible_chapter(
+    state: State<'_, AppState>,
+    bible_code: String,
+    book_index: i64,
+    chapter: i64,
+) -> AppResult<Vec<BibleVerse>> {
+    state.with_session(|conn, _| {
+        bible_service::get_chapter_verses(conn, &bible_code, book_index, chapter)
+    })
+}
+
+#[tauri::command]
+pub fn search_bible(
+    state: State<'_, AppState>,
+    bible_code: String,
+    query: String,
+    limit: Option<i64>,
+) -> AppResult<Vec<BibleVerse>> {
+    state.with_session(|conn, _| {
+        bible_service::search_bible_verses(conn, &bible_code, &query, limit.unwrap_or(50))
+    })
+}
+
+#[tauri::command]
+pub fn import_bible_json(
+    state: State<'_, AppState>,
+    file_path: String,
+    name: Option<String>,
+    code: Option<String>,
+) -> AppResult<String> {
+    state.with_admin(|conn, admin| {
+        bible_service::import_bible_file_with_metadata(
+            conn,
+            admin,
+            &PathBuf::from(file_path),
+            &state.bibles_dir,
+            name.as_deref(),
+            code.as_deref(),
+        )
+    })
+}
+
+#[tauri::command]
+pub fn update_bible(
+    state: State<'_, AppState>,
+    original_code: String,
+    code: String,
+    name: String,
+    language_name: Option<String>,
+    attribution: Option<String>,
+    copyright_notice: Option<String>,
+    active_flag: bool,
+) -> AppResult<BibleVersion> {
+    state.with_admin(|conn, admin| {
+        bible_service::update_bible_metadata(
+            conn,
+            admin,
+            &original_code,
+            &code,
+            &name,
+            language_name.as_deref(),
+            attribution.as_deref(),
+            copyright_notice.as_deref(),
+            active_flag,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn set_bible_active(
+    state: State<'_, AppState>,
+    bible_code: String,
+    active_flag: bool,
+) -> AppResult<()> {
+    state.with_admin(|conn, admin| {
+        bible_service::set_bible_active(conn, admin, &bible_code, active_flag)
+    })
+}
+
+#[tauri::command]
+pub fn delete_bible(state: State<'_, AppState>, bible_code: String) -> AppResult<()> {
+    state.with_admin(|conn, admin| bible_service::delete_bible(conn, admin, &bible_code))
+}
+
+#[tauri::command]
+pub fn list_bible_favorites(state: State<'_, AppState>) -> AppResult<Vec<BibleFavorite>> {
+    state.with_session(|conn, user| bible_service::list_bible_favorites(conn, user))
+}
+
+#[tauri::command]
+pub fn add_bible_favorite(
+    state: State<'_, AppState>,
+    bible_code: String,
+    book_index: i64,
+    book_name: String,
+    chapter: i64,
+    verse: i64,
+    excerpt: String,
+) -> AppResult<BibleFavorite> {
+    state.with_session(|conn, user| {
+        bible_service::add_bible_favorite(
+            conn,
+            user,
+            &bible_code,
+            book_index,
+            &book_name,
+            chapter,
+            verse,
+            &excerpt,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn remove_bible_favorite(state: State<'_, AppState>, favorite_uuid: String) -> AppResult<()> {
+    state.with_session(|conn, user| bible_service::remove_bible_favorite(conn, user, &favorite_uuid))
+}

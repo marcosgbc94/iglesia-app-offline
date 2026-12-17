@@ -1,0 +1,294 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --accent-primary-light: 208 100% 41%;
+    --accent-primary-dark: 208 96% 56%;
+
+    --background: 225 32% 95%;
+    --foreground: 224 42% 14%;
+    --chrome: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 42% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 42% 14%;
+    --primary: var(--accent-primary-light);
+    --primary-foreground: 0 0% 100%;
+    --secondary: 225 28% 93%;
+    --secondary-foreground: 224 42% 14%;
+    --muted: 225 24% 94%;
+    --muted-foreground: 220 14% 48%;
+    --accent: 225 28% 92%;
+    --accent-foreground: 224 42% 14%;
+    --destructive: 0 84% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 225 22% 90%;
+    --input: 225 22% 88%;
+    --ring: var(--accent-primary-light);
+    --radius: 0.65rem;
+  }
+
+  .dark {
+    --background: 228 28% 7%;
+    --foreground: 215 35% 96%;
+    --chrome: 228 24% 11%;
+    --card: 228 22% 14.5%;
+    --card-foreground: 215 35% 96%;
+    --popover: 228 21% 18.5%;
+    --popover-foreground: 215 35% 96%;
+    --primary: var(--accent-primary-dark);
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 20% 20%;
+    --secondary-foreground: 215 35% 96%;
+    --muted: 226 20% 18%;
+    --muted-foreground: 218 16% 64%;
+    --accent: 226 20% 22%;
+    --accent-foreground: 215 35% 96%;
+    --destructive: 0 68% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 226 18% 21%;
+    --input: 226 18% 24%;
+    --ring: var(--accent-primary-dark);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+  }
+}
+
+@layer utilities {
+  .bg-chrome {
+    background-color: hsl(var(--chrome));
+  }
+}
+
+@layer components {
+  .page-shell {
+    @apply h-full w-full p-6 flex flex-col gap-5 overflow-hidden bg-transparent;
+  }
+  .surface-card {
+    @apply rounded-2xl border bg-card shadow-sm overflow-hidden;
+  }
+  .surface-card-header {
+    @apply min-h-[60px] px-5 py-3 border-b flex items-center justify-between gap-4 shrink-0;
+  }
+  .surface-card-footer {
+    @apply px-5 py-3.5 border-t flex items-center justify-end gap-2 shrink-0;
+  }
+  .surface-table-header {
+    @apply px-5 py-2.5 border-b bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0;
+  }
+  .icon-pill {
+    @apply rounded-xl bg-primary/15 text-primary ring-1 ring-primary/20 flex items-center justify-center shrink-0;
+  }
+}
+
+/* Smooth shadcn/ui overlay & drawer animations (no external plugin required) */
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ui-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ui-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes ui-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.96);
+  }
+}
+@keyframes ui-sheet-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes ui-sheet-out-right {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+@keyframes ui-sheet-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-100% - 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes ui-sheet-out-left {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(-100% - 1rem));
+  }
+}
+@keyframes ui-sheet-in-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(calc(100% + 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-sheet-out-bottom {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(100% + 1rem));
+  }
+}
+@keyframes ui-sheet-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-100% - 1rem));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes ui-sheet-out-top {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-100% - 1rem));
+  }
+}
+
+.ui-overlay[data-state="open"] {
+  animation: ui-fade-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-overlay[data-state="closed"] {
+  animation: ui-fade-out 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ui-dialog-content[data-state="open"] {
+  animation: ui-dialog-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-dialog-content[data-state="closed"] {
+  animation: ui-dialog-out 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.ui-sheet-right[data-state="open"] {
+  animation: ui-sheet-in-right 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-right[data-state="closed"] {
+  animation: ui-sheet-out-right 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-left[data-state="open"] {
+  animation: ui-sheet-in-left 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-left[data-state="closed"] {
+  animation: ui-sheet-out-left 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-bottom[data-state="open"] {
+  animation: ui-sheet-in-bottom 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-bottom[data-state="closed"] {
+  animation: ui-sheet-out-bottom 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-top[data-state="open"] {
+  animation: ui-sheet-in-top 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.ui-sheet-top[data-state="closed"] {
+  animation: ui-sheet-out-top 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Offline bundled font stacks (local font files can be placed in public/fonts/) */
+.font-projection-system {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.font-projection-montserrat {
+  font-family: "Montserrat", system-ui, sans-serif;
+}
+.font-projection-jakarta {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+.font-projection-lato {
+  font-family: "Lato", system-ui, sans-serif;
+}
+.font-projection-lora {
+  font-family: "Lora", Georgia, serif;
+}
+.font-projection-outfit {
+  font-family: "Outfit", system-ui, sans-serif;
+}
+.font-projection-dancing {
+  font-family: "Dancing Script", cursive;
+}
+.font-projection-changa {
+  font-family: "Changa One", Impact, sans-serif;
+}
+
+/* Subtle custom scrollbars for internal panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.5);
+}

@@ -1,0 +1,85 @@
+import React, { useEffect, useState } from "react";
+import { api } from "@/lib/tauriApi";
+import { DEFAULT_PREFERENCES } from "@/stores/useProjectionStore";
+import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
+import type { LiveProjectionPayload } from "@/types/models";
+
+const INITIAL_PAYLOAD: LiveProjectionPayload = {
+  source: "none",
+  panicMode: "screensaver",
+  currentSlide: null,
+  nextSlide: null,
+  slideIndex: 0,
+  totalSlides: 0,
+  transposeSemitones: 0,
+  songTitle: null,
+  songTone: null,
+  preferences: DEFAULT_PREFERENCES,
+};
+
+export const ProjectorWindow: React.FC = () => {
+  const [payload, setPayload] = useState<LiveProjectionPayload>(INITIAL_PAYLOAD);
+  const [scrollRatio, setScrollRatio] = useState(0);
+  const [cursorHidden, setCursorHidden] = useState(false);
+
+  // Listen for live state updates and scroll sync from Operator window
+  useEffect(() => {
+    let unlistenState: (() => void) | undefined;
+    let unlistenScroll: (() => void) | undefined;
+
+    api.listenProjectionState((next) => {
+      setPayload(next);
+      setScrollRatio(0);
+    }).then((fn) => {
+      unlistenState = fn;
+      // Immediately ask the Operator window for the current live state
+      void api.requestProjectionSync();
+    });
+
+    api.listenScrollSync((ratio) => {
+      setScrollRatio(ratio);
+    }).then((fn) => {
+      unlistenScroll = fn;
+    });
+
+    return () => {
+      unlistenState?.();
+      unlistenScroll?.();
+    };
+  }, []);
+
+  // Auto-hide mouse cursor after 2.5s of inactivity
+  useEffect(() => {
+    let timer = window.setTimeout(() => setCursorHidden(true), 2500);
+    const onMove = () => {
+      setCursorHidden(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setCursorHidden(true), 2500);
+    };
+    window.addEventListener("mousemove", onMove);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  // Screen Wake Lock while projecting
+  useEffect(() => {
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+    };
+    nav.wakeLock?.request("screen").then((lock) => {
+      wakeLock = lock;
+    }).catch(() => {});
+    return () => {
+      wakeLock?.release().catch(() => {});
+    };
+  }, []);
+
+  return (
+    <div className={`w-screen h-screen overflow-hidden ${cursorHidden ? "cursor-none" : ""}`}>
+      <ProjectionCanvas payload={payload} scrollRatio={scrollRatio} />
+    </div>
+  );
+};

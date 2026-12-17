@@ -1,0 +1,337 @@
+use crate::db::bible_adapters::BibleAdapterRegistry;
+use crate::db::text_normalizer;
+use crate::error::AppResult;
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use std::path::Path;
+use uuid::Uuid;
+
+const BUNDLED_RV1909_JSON: &str = include_str!("../../resources/rv1909_bundled.json");
+
+pub fn seed_reference_catalogs(conn: &Connection) -> AppResult<()> {
+    let now = Utc::now().to_rfc3339();
+
+    let default_song_types = ["Alabanza", "Adoración", "Himno", "Coro", "Mix", "Nota"];
+    for name in default_song_types {
+        conn.execute(
+            "INSERT OR IGNORE INTO tipos_cancion (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
+            params![Uuid::new_v4().to_string(), name, now],
+        )?;
+    }
+
+    let default_languages = ["Español", "Inglés"];
+    for name in default_languages {
+        conn.execute(
+            "INSERT OR IGNORE INTO idiomas (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
+            params![Uuid::new_v4().to_string(), name, now],
+        )?;
+    }
+
+    let default_tones = [
+        ("C", 1),
+        ("C#", 2),
+        ("D", 3),
+        ("D#", 4),
+        ("E", 5),
+        ("F", 6),
+        ("F#", 7),
+        ("G", 8),
+        ("G#", 9),
+        ("A", 10),
+        ("A#", 11),
+        ("B", 12),
+    ];
+    for (name, order) in default_tones {
+        conn.execute(
+            "INSERT OR IGNORE INTO tonos (nombre, orden, activo) VALUES (?1, ?2, 1)",
+            params![name, order],
+        )?;
+    }
+
+    Ok(())
+}
+
+/// Ensures `parametros_sistema` exists and seeds default system parameters idempotently.
+pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS parametros_sistema (
+            clave TEXT PRIMARY KEY,
+            categoria TEXT NOT NULL,
+            nombre TEXT NOT NULL,
+            descripcion TEXT NOT NULL,
+            tipo_valor TEXT NOT NULL CHECK (tipo_valor IN ('number', 'boolean', 'string', 'select')),
+            valor TEXT NOT NULL,
+            valor_por_defecto TEXT NOT NULL,
+            opciones_json TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+        "#,
+    )?;
+
+    let now = Utc::now().to_rfc3339();
+    let defaults: &[(&str, &str, &str, &str, &str, &str, Option<&str>)] = &[
+        (
+            "paginacion_himnario",
+            "Listados",
+            "Canciones por página en Himnario",
+            "Cantidad de canciones mostradas por página en el listado principal del Himnario.",
+            "number",
+            "20",
+            None,
+        ),
+        (
+            "paginacion_biblia",
+            "Listados",
+            "Lecturas por página en Biblia",
+            "Cantidad de lecturas abiertas mostradas por página en el módulo de Biblia.",
+            "number",
+            "10",
+            None,
+        ),
+        (
+            "max_lecturas_biblia_abiertas",
+            "Listados",
+            "Máximo de lecturas bíblicas abiertas",
+            "Límite simultáneo de lecturas abiertas permitidas en la pantalla de Biblia.",
+            "number",
+            "8",
+            None,
+        ),
+        (
+            "paginacion_catalogos",
+            "Listados",
+            "Registros por página en Catálogos",
+            "Cantidad por defecto de registros por página en Autores, Etiquetas, Idiomas y Tipos.",
+            "number",
+            "10",
+            None,
+        ),
+        (
+            "limite_busqueda_biblia",
+            "Búsqueda",
+            "Límite de resultados de búsqueda bíblica (FTS5)",
+            "Máximo de versículos devueltos por consulta en el buscador offline de Biblia.",
+            "number",
+            "50",
+            None,
+        ),
+        (
+            "autoavance_segundos_defecto",
+            "Proyección",
+            "Segundos por defecto de Autoplay",
+            "Intervalo inicial entre diapositivas cuando no hay tiempos grabados.",
+            "number",
+            "8",
+            None,
+        ),
+        (
+            "mostrar_portada_cancion",
+            "Proyección",
+            "Mostrar diapositiva de portada al inicio",
+            "Inserta automáticamente una diapositiva de portada con el título al proyectar canciones.",
+            "boolean",
+            "true",
+            None,
+        ),
+        (
+            "mostrar_fin_cancion",
+            "Proyección",
+            "Mostrar diapositiva FIN al concluir",
+            "Agrega una diapositiva de cierre al final de cada canción (excepto notas).",
+            "boolean",
+            "true",
+            None,
+        ),
+        (
+            "prefijo_codigo_cancion_defecto",
+            "Catálogo",
+            "Prefijo de código por defecto",
+            "Letra inicial usada al generar códigos automáticos cuando el título no contiene letras.",
+            "string",
+            "X",
+            None,
+        ),
+        (
+            "max_respaldos_previos",
+            "Respaldos",
+            "Máximo de respaldos automáticos pre-migración",
+            "Número de copias de seguridad rotativas conservadas en la carpeta de respaldos.",
+            "number",
+            "5",
+            None,
+        ),
+        (
+            "autobloqueo_minutos_defecto",
+            "Seguridad",
+            "Auto-bloqueo por inactividad por defecto (minutos)",
+            "Minutos de inactividad para perfiles nuevos (0 desactiva el bloqueo automático).",
+            "number",
+            "0",
+            None,
+        ),
+        (
+            "exigir_clave_fuerte",
+            "Seguridad",
+            "Bloquear contraseñas débiles en todo el sistema",
+            "Impide registrar o cambiar contraseñas clasificadas como débiles en cualquier pantalla.",
+            "boolean",
+            "true",
+            None,
+        ),
+        (
+            "estilo_barra_inferior_defecto",
+            "Interfaz",
+            "Estilo por defecto de la barra inferior",
+            "Apariencia inicial de la barra reproductora en vivo para nuevos usuarios.",
+            "select",
+            "blue_glass",
+            Some(r#"["blue_glass","dark_glass","violet_glass","emerald_glass","amber_glass","accent_glass"]"#),
+        ),
+    ];
+
+    for (key, category, name, description, value_type, default_val, options) in defaults {
+        conn.execute(
+            r#"
+            INSERT OR IGNORE INTO parametros_sistema (
+                clave, categoria, nombre, descripcion, tipo_valor, valor, valor_por_defecto, opciones_json, actualizado_en
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7, ?8)
+            "#,
+            params![key, category, name, description, value_type, default_val, options, now],
+        )?;
+    }
+
+    Ok(())
+}
+
+pub fn seed_bundled_rv1909(conn: &Connection) -> AppResult<()> {
+    let exists: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM biblias WHERE codigo = 'RV1909'",
+        [],
+        |row| row.get(0),
+    )?;
+    if exists > 0 {
+        return Ok(());
+    }
+    index_bible_from_json(conn, BUNDLED_RV1909_JSON, Some("RV1909"), None)?;
+    Ok(())
+}
+
+/// Parses and indexes a Bible JSON string into SQLite (`biblias`, `biblia_libros`,
+/// `biblia_versiculos`, and `biblia_versiculos_fts`) using `BibleAdapterRegistry`.
+pub fn index_bible_from_json(
+    conn: &Connection,
+    raw_json: &str,
+    fallback_code: Option<&str>,
+    local_json_path: Option<&Path>,
+) -> AppResult<String> {
+    index_bible_from_json_with_overrides(conn, raw_json, fallback_code, None, None, local_json_path)
+}
+
+pub fn index_bible_from_json_with_overrides(
+    conn: &Connection,
+    raw_json: &str,
+    fallback_code: Option<&str>,
+    override_code: Option<&str>,
+    override_name: Option<&str>,
+    local_json_path: Option<&Path>,
+) -> AppResult<String> {
+    let registry = BibleAdapterRegistry::new();
+    let mut parsed = registry.parse_json(raw_json, fallback_code)?;
+    if let Some(custom_code) = override_code.map(str::trim).filter(|s| !s.is_empty()) {
+        parsed.code = custom_code.to_uppercase();
+    }
+    if let Some(custom_name) = override_name.map(str::trim).filter(|s| !s.is_empty()) {
+        parsed.name = custom_name.to_string();
+    }
+    let now = Utc::now().to_rfc3339();
+    let path_str = local_json_path.map(|p| p.to_string_lossy().to_string());
+
+    conn.execute(
+        "DELETE FROM biblia_versiculos_fts WHERE biblia_codigo = ?1",
+        params![&parsed.code],
+    )?;
+    conn.execute(
+        "DELETE FROM biblia_versiculos WHERE biblia_codigo = ?1",
+        params![&parsed.code],
+    )?;
+    conn.execute(
+        "DELETE FROM biblia_libros WHERE biblia_codigo = ?1",
+        params![&parsed.code],
+    )?;
+
+    conn.execute(
+        r#"
+        INSERT INTO biblias (
+            codigo, nombre, idioma_nombre, ruta_json_local, formato,
+            tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10)
+        ON CONFLICT(codigo) DO UPDATE SET
+            nombre = excluded.nombre,
+            idioma_nombre = excluded.idioma_nombre,
+            ruta_json_local = excluded.ruta_json_local,
+            formato = excluded.formato,
+            tiene_titulos = excluded.tiene_titulos,
+            es_dominio_publico = excluded.es_dominio_publico,
+            atribucion = excluded.atribucion,
+            aviso_copyright = excluded.aviso_copyright,
+            activa = 1,
+            actualizado_en = excluded.actualizado_en
+        "#,
+        params![
+            parsed.code,
+            parsed.name,
+            parsed.language_name,
+            path_str,
+            parsed.format,
+            parsed.has_titles as i64,
+            parsed.is_public_domain as i64,
+            parsed.attribution,
+            parsed.copyright_notice,
+            now
+        ],
+    )?;
+
+    for book in &parsed.books {
+        conn.execute(
+            "INSERT INTO biblia_libros (biblia_codigo, libro_indice, nombre, testamento, total_capitulos) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![&parsed.code, book.book_index, &book.name, &book.testament, book.total_chapters],
+        )?;
+    }
+
+    let mut insert_verse = conn.prepare(
+        "INSERT INTO biblia_versiculos (biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )?;
+    let mut insert_fts = conn.prepare(
+        "INSERT INTO biblia_versiculos_fts (biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )?;
+
+    for verse in &parsed.verses {
+        insert_verse.execute(params![
+            &parsed.code,
+            verse.book_index,
+            &verse.book_name,
+            verse.chapter,
+            verse.verse,
+            &verse.section_title,
+            &verse.text
+        ])?;
+        let norm_title = verse
+            .section_title
+            .as_deref()
+            .map(text_normalizer::normalize_for_search)
+            .unwrap_or_default();
+        let norm_text = text_normalizer::normalize_for_search(&verse.text);
+        insert_fts.execute(params![
+            &parsed.code,
+            verse.book_index,
+            &verse.book_name,
+            verse.chapter,
+            verse.verse,
+            norm_title,
+            norm_text
+        ])?;
+    }
+
+    Ok(parsed.code)
+}

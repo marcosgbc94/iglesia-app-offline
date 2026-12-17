@@ -1,0 +1,105 @@
+pub mod bible_adapters;
+pub mod schema;
+pub mod seeds;
+pub mod text_normalizer;
+
+pub use schema::{apply_migrations, CURRENT_SCHEMA_VERSION};
+pub use seeds::{
+    ensure_system_parameters_table_and_seed, index_bible_from_json,
+    index_bible_from_json_with_overrides, seed_bundled_rv1909, seed_reference_catalogs,
+};
+
+use crate::error::AppResult;
+use chrono::Utc;
+use rusqlite::Connection;
+use std::fs;
+use std::path::PathBuf;
+
+pub struct DatabaseManager {
+    db_path: Option<PathBuf>,
+    backup_dir: Option<PathBuf>,
+}
+
+impl DatabaseManager {
+    pub fn new(db_path: PathBuf, backup_dir: PathBuf) -> Self {
+        Self {
+            db_path: Some(db_path),
+            backup_dir: Some(backup_dir),
+        }
+    }
+
+    pub fn in_memory() -> Self {
+        Self {
+            db_path: None,
+            backup_dir: None,
+        }
+    }
+
+    pub fn open_and_migrate(&self) -> AppResult<Connection> {
+        let conn = match &self.db_path {
+            Some(path) => {
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                Connection::open(path)?
+            }
+            None => Connection::open_in_memory()?,
+        };
+
+        // Configure WAL mode, foreign keys, and busy timeout
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "busy_timeout", 5000)?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+
+        let existing_version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if existing_version < CURRENT_SCHEMA_VERSION {
+            self.create_rotating_pre_migration_backup()?;
+            apply_migrations(&conn)?;
+            seed_reference_catalogs(&conn)?;
+            seed_bundled_rv1909(&conn)?;
+            conn.pragma_update(None, "user_version", CURRENT_SCHEMA_VERSION)?;
+        }
+
+        crate::services::song_service::backfill_missing_song_codes(&conn)?;
+        ensure_system_parameters_table_and_seed(&conn)?;
+
+        Ok(conn)
+    }
+
+    /// Creates an automatic silent backup in `app_data_dir/backups/` before applying
+    /// schema migrations, retaining only the latest 5 copies.
+    fn create_rotating_pre_migration_backup(&self) -> AppResult<()> {
+        let (Some(db_path), Some(backup_dir)) = (&self.db_path, &self.backup_dir) else {
+            return Ok(());
+        };
+        if !db_path.exists() {
+            return Ok(());
+        }
+
+        fs::create_dir_all(backup_dir)?;
+        let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
+        let backup_file = backup_dir.join(format!("himnario_pre_migration_{}.sqlite", timestamp));
+        fs::copy(db_path, &backup_file)?;
+
+        let mut backups: Vec<PathBuf> = fs::read_dir(backup_dir)?
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.starts_with("himnario_pre_migration_") && s.ends_with(".sqlite"))
+                    .unwrap_or(false)
+            })
+            .collect();
+
+        backups.sort();
+        while backups.len() > 5 {
+            if let Some(oldest) = backups.first().cloned() {
+                let _ = fs::remove_file(oldest);
+                backups.remove(0);
+            }
+        }
+
+        Ok(())
+    }
+}

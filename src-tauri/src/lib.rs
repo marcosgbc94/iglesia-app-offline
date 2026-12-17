@@ -1,0 +1,126 @@
+pub mod commands;
+pub mod db;
+pub mod domain;
+pub mod error;
+pub mod media;
+pub mod models;
+pub mod services;
+pub mod state;
+pub mod sync;
+pub mod windows;
+
+use crate::db::DatabaseManager;
+use crate::state::AppState;
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .setup(|app| {
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .expect("Failed to resolve app_data_dir");
+            let db_path = app_data_dir.join("himnario.sqlite");
+            let backup_dir = app_data_dir.join("backups");
+            let bibles_dir = app_data_dir.join("bibles");
+            let default_media_dir = app
+                .path()
+                .document_dir()
+                .unwrap_or_else(|_| app_data_dir.clone())
+                .join("HimnarioBiblioteca");
+
+            let manager = DatabaseManager::new(db_path.clone(), backup_dir);
+            let conn = manager
+                .open_and_migrate()
+                .expect("Failed to initialize SQLite database");
+
+            app.manage(AppState::new(conn, db_path, bibles_dir, default_media_dir));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_setup_status,
+            commands::run_initial_setup,
+            commands::login_user,
+            commands::logout_user,
+            commands::get_active_user,
+            commands::create_local_user,
+            commands::list_all_users,
+            commands::update_local_user,
+            commands::set_church_account_password,
+            commands::reset_admin_password,
+            commands::update_church_config,
+            commands::update_my_account,
+            commands::search_songs,
+            commands::get_song,
+            commands::save_song,
+            commands::delete_song,
+            commands::restore_song,
+            commands::toggle_song_favorite,
+            commands::record_song_view,
+            commands::save_slide_timings,
+            commands::parse_raw_lyrics,
+            commands::import_migration_package,
+            commands::attach_song_media,
+            commands::remove_song_media,
+            commands::get_media_library_usage,
+            commands::open_media_library_folder,
+            commands::list_bibles,
+            commands::list_bible_books,
+            commands::get_bible_chapter,
+            commands::search_bible,
+            commands::import_bible_json,
+            commands::update_bible,
+            commands::set_bible_active,
+            commands::delete_bible,
+            commands::list_bible_favorites,
+            commands::add_bible_favorite,
+            commands::remove_bible_favorite,
+            commands::list_setlists,
+            commands::save_setlist,
+            commands::delete_setlist,
+            commands::export_setlist_whatsapp,
+            commands::list_song_types,
+            commands::save_song_type,
+            commands::delete_song_type,
+            commands::restore_song_type,
+            commands::list_languages,
+            commands::save_language,
+            commands::delete_language,
+            commands::restore_language,
+            commands::list_tones,
+            commands::list_authors,
+            commands::save_author,
+            commands::delete_author,
+            commands::restore_author,
+            commands::list_tags,
+            commands::save_tag,
+            commands::delete_tag,
+            commands::restore_tag,
+            commands::get_preferences,
+            commands::save_preferences,
+            commands::reset_preferences_to_church_default,
+            commands::list_keyboard_shortcuts,
+            commands::save_keyboard_shortcuts,
+            commands::list_system_parameters,
+            commands::save_system_parameters,
+            commands::reset_system_parameters,
+            commands::get_dashboard_stats,
+            commands::export_backup,
+            commands::import_backup,
+            commands::list_monitors,
+            commands::open_projector_window,
+            commands::close_projector_window,
+            commands::open_stage_window,
+            commands::close_stage_window,
+            commands::get_display_windows_status,
+            commands::broadcast_projection_state,
+            commands::broadcast_scroll_sync,
+            commands::get_sync_status,
+            commands::exit_app,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Himnario Desktop");
+}

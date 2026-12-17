@@ -1,0 +1,420 @@
+export type UserRole = "Administrator" | "Editor" | "Viewer";
+
+export interface ChurchConfig {
+  uuid: string;
+  name: string;
+  address?: string | null;
+  pastor?: string | null;
+  ccliNumber?: string | null;
+  updatedAt: string;
+}
+
+export interface User {
+  uuid: string;
+  username: string;
+  displayName: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  motherLastName?: string | null;
+  role: UserRole;
+  isChurchAccount: boolean;
+  hasPassword: boolean;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface SetupStatus {
+  initialized: boolean;
+  church: ChurchConfig | null;
+  users: User[];
+  cloudSyncEnabled: boolean;
+  defaultUiTheme?: "light" | "dark" | "system";
+}
+
+export interface SetupInitialResult {
+  church: ChurchConfig;
+  churchAccount: User;
+  adminUser: User;
+  recoveryCode: string;
+}
+
+export interface SongType {
+  uuid: string;
+  name: string;
+  active: boolean;
+  songCount: number;
+  deletedAt?: string | null;
+  deletedByName?: string | null;
+  updatedAt: string;
+}
+
+export interface Language {
+  uuid: string;
+  name: string;
+  active: boolean;
+  songCount: number;
+  deletedAt?: string | null;
+  deletedByName?: string | null;
+  updatedAt: string;
+}
+
+export interface Tone {
+  id: number;
+  name: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface Author {
+  uuid: string;
+  name: string;
+  active: boolean;
+  songCount: number;
+  deletedAt?: string | null;
+  deletedByName?: string | null;
+  updatedAt: string;
+}
+
+export interface Tag {
+  uuid: string;
+  name: string;
+  color: string;
+  active: boolean;
+  songCount: number;
+  deletedAt?: string | null;
+  deletedByName?: string | null;
+  updatedAt: string;
+}
+
+export interface SongSlide {
+  uuid: string;
+  songUuid: string;
+  sortOrder: number;
+  section: string;
+  text: string;
+  chordText?: string | null;
+  hasChords: boolean;
+  durationSeconds?: number | null;
+  mixTitle?: string | null;
+  tone?: string | null;
+}
+
+export interface SongLocalMedia {
+  id: number;
+  songUuid: string;
+  mediaType: "audio" | "video";
+  relativePath: string;
+  originalFilename: string;
+  sizeBytes: number;
+  syncToCloud: boolean;
+  updatedAt: string;
+}
+
+export interface Song {
+  uuid: string;
+  code?: string | null;
+  title: string;
+  songTypeUuid?: string | null;
+  songTypeName?: string | null;
+  languageUuid?: string | null;
+  languageName?: string | null;
+  toneId?: number | null;
+  toneName?: string | null;
+  number?: string | null;
+  page?: string | null;
+  notes?: string | null;
+  isMix: boolean;
+  isNote: boolean;
+  isDraft: boolean;
+  visible: boolean;
+  editable: boolean;
+  deletable: boolean;
+  active: boolean;
+  publicDomain: boolean;
+  copyright?: string | null;
+  ccliSong?: string | null;
+  videoUrl?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
+  modifiedBy?: string | null;
+  modifiedAt: string;
+  views: number;
+  version: number;
+  updatedAt: string;
+  syncStatus: string;
+  isFavorite: boolean;
+  authors: Author[];
+  tags: Tag[];
+  slides: SongSlide[];
+  localMedia: SongLocalMedia[];
+}
+
+export interface SongSummary {
+  uuid: string;
+  code?: string | null;
+  title: string;
+  songTypeUuid?: string | null;
+  songTypeName?: string | null;
+  languageUuid?: string | null;
+  toneId?: number | null;
+  toneName?: string | null;
+  number?: string | null;
+  page?: string | null;
+  isMix: boolean;
+  isNote: boolean;
+  isDraft: boolean;
+  visible: boolean;
+  active: boolean;
+  views: number;
+  isFavorite: boolean;
+  authorsLabel: string;
+  tags: Tag[];
+  deletedAt?: string | null;
+  deletedByName?: string | null;
+  updatedAt: string;
+}
+
+export interface SongFilter {
+  query?: string;
+  songTypeUuid?: string;
+  languageUuid?: string;
+  toneId?: number;
+  tagUuid?: string;
+  favoritesOnly?: boolean;
+  includeDrafts?: boolean;
+  includeDeleted?: boolean;
+}
+
+export interface SongSlideInput {
+  uuid?: string;
+  sortOrder: number;
+  section: string;
+  text: string;
+  chordText?: string | null;
+  durationSeconds?: number | null;
+  mixTitle?: string | null;
+  tone?: string | null;
+}
+
+export interface SongInput {
+  uuid?: string;
+  code?: string | null;
+  title: string;
+  songTypeUuid?: string | null;
+  languageUuid?: string | null;
+  toneId?: number | null;
+  number?: string | null;
+  page?: string | null;
+  notes?: string | null;
+  isMix: boolean;
+  isNote: boolean;
+  isDraft: boolean;
+  visible: boolean;
+  editable: boolean;
+  deletable: boolean;
+  publicDomain: boolean;
+  copyright?: string | null;
+  ccliSong?: string | null;
+  videoUrl?: string | null;
+  authorNames: string[];
+  tagUuids: string[];
+  slides: SongSlideInput[];
+}
+
+export interface BibleVersion {
+  code: string;
+  name: string;
+  languageName: string;
+  localJsonPath?: string | null;
+  format: "legacy_books" | "only_bible_flat";
+  hasTitles: boolean;
+  isPublicDomain: boolean;
+  attribution?: string | null;
+  copyrightNotice?: string | null;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface BibleBook {
+  id: number;
+  bibleCode: string;
+  bookIndex: number;
+  name: string;
+  testament: "AT" | "NT";
+  totalChapters: number;
+}
+
+export interface BibleVerse {
+  id: number;
+  bibleCode: string;
+  bookIndex: number;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  sectionTitle?: string | null;
+  text: string;
+}
+
+export interface BibleFavorite {
+  uuid: string;
+  userUuid: string;
+  bibleCode: string;
+  bookIndex: number;
+  bookName: string;
+  chapterIndex: number;
+  chapter: number;
+  verseIndex: number;
+  verse: number;
+  excerpt: string;
+  createdAt: string;
+}
+
+export interface SetlistItem {
+  uuid: string;
+  setlistUuid: string;
+  sortOrder: number;
+  songUuid: string;
+  songTitle: string;
+  toneName?: string | null;
+  transposeSemitones: number;
+  notes?: string | null;
+}
+
+export interface Setlist {
+  uuid: string;
+  name: string;
+  serviceDate?: string | null;
+  publicToken?: string | null;
+  createdBy?: string | null;
+  updatedAt: string;
+  syncStatus: string;
+  items: SetlistItem[];
+}
+
+export type LiveBarStyleId =
+  | "blue_glass"
+  | "dark_glass"
+  | "violet_glass"
+  | "emerald_glass"
+  | "amber_glass"
+  | "accent_glass";
+
+export interface ProjectorPreferences {
+  userUuid: string;
+  isChurchDefault: boolean;
+  uiTheme: "light" | "dark" | "system";
+  backgroundColor: string;
+  textColor: string;
+  accentColor: string;
+  fontFamily: string;
+  songBaseFontSize: number;
+  bibleBaseFontSize: number;
+  bold: boolean;
+  shadowEnabled: boolean;
+  shadowColor: string;
+  strokeEnabled: boolean;
+  strokeColor: string;
+  strokeWidth: number;
+  autoplaySeconds: number;
+  loopEnabled: boolean;
+  showSlideCounter: boolean;
+  showCredits: boolean;
+  hymnalOverflowMode: "auto_fit" | "auto_paginate" | "scroll_sync";
+  bibleOverflowMode: "auto_paginate" | "scroll_sync";
+  hymnalWordWrap: boolean;
+  backgroundType: "solid" | "image" | "video";
+  backgroundPath?: string | null;
+  backgroundOverlayColor: string;
+  backgroundOverlayOpacity: number;
+  backgroundBlur: number;
+  screensaverType: "solid" | "image" | "video";
+  screensaverPath?: string | null;
+  localMediaDir?: string | null;
+  projectorMonitor?: string | null;
+  stageMonitor?: string | null;
+  autoLockMinutes: number;
+  liveBarStyle: LiveBarStyleId;
+  updatedAt: string;
+}
+
+export interface KeyboardShortcut {
+  action: string;
+  shortcut: string;
+}
+
+export interface DashboardStats {
+  totalSongs: number;
+  totalSongTypes: number;
+  totalAuthors: number;
+  totalTags: number;
+  distributionByType: { label: string; count: number }[];
+  topSongs: { uuid: string; title: string; views: number }[];
+  topTones: { label: string; count: number }[];
+  recentSongs: { uuid: string; title: string; createdAt: string }[];
+  draftSongs?: number | null;
+  hiddenSongs?: number | null;
+  deletedSongs?: number | null;
+  totalSetlists?: number | null;
+  totalLocalMediaBytes?: number | null;
+  totalUsers?: number | null;
+}
+
+export interface MonitorDescriptor {
+  name: string;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  scaleFactor: number;
+  isPrimary: boolean;
+}
+
+export interface SystemParameter {
+  key: string;
+  category: string;
+  name: string;
+  description: string;
+  valueType: "number" | "boolean" | "string" | "select";
+  value: string;
+  defaultValue: string;
+  optionsJson?: string | null;
+  updatedAt: string;
+}
+
+export interface SyncStatusSummary {
+  enabled: boolean;
+  state: string;
+  pendingChanges: number;
+  lastPulledAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface PresentationSlide {
+  id: string;
+  kind: "cover" | "lyric" | "end" | "bible" | "note";
+  section?: string;
+  title?: string;
+  subtitle?: string;
+  text: string;
+  chordText?: string | null;
+  tone?: string | null;
+  durationSeconds?: number | null;
+  subPageIndex?: number;
+  subPageTotal?: number;
+  footerCredits?: string | null;
+}
+
+export type ProjectionPanicMode = "normal" | "blackout" | "clear_text" | "screensaver";
+
+export interface LiveProjectionPayload {
+  source: "song" | "bible" | "none";
+  panicMode: ProjectionPanicMode;
+  currentSlide: PresentationSlide | null;
+  nextSlide: PresentationSlide | null;
+  slideIndex: number;
+  totalSlides: number;
+  transposeSemitones: number;
+  songTitle?: string | null;
+  songTone?: string | null;
+  preferences: ProjectorPreferences;
+}
