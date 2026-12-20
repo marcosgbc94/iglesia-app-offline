@@ -1,6 +1,6 @@
 use crate::domain::{
-    Author, DashboardStats, KeyboardShortcut, Language, ProjectorPreferences, SongType,
-    SystemParameter, SystemParameterUpdate, Tag, Tone,
+    Author, DashboardStats, KeyboardShortcut, Language, ProjectorPreferences, ProjectorStyleInput,
+    ProjectorStylePreset, SongType, SystemParameter, SystemParameterUpdate, Tag, Tone,
 };
 use crate::error::AppResult;
 use crate::services::catalog;
@@ -190,6 +190,24 @@ pub fn reset_preferences_to_church_default(
     state: State<'_, AppState>,
 ) -> AppResult<ProjectorPreferences> {
     state.with_session(|conn, user| catalog::reset_preferences_to_church_default(conn, user))
+}
+
+#[tauri::command]
+pub fn list_projector_styles(state: State<'_, AppState>) -> AppResult<Vec<ProjectorStylePreset>> {
+    state.with_session(|conn, user| catalog::list_projector_styles(conn, &user.uuid))
+}
+
+#[tauri::command]
+pub fn save_projector_style(
+    state: State<'_, AppState>,
+    input: ProjectorStyleInput,
+) -> AppResult<ProjectorStylePreset> {
+    state.with_session(|conn, user| catalog::save_projector_style(conn, user, input))
+}
+
+#[tauri::command]
+pub fn delete_projector_style(state: State<'_, AppState>, style_uuid: String) -> AppResult<()> {
+    state.with_session(|conn, user| catalog::delete_projector_style(conn, user, &style_uuid))
 }
 
 #[tauri::command]

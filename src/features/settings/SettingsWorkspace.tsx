@@ -33,7 +33,7 @@ import {
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
-import { formatBytes } from "@/lib/utils";
+import { formatBytes, formatLocalDateTimeEs } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
@@ -45,9 +45,17 @@ import {
   getSavedAccentPalette,
   type AccentPaletteId,
 } from "@/lib/theme";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -76,7 +84,14 @@ import {
   useShortcutsStore,
   type ShortcutActionId,
 } from "@/stores/useShortcutsStore";
-import type { BibleVersion, MonitorDescriptor, SystemParameter, User, UserRole } from "@/types/models";
+import type {
+  BibleVersion,
+  Language,
+  MonitorDescriptor,
+  SystemParameter,
+  User,
+  UserRole,
+} from "@/types/models";
 
 type SettingsSectionId =
   | "appearance"
@@ -135,6 +150,7 @@ export const SettingsWorkspace: React.FC = () => {
   }, [recordingAction, setShortcutRecordingGlobal]);
   const [accentPalette, setAccentPalette] = useState<AccentPaletteId>(() => getSavedAccentPalette());
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
+  const [languages, setLanguages] = useState<Language[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
   const [mediaUsage, setMediaUsage] = useState<[string, number]>(["", 0]);
@@ -173,7 +189,10 @@ export const SettingsWorkspace: React.FC = () => {
   const [importBibleOpen, setImportBibleOpen] = useState(false);
   const [importBibleName, setImportBibleName] = useState("");
   const [importBibleCode, setImportBibleCode] = useState("");
+  const [importBibleLanguage, setImportBibleLanguage] = useState("Español");
   const [importBibleFilePath, setImportBibleFilePath] = useState("");
+  const [importBibleLicenseType, setImportBibleLicenseType] = useState<"dominio_publico" | "licenciada">("dominio_publico");
+  const [importBibleCertified, setImportBibleCertified] = useState(false);
   const [importingBible, setImportingBible] = useState(false);
 
   // Edit Bible Modal state
@@ -187,14 +206,16 @@ export const SettingsWorkspace: React.FC = () => {
   const [savingBible, setSavingBible] = useState(false);
 
   const reloadAll = async () => {
-    const [bb, usersList, mons, usage, paramsList] = await Promise.all([
+    const [bb, langs, usersList, mons, usage, paramsList] = await Promise.all([
       api.listBibles(isAdmin),
+      api.listLanguages().catch(() => []),
       isAdmin ? api.listAllUsers().catch(() => []) : api.getSetupStatus().then((s) => s.users),
       api.listMonitors().catch(() => []),
       api.getMediaLibraryUsage().catch(() => ["", 0] as [string, number]),
       isAdmin ? api.listSystemParameters().catch(() => []) : Promise.resolve([]),
     ]);
     setBibles(bb);
+    setLanguages(langs);
     setUsers(usersList);
     setMonitors(mons);
     setMediaUsage(usage);
@@ -284,6 +305,8 @@ export const SettingsWorkspace: React.FC = () => {
     setImportBibleName("");
     setImportBibleCode("");
     setImportBibleFilePath("");
+    setImportBibleLicenseType("dominio_publico");
+    setImportBibleCertified(false);
     setImportBibleOpen(true);
   };
 
@@ -1076,8 +1099,14 @@ export const SettingsWorkspace: React.FC = () => {
                     parámetro conserva su valor por defecto para restablecerlo cuando lo necesites.
                   </p>
                   <Input
+                    data-global-search="true"
                     leftIcon={<Search />}
-                    groupClassName="w-60 rounded-full"
+                    rightAddon={
+                      <InputGroupAddon align="inline-end">
+                        <ShortcutKbd combo={shortcuts.focus_search} />
+                      </InputGroupAddon>
+                    }
+                    groupClassName="w-64 rounded-full"
                     value={paramSearch}
                     onChange={(e) => setParamSearch(e.target.value)}
                     placeholder="Filtrar parámetros..."
@@ -1108,131 +1137,146 @@ export const SettingsWorkspace: React.FC = () => {
                   }
 
                   const categories = Array.from(new Set(filtered.map((p) => p.category)));
-                  return categories.map((category) => (
-                    <div key={category} className="space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        {category}
-                      </div>
-                      <div className="rounded-xl border divide-y divide-border/60 overflow-hidden">
-                        {filtered
-                          .filter((p) => p.category === category)
-                          .map((param) => {
-                            const val = paramDrafts[param.key] ?? param.value;
-                            const isModifiedFromDefault = val !== param.defaultValue;
-                            let selectOptions: string[] = [];
-                            if (param.valueType === "select" && param.optionsJson) {
-                              try {
-                                selectOptions = JSON.parse(param.optionsJson) as string[];
-                              } catch {
-                                selectOptions = [];
-                              }
-                            }
+                  return (
+                    <Accordion
+                      type="multiple"
+                      defaultValue={[]}
+                      value={q ? categories : undefined}
+                    >
+                      {categories.map((category) => {
+                        const categoryParams = filtered.filter((p) => p.category === category);
+                        return (
+                          <AccordionItem key={category} value={category}>
+                            <AccordionTrigger>
+                              <span>{category}</span>
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+                                {categoryParams.length}
+                              </span>
+                            </AccordionTrigger>
+                            <AccordionContent className="p-0 space-y-0">
+                              <div className="divide-y divide-border/60 bg-background/60">
+                                {categoryParams.map((param) => {
+                                  const val = paramDrafts[param.key] ?? param.value;
+                                  const isModifiedFromDefault = val !== param.defaultValue;
+                                  let selectOptions: string[] = [];
+                                  if (param.valueType === "select" && param.optionsJson) {
+                                    try {
+                                      selectOptions = JSON.parse(param.optionsJson) as string[];
+                                    } catch {
+                                      selectOptions = [];
+                                    }
+                                  }
 
-                            return (
-                              <div
-                                key={param.key}
-                                className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-accent/30 transition-colors"
-                              >
-                                <div className="min-w-0 flex-1 space-y-0.5">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="font-semibold text-xs">{param.name}</span>
-                                    <code className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground font-mono">
-                                      {param.key}
-                                    </code>
-                                  </div>
-                                  <p className="text-[11px] text-muted-foreground leading-snug">
-                                    {param.description}
-                                  </p>
-                                  <div className="flex items-center gap-2 pt-0.5 text-[10.5px] text-muted-foreground">
-                                    <span>
-                                      Por defecto:{" "}
-                                      <strong className="font-mono text-foreground/80">
-                                        {param.defaultValue}
-                                      </strong>
-                                    </span>
-                                    {isModifiedFromDefault && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setParamDrafts((prev) => ({
-                                            ...prev,
-                                            [param.key]: param.defaultValue,
-                                          }))
-                                        }
-                                        className="text-primary hover:underline inline-flex items-center gap-0.5"
-                                      >
-                                        <RotateCcw className="h-2.5 w-2.5" /> Restaurar
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="shrink-0 w-44 flex items-center justify-end">
-                                  {param.valueType === "boolean" ? (
-                                    <Switch
-                                      checked={val === "true"}
-                                      onCheckedChange={(checked) =>
-                                        setParamDrafts((prev) => ({
-                                          ...prev,
-                                          [param.key]: checked ? "true" : "false",
-                                        }))
-                                      }
-                                      aria-label={param.name}
-                                    />
-                                  ) : param.valueType === "select" ? (
-                                    <Select
-                                      value={val}
-                                      onValueChange={(next) =>
-                                        setParamDrafts((prev) => ({
-                                          ...prev,
-                                          [param.key]: next,
-                                        }))
-                                      }
+                                  return (
+                                    <div
+                                      key={param.key}
+                                      className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-accent/30 transition-colors"
                                     >
-                                      <SelectTrigger className="w-44">
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {selectOptions.map((opt) => (
-                                          <SelectItem key={opt} value={opt}>
-                                            {LIVE_BAR_STYLES.find((s) => s.id === opt)?.label ?? opt}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  ) : param.valueType === "number" ? (
-                                    <Input
-                                      leftIcon={<Hash />}
-                                      type="number"
-                                      groupClassName="w-32"
-                                      value={val}
-                                      onChange={(e) =>
-                                        setParamDrafts((prev) => ({
-                                          ...prev,
-                                          [param.key]: e.target.value,
-                                        }))
-                                      }
-                                    />
-                                  ) : (
-                                    <Input
-                                      leftIcon={<SlidersHorizontal />}
-                                      groupClassName="w-44"
-                                      value={val}
-                                      onChange={(e) =>
-                                        setParamDrafts((prev) => ({
-                                          ...prev,
-                                          [param.key]: e.target.value,
-                                        }))
-                                      }
-                                    />
-                                  )}
-                                </div>
+                                      <div className="min-w-0 flex-1 space-y-0.5">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="font-semibold text-xs">{param.name}</span>
+                                          <code className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground font-mono">
+                                            {param.key}
+                                          </code>
+                                        </div>
+                                        <p className="text-[11px] text-muted-foreground leading-snug">
+                                          {param.description}
+                                        </p>
+                                        <div className="flex items-center gap-2 pt-0.5 text-[10.5px] text-muted-foreground">
+                                          <span>
+                                            Por defecto:{" "}
+                                            <strong className="font-mono text-foreground/80">
+                                              {param.defaultValue}
+                                            </strong>
+                                          </span>
+                                          {isModifiedFromDefault && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setParamDrafts((prev) => ({
+                                                  ...prev,
+                                                  [param.key]: param.defaultValue,
+                                                }))
+                                              }
+                                              className="text-primary hover:underline inline-flex items-center gap-0.5"
+                                            >
+                                              <RotateCcw className="h-2.5 w-2.5" /> Restaurar
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="shrink-0 w-44 flex items-center justify-end">
+                                        {param.valueType === "boolean" ? (
+                                          <Switch
+                                            checked={val === "true"}
+                                            onCheckedChange={(checked) =>
+                                              setParamDrafts((prev) => ({
+                                                ...prev,
+                                                [param.key]: checked ? "true" : "false",
+                                              }))
+                                            }
+                                            aria-label={param.name}
+                                          />
+                                        ) : param.valueType === "select" ? (
+                                          <Select
+                                            value={val}
+                                            onValueChange={(next) =>
+                                              setParamDrafts((prev) => ({
+                                                ...prev,
+                                                [param.key]: next,
+                                              }))
+                                            }
+                                          >
+                                            <SelectTrigger className="w-44">
+                                              <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {selectOptions.map((opt) => (
+                                                <SelectItem key={opt} value={opt}>
+                                                  {LIVE_BAR_STYLES.find((s) => s.id === opt)
+                                                    ?.label ?? opt}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        ) : param.valueType === "number" ? (
+                                          <Input
+                                            leftIcon={<Hash />}
+                                            type="number"
+                                            groupClassName="w-32"
+                                            value={val}
+                                            onChange={(e) =>
+                                              setParamDrafts((prev) => ({
+                                                ...prev,
+                                                [param.key]: e.target.value,
+                                              }))
+                                            }
+                                          />
+                                        ) : (
+                                          <Input
+                                            leftIcon={<SlidersHorizontal />}
+                                            groupClassName="w-44"
+                                            value={val}
+                                            onChange={(e) =>
+                                              setParamDrafts((prev) => ({
+                                                ...prev,
+                                                [param.key]: e.target.value,
+                                              }))
+                                            }
+                                          />
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  ));
+                            </AccordionContent>
+                          </AccordionItem>
+                        );
+                      })}
+                    </Accordion>
+                  );
                 })()}
               </div>
 
@@ -1308,11 +1352,25 @@ export const SettingsWorkspace: React.FC = () => {
                   bibles.map((b) => (
                     <div key={b.code} className="px-5 py-3 grid grid-cols-[1fr_130px_110px_88px] items-center gap-2 hover:bg-accent/40 transition-colors">
                       <div className="min-w-0">
-                        <div className="font-semibold truncate">
-                          {b.name} <span className="text-muted-foreground">({b.code})</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold truncate">
+                            {b.name} <span className="text-muted-foreground">({b.code})</span>
+                          </span>
+                          <Badge
+                            variant={b.isPublicDomain ? "secondary" : "outline"}
+                            className="text-[10px] shrink-0"
+                          >
+                            {b.isPublicDomain ? "Dominio público" : "Licenciada"}
+                          </Badge>
                         </div>
                         {b.attribution && (
                           <div className="text-[11px] text-muted-foreground truncate">{b.attribution}</div>
+                        )}
+                        {b.certifiedAt && (
+                          <div className="text-[10.5px] text-muted-foreground truncate">
+                            Certificada el {formatLocalDateTimeEs(b.certifiedAt)}
+                            {b.certifiedByName ? ` por ${b.certifiedByName}` : ""}
+                          </div>
                         )}
                       </div>
                       <div className="text-[11px] text-muted-foreground font-mono">{b.format}</div>
@@ -1349,18 +1407,40 @@ export const SettingsWorkspace: React.FC = () => {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            title="Eliminar Biblia"
+                            title="Eliminar Biblia permanentemente"
                             onClick={async () => {
+                              const isLicensed =
+                                !b.isPublicDomain || b.licenseType === "licenciada";
                               const ok = await confirmAction({
-                                title: `¿Eliminar Biblia ${b.name}?`,
-                                description: "Se eliminará esta versión de la base de datos local y su índice FTS5.",
-                                confirmLabel: "Eliminar",
+                                title: isLicensed
+                                  ? `¿Eliminar permanentemente la Biblia con licencia "${b.name}"?`
+                                  : `¿Eliminar permanentemente la Biblia "${b.name}"?`,
+                                description: isLicensed
+                                  ? "Esta acción borrará por completo todos los rastros de esta Biblia del equipo: su archivo JSON en bibles/licensed/, todos sus libros y versículos, el índice de búsqueda FTS5 y TODOS los favoritos guardados por los usuarios de esta versión. Esta operación es irreversible y asegura que no queden copias locales sin licencia."
+                                  : "Se eliminarán permanentemente el archivo JSON local, todos sus libros y versículos, el índice de búsqueda FTS5 y los favoritos guardados de esta versión. Esta acción no se puede deshacer.",
+                                confirmLabel: isLicensed
+                                  ? "Eliminar todo permanentemente"
+                                  : "Eliminar permanentemente",
                                 variant: "destructive",
                               });
                               if (!ok) return;
-                              await api.deleteBible(b.code);
-                              notifySuccess("Biblia eliminada", `${b.name} fue eliminada del índice local.`);
-                              await reloadAll();
+                              try {
+                                await api.deleteBible(b.code);
+                                // Close any open Bible readings referencing this deleted version
+                                const { bibleReadings, closeBibleReading } = useAppStore.getState();
+                                for (const r of bibleReadings) {
+                                  if (r.bibleCode === b.code) {
+                                    closeBibleReading(r.id);
+                                  }
+                                }
+                                notifySuccess(
+                                  "Biblia eliminada por completo",
+                                  `${b.name}, sus versículos, favoritos y archivo local fueron eliminados.`
+                                );
+                                await reloadAll();
+                              } catch (err) {
+                                showErrorDialog("No se pudo eliminar la Biblia", err);
+                              }
                             }}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1759,10 +1839,19 @@ export const SettingsWorkspace: React.FC = () => {
             className="space-y-3.5"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!importBibleName.trim() || !importBibleCode.trim() || !importBibleFilePath) return;
+              if (
+                !importBibleName.trim() ||
+                !importBibleCode.trim() ||
+                !importBibleFilePath ||
+                !importBibleCertified
+              )
+                return;
+              const isPublic = importBibleLicenseType === "dominio_publico";
               const ok = await confirmAction({
                 title: `¿Importar Biblia "${importBibleName.trim()}" (${importBibleCode.trim().toUpperCase()})?`,
-                description: "Se copiará el archivo JSON a la biblioteca local y se indexarán todos sus versículos en FTS5.",
+                description: isPublic
+                  ? "Se guardará en la carpeta de Biblias de dominio público (bibles/public/), se registrará tu certificación con fecha y hora, y se indexará en FTS5."
+                  : "Se guardará en la carpeta separada de Biblias con licencia (bibles/licensed/), se registrará tu certificación con fecha y hora, y se indexará en FTS5.",
                 confirmLabel: "Importar",
               });
               if (!ok) return;
@@ -1771,7 +1860,10 @@ export const SettingsWorkspace: React.FC = () => {
                 const code = await api.importBibleJson(
                   importBibleFilePath,
                   importBibleName.trim(),
-                  importBibleCode.trim().toUpperCase()
+                  importBibleCode.trim().toUpperCase(),
+                  isPublic,
+                  importBibleCertified,
+                  importBibleLanguage || undefined
                 );
                 setImportBibleOpen(false);
                 notifySuccess("Biblia importada", `La versión ${code} fue indexada en FTS5.`);
@@ -1783,7 +1875,7 @@ export const SettingsWorkspace: React.FC = () => {
               }
             }}
           >
-            <div className="grid grid-cols-[1fr_120px] gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="import-bible-name">Nombre de la Biblia *</Label>
                 <Input
@@ -1810,15 +1902,43 @@ export const SettingsWorkspace: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="import-bible-lang">Idioma *</Label>
+              <Select value={importBibleLanguage} onValueChange={setImportBibleLanguage}>
+                <SelectTrigger id="import-bible-lang" className="h-8 text-xs">
+                  <SelectValue placeholder="Seleccionar idioma" />
+                </SelectTrigger>
+                <SelectContent>
+                  {importBibleLanguage &&
+                    !languages.some((l) => l.name === importBibleLanguage) && (
+                      <SelectItem value={importBibleLanguage} className="text-xs">
+                        {importBibleLanguage}
+                      </SelectItem>
+                    )}
+                  {languages.map((lang) => (
+                    <SelectItem key={lang.uuid} value={lang.name} className="text-xs">
+                      {lang.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5 min-w-0">
               <Label>Archivo JSON *</Label>
-              <div className="rounded-xl border border-dashed border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
+              <div className="rounded-xl border border-dashed border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
+                <div className="min-w-0 flex-1 overflow-hidden">
                   {importBibleFilePath ? (
                     <>
-                      <div className="text-xs font-semibold truncate">
+                      <div
+                        className="text-xs font-semibold truncate"
+                        title={importBibleFilePath.split(/[\\/]/).pop()}
+                      >
                         {importBibleFilePath.split(/[\\/]/).pop()}
                       </div>
-                      <div className="text-[11px] text-muted-foreground truncate font-mono">
+                      <div
+                        className="text-[11px] text-muted-foreground truncate font-mono"
+                        title={importBibleFilePath}
+                      >
                         {importBibleFilePath}
                       </div>
                     </>
@@ -1832,12 +1952,74 @@ export const SettingsWorkspace: React.FC = () => {
                   type="button"
                   size="sm"
                   variant="outlinePrimary"
+                  className="shrink-0"
                   onClick={handlePickBibleJsonFile}
                   disabled={importingBible}
                 >
                   <Upload className="h-3.5 w-3.5" /> Seleccionar
                 </Button>
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Tipo de licencia y almacenamiento *</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportBibleLicenseType("dominio_publico");
+                    setImportBibleCertified(false);
+                  }}
+                  className={`rounded-xl border p-2.5 text-left transition-all ${
+                    importBibleLicenseType === "dominio_publico"
+                      ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                      : "border-border bg-background hover:border-primary/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <Globe className="h-3.5 w-3.5 text-primary" /> Dominio Público
+                  </div>
+                  <div className="text-[10.5px] text-muted-foreground mt-0.5">
+                    Se guarda en <code className="font-mono">bibles/public/</code>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportBibleLicenseType("licenciada");
+                    setImportBibleCertified(false);
+                  }}
+                  className={`rounded-xl border p-2.5 text-left transition-all ${
+                    importBibleLicenseType === "licenciada"
+                      ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                      : "border-border bg-background hover:border-primary/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Con Licencia
+                  </div>
+                  <div className="text-[10.5px] text-muted-foreground mt-0.5">
+                    Se guarda aparte en <code className="font-mono">bibles/licensed/</code>
+                  </div>
+                </button>
+              </div>
+
+              <label
+                htmlFor="import-bible-cert"
+                className="flex items-start gap-2.5 rounded-xl border bg-muted/30 p-3 cursor-pointer"
+              >
+                <Checkbox
+                  id="import-bible-cert"
+                  checked={importBibleCertified}
+                  onCheckedChange={(checked) => setImportBibleCertified(checked === true)}
+                  className="mt-0.5"
+                />
+                <span className="text-xs leading-relaxed text-foreground/90">
+                  {importBibleLicenseType === "dominio_publico"
+                    ? "Certifico que esta Biblia es de dominio público y puede utilizarse libremente. Esta declaración quedará registrada con fecha y hora."
+                    : "Certifico que esta Biblia tiene derechos de autor y que cuento con la licencia correspondiente para su uso local. Esta declaración quedará registrada con fecha y hora."}
+                </span>
+              </label>
             </div>
 
             <DialogFooter>
@@ -1857,7 +2039,8 @@ export const SettingsWorkspace: React.FC = () => {
                   importingBible ||
                   !importBibleName.trim() ||
                   !importBibleCode.trim() ||
-                  !importBibleFilePath
+                  !importBibleFilePath ||
+                  !importBibleCertified
                 }
               >
                 <Upload className="h-3.5 w-3.5" /> {importingBible ? "Importando..." : "Importar Biblia"}
@@ -1914,7 +2097,7 @@ export const SettingsWorkspace: React.FC = () => {
                   }
                 }}
               >
-                <div className="grid grid-cols-[1fr_120px] gap-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="edit-bible-name">Nombre de la Biblia *</Label>
                     <Input
@@ -1947,13 +2130,27 @@ export const SettingsWorkspace: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="edit-bible-lang">Idioma</Label>
-                    <Input
-                      id="edit-bible-lang"
-                      leftIcon={<Globe />}
+                    <Select
                       value={editBibleLanguage}
-                      onChange={(e) => setEditBibleLanguage(e.target.value)}
-                      placeholder="Español"
-                    />
+                      onValueChange={setEditBibleLanguage}
+                    >
+                      <SelectTrigger id="edit-bible-lang" className="h-8 text-xs">
+                        <SelectValue placeholder="Seleccionar idioma" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {editBibleLanguage &&
+                          !languages.some((l) => l.name === editBibleLanguage) && (
+                            <SelectItem value={editBibleLanguage} className="text-xs">
+                              {editBibleLanguage}
+                            </SelectItem>
+                          )}
+                        {languages.map((lang) => (
+                          <SelectItem key={lang.uuid} value={lang.name} className="text-xs">
+                            {lang.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
                     <span className="text-xs font-medium">Estado</span>

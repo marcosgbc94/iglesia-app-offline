@@ -142,6 +142,9 @@ pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResu
     sync_song_authors(conn, &song_uuid, &input.author_names, &now)?;
     sync_song_tags(conn, &song_uuid, &input.tag_uuids)?;
     replace_song_slides(conn, &song_uuid, &input.slides)?;
+    if let Some(ref links) = input.sources {
+        crate::services::source_service::save_song_source_links(conn, &song_uuid, links)?;
+    }
 
     rebuild_song_fts(conn, &song_uuid)?;
     get_song_by_uuid(conn, actor, &song_uuid)
@@ -414,6 +417,7 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 c.uuid IN (SELECT cancion_uuid FROM canciones_fts WHERE canciones_fts MATCH ?{fts_idx}) \
                 OR COALESCE(fts.titulo, '') LIKE ?{norm_like_idx} \
                 OR COALESCE(fts.autores, '') LIKE ?{norm_like_idx} \
+                OR COALESCE(fts.numero, '') LIKE ?{norm_like_idx} \
                 OR COALESCE(fts.letra_normalizada, '') LIKE ?{norm_like_idx} \
                 OR EXISTS ( \
                     SELECT 1 FROM cancion_diapositivas d \
@@ -449,6 +453,7 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 updated_at: row.get(16)?,
                 is_favorite: row.get::<_, i64>(17)? != 0,
                 authors_label: row.get(18)?,
+                source_subtitle: None,
                 deleted_at: row.get(19)?,
                 deleted_by_name: row.get(20)?,
                 tags: Vec::new(),
@@ -459,6 +464,8 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
     let mut result = Vec::with_capacity(rows.len());
     for mut item in rows {
         item.tags = get_song_tags(conn, &item.uuid)?;
+        item.source_subtitle =
+            crate::services::source_service::get_song_primary_subtitle(conn, &item.uuid)?;
         result.push(item);
     }
 
@@ -522,6 +529,9 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
                     tags: Vec::new(),
                     slides: Vec::new(),
                     local_media: Vec::new(),
+                    source_subtitle: None,
+                    cover_source_subtitle: None,
+                    sources: Vec::new(),
                 })
             },
         )
@@ -532,6 +542,11 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
     song.tags = get_song_tags(conn, song_uuid)?;
     song.slides = get_song_slides(conn, song_uuid)?;
     song.local_media = get_song_local_media(conn, song_uuid)?;
+    song.sources = crate::services::source_service::get_song_source_links(conn, song_uuid)?;
+    song.source_subtitle =
+        crate::services::source_service::get_song_primary_subtitle(conn, song_uuid)?;
+    song.cover_source_subtitle =
+        crate::services::source_service::get_song_cover_subtitle(conn, song_uuid)?;
 
     Ok(song)
 }

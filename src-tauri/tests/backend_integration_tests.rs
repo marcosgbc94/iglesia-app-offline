@@ -165,6 +165,7 @@ fn test_auth_roles_permissions_and_recovery() {
             mix_title: None,
             tone: None,
         }],
+        sources: None,
     };
     assert!(matches!(
         song_service::upsert_song(&conn, &church_acc, sample_song.clone()),
@@ -178,7 +179,7 @@ fn test_auth_roles_permissions_and_recovery() {
     // Editor CAN create songs, Song Types, and Languages, but CANNOT import Bibles
     let created = song_service::upsert_song(&conn, &editor, sample_song).unwrap();
     assert!(catalog_service::save_song_type(&conn, &editor, None, "Especial", true).is_ok());
-    assert!(catalog_service::save_language(&conn, &editor, None, "Portugués", true).is_ok());
+    assert!(catalog_service::save_language(&conn, &editor, None, "Mapudungun", true).is_ok());
 
     let tmp = TempDir::new().unwrap();
     let dummy_bible = tmp.path().join("dummy.json");
@@ -376,6 +377,7 @@ fn test_local_media_security_and_video_never_cloud_synced() {
             author_names: vec![],
             tag_uuids: vec![],
             slides: vec![],
+            sources: None,
         },
     )
     .unwrap();
@@ -460,6 +462,8 @@ fn test_bible_adapters_both_formats_and_backup_zip() {
         &bibles_dir,
         Some("Biblia Personalizada"),
         Some("CUST1"),
+        true,
+        true,
     )
     .unwrap();
     assert_eq!(imported_code, "CUST1");

@@ -4,12 +4,15 @@ import type { ChurchConfig, User } from "@/types/models";
 export type ActiveNavTab =
   | "hymnal"
   | "bible"
+  | "alerts"
   | "setlists"
+  | "styles"
   | "stats"
   | "authors"
   | "tags"
   | "languages"
   | "songTypes"
+  | "sources"
   | "settings";
 
 export interface OpenBibleReading {
@@ -34,11 +37,17 @@ interface AppState {
   selectedSongUuid: string | null;
   bibleReadings: OpenBibleReading[];
   activeBibleReadingId: string | null;
+  stylesInitialModule: "hymnal" | "bible" | "alerts" | "screensaver";
+  stylesInitialTarget: "internal" | "projector" | "stage";
 
   setSession: (user: User | null, church?: ChurchConfig | null) => void;
   setChurch: (church: ChurchConfig | null) => void;
   setCloudSyncEnabled: (enabled: boolean) => void;
   setActiveTab: (tab: ActiveNavTab) => void;
+  openStylesFor: (
+    module: "hymnal" | "bible" | "alerts" | "screensaver",
+    target?: "internal" | "projector" | "stage"
+  ) => void;
   goBack: () => void;
   goForward: () => void;
   resetNavHistory: (initialTab?: ActiveNavTab) => void;
@@ -47,7 +56,7 @@ interface AppState {
   openBibleReading: (reading: OpenBibleReading) => void;
   updateBibleReading: (id: string, patch: Partial<OpenBibleReading>) => void;
   closeBibleReading: (id: string) => void;
-  setActiveBibleReadingId: (id: string) => void;
+  setActiveBibleReadingId: (id: string | null) => void;
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -61,6 +70,8 @@ export const useAppStore = create<AppState>((set) => ({
   selectedSongUuid: null,
   bibleReadings: [],
   activeBibleReadingId: null,
+  stylesInitialModule: "hymnal",
+  stylesInitialTarget: "projector",
 
   setSession: (user, church) =>
     set((state) => ({
@@ -77,6 +88,21 @@ export const useAppStore = create<AppState>((set) => ({
       const nextHistory = [...truncated, tab].slice(-50);
       return {
         activeTab: tab,
+        navHistory: nextHistory,
+        navHistoryIndex: nextHistory.length - 1,
+      };
+    }),
+
+  openStylesFor: (module, target = "internal") =>
+    set((state) => {
+      const nextHistory =
+        state.activeTab === "styles"
+          ? state.navHistory
+          : [...state.navHistory.slice(0, state.navHistoryIndex + 1), "styles" as ActiveNavTab].slice(-50);
+      return {
+        stylesInitialModule: module,
+        stylesInitialTarget: target,
+        activeTab: "styles",
         navHistory: nextHistory,
         navHistoryIndex: nextHistory.length - 1,
       };

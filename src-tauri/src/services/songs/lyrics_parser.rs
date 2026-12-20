@@ -171,6 +171,7 @@ pub fn import_migration_package_json(
             author_names: authors,
             tag_uuids: Vec::new(),
             slides,
+            sources: None,
         };
 
         upsert_song(conn, actor, song_input)?;

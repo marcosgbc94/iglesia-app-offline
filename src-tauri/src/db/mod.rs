@@ -62,7 +62,11 @@ impl DatabaseManager {
         }
 
         crate::services::song_service::backfill_missing_song_codes(&conn)?;
+        seed_reference_catalogs(&conn)?;
+        seed_bundled_rv1909(&conn)?;
         ensure_system_parameters_table_and_seed(&conn)?;
+        crate::services::alert_service::ensure_alerts_table_and_seed(&conn)?;
+        crate::services::source_service::ensure_song_sources_tables_and_seed(&conn)?;
 
         Ok(conn)
     }

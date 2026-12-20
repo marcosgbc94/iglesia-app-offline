@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  applySlideLineFormatting,
   buildBibleVerseSlides,
   buildSongSlideSequence,
   computeAutoFitFontSize,
   paginateLongText,
+  wrapTextByMaxChars,
 } from "@/lib/slides";
 import type { BibleVerse, Song } from "@/types/models";
 
@@ -115,5 +117,88 @@ describe("Slide sequence & pagination engine", () => {
       expect(p.length).toBeGreaterThan(0);
     }
     expect(pages.join(" ")).toBe("PalabraUno PalabraDos PalabraTres PalabraCuatro PalabraCinco");
+  });
+
+  it("wraps long lines at maxChars strictly on word boundaries", () => {
+    const line = "Porque de tal manera amó Dios al mundo entero hoy";
+    const wrapped = wrapTextByMaxChars(line, 30);
+    const lines = wrapped.split("\n");
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) {
+      expect(l.length).toBeLessThanOrEqual(30);
+    }
+    // Every original word must be intact in exact order
+    expect(lines.join(" ")).toBe(line);
+  });
+
+  it("splits slides exceeding maxLines into balanced sub-slides without breaking words", () => {
+    const longSlideSong = makeBaseSong({
+      slides: [
+        {
+          uuid: "sl-long",
+          songUuid: "song-1",
+          sortOrder: 1,
+          section: "Estrofa 1",
+          text: [
+            "Línea uno de la canción de adoración",
+            "Línea dos de la canción de adoración",
+            "Línea tres de la canción de adoración",
+            "Línea cuatro de la canción de adoración",
+            "Línea cinco de la canción de adoración",
+            "Línea seis de la canción de adoración",
+          ].join("\n"),
+          hasChords: false,
+        },
+      ],
+    });
+
+    const base = buildSongSlideSequence(longSlideSong);
+    const formatted = applySlideLineFormatting(base, {
+      enforceMaxCharsPerLine: true,
+      maxCharsPerLine: 30,
+      splitLongSlides: true,
+      maxLinesPerSlide: 5,
+    });
+
+    // Cover + multiple lyric parts + FIN
+    expect(formatted[0].kind).toBe("cover");
+    expect(formatted[formatted.length - 1].kind).toBe("end");
+    const lyricParts = formatted.filter((s) => s.kind === "lyric");
+    expect(lyricParts.length).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < lyricParts.length; i++) {
+      expect(lyricParts[i].subPageIndex).toBe(i + 1);
+      expect(lyricParts[i].subPageTotal).toBe(lyricParts.length);
+      const partLines = lyricParts[i].text.split("\n");
+      expect(partLines.length).toBeLessThanOrEqual(5);
+      for (const l of partLines) {
+        expect(l.length).toBeLessThanOrEqual(30);
+      }
+    }
+  });
+
+  it("splits long single-paragraph Bible verses when splitLongSlides is enabled even without hard line breaks", () => {
+    const longVerse: BibleVerse = {
+      id: 2,
+      bibleCode: "RV1909",
+      bookIndex: 17,
+      bookName: "Ester",
+      chapter: 8,
+      verse: 9,
+      text: "Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, á veintitrés del mismo; y escribióse conforme á todo lo que mandó Mardocheo, á los Judíos, y á los sátrapas, y á los capitanes, y á los príncipes de las provincias que había desde la India hasta la Etiopía, ciento veintisiete provincias.",
+    };
+    const base = buildBibleVerseSlides(longVerse, "Reina-Valera 1909", "scroll_sync", 46);
+    expect(base).toHaveLength(1);
+
+    const splitOnly = applySlideLineFormatting(base, {
+      enforceMaxCharsPerLine: false,
+      maxCharsPerLine: 30,
+      splitLongSlides: true,
+      maxLinesPerSlide: 5,
+    });
+    expect(splitOnly.length).toBeGreaterThanOrEqual(2);
+    expect(splitOnly[0].subPageIndex).toBe(1);
+    expect(splitOnly[0].subPageTotal).toBe(splitOnly.length);
+    // All words preserved in exact order with no word broken
+    expect(splitOnly.map((s) => s.text).join(" ")).toBe(longVerse.text);
   });
 });

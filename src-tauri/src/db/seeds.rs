@@ -11,7 +11,7 @@ const BUNDLED_RV1909_JSON: &str = include_str!("../../resources/rv1909_bundled.j
 pub fn seed_reference_catalogs(conn: &Connection) -> AppResult<()> {
     let now = Utc::now().to_rfc3339();
 
-    let default_song_types = ["Alabanza", "Adoración", "Himno", "Coro", "Mix", "Nota"];
+    let default_song_types = ["Alabanza", "Adoración", "Himno", "Coro", "Mix"];
     for name in default_song_types {
         conn.execute(
             "INSERT OR IGNORE INTO tipos_cancion (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
@@ -19,7 +19,22 @@ pub fn seed_reference_catalogs(conn: &Connection) -> AppResult<()> {
         )?;
     }
 
-    let default_languages = ["Español", "Inglés"];
+    let default_languages = [
+        "Español",
+        "Inglés",
+        "Portugués",
+        "Francés",
+        "Italiano",
+        "Alemán",
+        "Coreano",
+        "Chino",
+        "Japonés",
+        "Ruso",
+        "Hebreo",
+        "Griego",
+        "Árabe",
+        "Latín",
+    ];
     for name in default_languages {
         conn.execute(
             "INSERT OR IGNORE INTO idiomas (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
@@ -144,6 +159,24 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             None,
         ),
         (
+            "max_caracteres_linea_slide",
+            "Proyección",
+            "Máximo de caracteres por línea en diapositivas",
+            "Límite de caracteres por línea usado cuando se activa 'Forzar límite de caracteres' (divide por palabra sin cortar ninguna).",
+            "number",
+            "30",
+            None,
+        ),
+        (
+            "max_lineas_por_slide",
+            "Proyección",
+            "Máximo de líneas por diapositiva antes de dividir",
+            "Cuando 'Dividir diapositivas largas' está activo, toda diapositiva que supere este número de líneas se divide automáticamente en partes.",
+            "number",
+            "5",
+            None,
+        ),
+        (
             "prefijo_codigo_cancion_defecto",
             "Catálogo",
             "Prefijo de código por defecto",
@@ -205,12 +238,15 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
 }
 
 pub fn seed_bundled_rv1909(conn: &Connection) -> AppResult<()> {
-    let exists: i64 = conn.query_row(
-        "SELECT COUNT(1) FROM biblias WHERE codigo = 'RV1909'",
+    let existing_verses: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM biblia_versiculos WHERE biblia_codigo = 'RV1909'",
         [],
         |row| row.get(0),
     )?;
-    if exists > 0 {
+    // If RV1909 is already fully indexed (or matches a small bundled test fixture), skip.
+    // If the bundled JSON was upgraded to the full Bible (>1MB) while DB still has the old sample (<30k verses), re-index automatically.
+    let bundled_is_full = BUNDLED_RV1909_JSON.len() > 1_000_000;
+    if existing_verses > 0 && (!bundled_is_full || existing_verses >= 30_000) {
         return Ok(());
     }
     index_bible_from_json(conn, BUNDLED_RV1909_JSON, Some("RV1909"), None)?;
@@ -247,91 +283,113 @@ pub fn index_bible_from_json_with_overrides(
     let now = Utc::now().to_rfc3339();
     let path_str = local_json_path.map(|p| p.to_string_lossy().to_string());
 
-    conn.execute(
-        "DELETE FROM biblia_versiculos_fts WHERE biblia_codigo = ?1",
-        params![&parsed.code],
-    )?;
-    conn.execute(
-        "DELETE FROM biblia_versiculos WHERE biblia_codigo = ?1",
-        params![&parsed.code],
-    )?;
-    conn.execute(
-        "DELETE FROM biblia_libros WHERE biblia_codigo = ?1",
-        params![&parsed.code],
-    )?;
+    // Wrap the entire bulk delete + insert + FTS5 index inside a SAVEPOINT so indexing 31k+ verses takes < 1s
+    conn.execute_batch("SAVEPOINT bible_index_tx;")?;
+    let tx_res: AppResult<()> = (|| {
+        // Ensure the Bible's language exists in the unified `idiomas` catalog table
+        if !parsed.language_name.trim().is_empty() {
+            conn.execute(
+                "INSERT OR IGNORE INTO idiomas (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
+                params![Uuid::new_v4().to_string(), parsed.language_name.trim(), &now],
+            )?;
+        }
 
-    conn.execute(
-        r#"
-        INSERT INTO biblias (
-            codigo, nombre, idioma_nombre, ruta_json_local, formato,
-            tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10)
-        ON CONFLICT(codigo) DO UPDATE SET
-            nombre = excluded.nombre,
-            idioma_nombre = excluded.idioma_nombre,
-            ruta_json_local = excluded.ruta_json_local,
-            formato = excluded.formato,
-            tiene_titulos = excluded.tiene_titulos,
-            es_dominio_publico = excluded.es_dominio_publico,
-            atribucion = excluded.atribucion,
-            aviso_copyright = excluded.aviso_copyright,
-            activa = 1,
-            actualizado_en = excluded.actualizado_en
-        "#,
-        params![
-            parsed.code,
-            parsed.name,
-            parsed.language_name,
-            path_str,
-            parsed.format,
-            parsed.has_titles as i64,
-            parsed.is_public_domain as i64,
-            parsed.attribution,
-            parsed.copyright_notice,
-            now
-        ],
-    )?;
-
-    for book in &parsed.books {
         conn.execute(
-            "INSERT INTO biblia_libros (biblia_codigo, libro_indice, nombre, testamento, total_capitulos) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![&parsed.code, book.book_index, &book.name, &book.testament, book.total_chapters],
+            "DELETE FROM biblia_versiculos_fts WHERE biblia_codigo = ?1",
+            params![&parsed.code],
         )?;
+        conn.execute(
+            "DELETE FROM biblia_versiculos WHERE biblia_codigo = ?1",
+            params![&parsed.code],
+        )?;
+        conn.execute(
+            "DELETE FROM biblia_libros WHERE biblia_codigo = ?1",
+            params![&parsed.code],
+        )?;
+
+        conn.execute(
+            r#"
+            INSERT INTO biblias (
+                codigo, nombre, idioma_nombre, ruta_json_local, formato,
+                tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, ?10)
+            ON CONFLICT(codigo) DO UPDATE SET
+                nombre = excluded.nombre,
+                idioma_nombre = excluded.idioma_nombre,
+                ruta_json_local = excluded.ruta_json_local,
+                formato = excluded.formato,
+                tiene_titulos = excluded.tiene_titulos,
+                es_dominio_publico = excluded.es_dominio_publico,
+                atribucion = excluded.atribucion,
+                aviso_copyright = excluded.aviso_copyright,
+                activa = 1,
+                actualizado_en = excluded.actualizado_en
+            "#,
+            params![
+                parsed.code,
+                parsed.name,
+                parsed.language_name,
+                path_str,
+                parsed.format,
+                parsed.has_titles as i64,
+                parsed.is_public_domain as i64,
+                parsed.attribution,
+                parsed.copyright_notice,
+                now
+            ],
+        )?;
+
+        for book in &parsed.books {
+            conn.execute(
+                "INSERT INTO biblia_libros (biblia_codigo, libro_indice, nombre, testamento, total_capitulos) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![&parsed.code, book.book_index, &book.name, &book.testament, book.total_chapters],
+            )?;
+        }
+
+        let mut insert_verse = conn.prepare(
+            "INSERT INTO biblia_versiculos (biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        let mut insert_fts = conn.prepare(
+            "INSERT INTO biblia_versiculos_fts (biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+
+        for verse in &parsed.verses {
+            insert_verse.execute(params![
+                &parsed.code,
+                verse.book_index,
+                &verse.book_name,
+                verse.chapter,
+                verse.verse,
+                &verse.section_title,
+                &verse.text
+            ])?;
+            let norm_title = verse
+                .section_title
+                .as_deref()
+                .map(text_normalizer::normalize_for_search)
+                .unwrap_or_default();
+            let norm_text = text_normalizer::normalize_for_search(&verse.text);
+            insert_fts.execute(params![
+                &parsed.code,
+                verse.book_index,
+                &verse.book_name,
+                verse.chapter,
+                verse.verse,
+                norm_title,
+                norm_text
+            ])?;
+        }
+        Ok(())
+    })();
+
+    match tx_res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT bible_index_tx;")?;
+            Ok(parsed.code)
+        }
+        Err(err) => {
+            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT bible_index_tx; RELEASE SAVEPOINT bible_index_tx;");
+            Err(err)
+        }
     }
-
-    let mut insert_verse = conn.prepare(
-        "INSERT INTO biblia_versiculos (biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-    )?;
-    let mut insert_fts = conn.prepare(
-        "INSERT INTO biblia_versiculos_fts (biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-    )?;
-
-    for verse in &parsed.verses {
-        insert_verse.execute(params![
-            &parsed.code,
-            verse.book_index,
-            &verse.book_name,
-            verse.chapter,
-            verse.verse,
-            &verse.section_title,
-            &verse.text
-        ])?;
-        let norm_title = verse
-            .section_title
-            .as_deref()
-            .map(text_normalizer::normalize_for_search)
-            .unwrap_or_default();
-        let norm_text = text_normalizer::normalize_for_search(&verse.text);
-        insert_fts.execute(params![
-            &parsed.code,
-            verse.book_index,
-            &verse.book_name,
-            verse.chapter,
-            verse.verse,
-            norm_title,
-            norm_text
-        ])?;
-    }
-
-    Ok(parsed.code)
 }

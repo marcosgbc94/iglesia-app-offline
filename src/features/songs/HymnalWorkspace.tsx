@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookMarked,
+  BookOpen,
   Eye,
   FileEdit,
   FileText,
   Film,
+  Globe,
   Hash,
   Heart,
   History,
   Layers,
+  Link2,
+  LocateFixed,
   Mic2,
   MoreVertical,
   Music,
@@ -17,24 +22,28 @@ import {
   Save,
   Search,
   Shield,
-  Sparkles,
   Square,
   SquarePen,
+  Star,
   StickyNote,
   Timer,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "@/lib/tauriApi";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
-import { buildSongSlideSequence } from "@/lib/slides";
+import { applySlideLineFormatting, buildSongSlideSequence } from "@/lib/slides";
+import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
-import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
+import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
+import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
 import { Button } from "@/components/ui/button";
+import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge, Input, Textarea } from "@/components/ui/primitives";
 import { Card, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -68,18 +77,17 @@ import { TablePagination } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatLocalDateTimeEs, formatRelativeTimeEs } from "@/lib/utils";
-import type { Language, Song, SongSlideInput, SongSummary, SongType, Tag, Tone } from "@/types/models";
-
-const PROJECTION_FONTS = [
-  "Sistema",
-  "Montserrat",
-  "Plus Jakarta Sans",
-  "Lato",
-  "Lora",
-  "Outfit",
-  "Dancing Script",
-  "Changa One",
-];
+import type {
+  Language,
+  Song,
+  SongSlideInput,
+  SongSource,
+  SongSourceLinkInput,
+  SongSummary,
+  SongType,
+  Tag,
+  Tone,
+} from "@/types/models";
 
 function extractCodeLetter(code?: string | null): string | null {
   if (!code) return null;
@@ -97,13 +105,15 @@ export const HymnalWorkspace: React.FC = () => {
     slides: liveSlides,
     slideIndex: liveIndex,
     source: liveSource,
-    transposeSemitones,
     preferences,
+    projectorOpen,
+    maxCharsPerLine,
+    maxLinesPerSlide,
+    transposeSemitones,
     autoplayActive,
     scrollRatio,
     projectSlides,
     setTransposeSemitones,
-    setPreferences,
     setAutoplayActive,
     setScrollRatio,
     addToQuickQueue,
@@ -126,6 +136,7 @@ export const HymnalWorkspace: React.FC = () => {
   const [languages, setLanguages] = useState<Language[]>([]);
   const [tones, setTones] = useState<Tone[]>([]);
   const [availableTags, setAvailableTags] = useState<Tag[]>([]);
+  const [availableSources, setAvailableSources] = useState<SongSource[]>([]);
   const [activeSong, setActiveSong] = useState<Song | null>(null);
 
   // Left-side Vista Previa drawer state
@@ -154,6 +165,8 @@ export const HymnalWorkspace: React.FC = () => {
   const [editToneId, setEditToneId] = useState<string>("");
   const [editAuthors, setEditAuthors] = useState("");
   const [editTagUuids, setEditTagUuids] = useState<string[]>([]);
+  const [editSources, setEditSources] = useState<SongSourceLinkInput[]>([]);
+  const [sourceToAddUuid, setSourceToAddUuid] = useState<string>("");
   const [editIsMix, setEditIsMix] = useState(false);
   const [editIsNote, setEditIsNote] = useState(false);
   const [editIsDraft, setEditIsDraft] = useState(false);
@@ -164,23 +177,36 @@ export const HymnalWorkspace: React.FC = () => {
   const [editorMessage, setEditorMessage] = useState<string | null>(null);
 
   const refreshCatalogs = async () => {
-    const [t, l, tn, tg] = await Promise.all([
+    const [t, l, tn, tg, src] = await Promise.all([
       api.listSongTypes(),
       api.listLanguages(),
       api.listTones(),
       api.listTags(),
+      api.listSongSources(false, false),
     ]);
     setSongTypes(t);
     setLanguages(l);
     setTones(tn);
     setAvailableTags(tg);
+    setAvailableSources(src);
   };
 
-  // Refresh reference catalogs and song list whenever returning to the Hymnal tab
+  const prevTabRef = useRef(activeTab);
+
+  // Initial load on mount; only re-fetch catalogs/songs when returning from management/settings tabs
   useEffect(() => {
-    if (activeTab === "hymnal") {
+    void refreshCatalogs();
+  }, []);
+
+  useEffect(() => {
+    const prev = prevTabRef.current;
+    prevTabRef.current = activeTab;
+    if (activeTab === "hymnal" && prev !== "hymnal" && prev !== "bible") {
       void refreshCatalogs();
       void refreshSongs();
+      if (selectedSongUuid) {
+        void api.getSong(selectedSongUuid).then(setActiveSong).catch(() => {});
+      }
     }
   }, [activeTab]);
 
@@ -261,10 +287,102 @@ export const HymnalWorkspace: React.FC = () => {
     });
   }, [selectedSongUuid]);
 
+  const hymnalInternalStyle = useMemo(
+    () => resolveModuleStyle(preferences, "hymnal", "internal"),
+    [preferences]
+  );
+  const hymnalProjectorStyle = useMemo(
+    () => resolveModuleStyle(preferences, "hymnal", "projector"),
+    [preferences]
+  );
+  const enforceMaxChars =
+    hymnalInternalStyle.enforceMaxCharsPerLine ||
+    (projectorOpen && hymnalProjectorStyle.enforceMaxCharsPerLine);
+  const splitLongSlides =
+    hymnalInternalStyle.splitLongSlides ||
+    (projectorOpen && hymnalProjectorStyle.splitLongSlides);
+
   const songSlides = useMemo(() => {
     if (!activeSong) return [];
-    return buildSongSlideSequence(activeSong, church?.ccliNumber);
-  }, [activeSong, church?.ccliNumber]);
+    const base = buildSongSlideSequence(activeSong, church?.ccliNumber);
+    return applySlideLineFormatting(base, {
+      enforceMaxCharsPerLine: enforceMaxChars,
+      maxCharsPerLine,
+      splitLongSlides,
+      maxLinesPerSlide,
+    });
+  }, [
+    activeSong,
+    church?.ccliNumber,
+    enforceMaxChars,
+    maxCharsPerLine,
+    splitLongSlides,
+    maxLinesPerSlide,
+  ]);
+
+  const isThisSongLive =
+    livePayload.source === "song" &&
+    songSlides.length > 0 &&
+    liveSlides[0]?.id === songSlides[0]?.id;
+
+  // Keep live projection slides in sync when line-limit / split toggles change mid-song
+  const lastLiveFormatSigRef = useRef<string>("");
+  useEffect(() => {
+    if (!isThisSongLive || !activeSong || songSlides.length === 0) return;
+    const sig = `${activeSong.uuid}:${enforceMaxChars}:${maxCharsPerLine}:${splitLongSlides}:${maxLinesPerSlide}:${songSlides.length}`;
+    if (lastLiveFormatSigRef.current === sig) return;
+    lastLiveFormatSigRef.current = sig;
+    // Only re-project if slide list actually differs from what's currently live
+    const differs =
+      liveSlides.length !== songSlides.length ||
+      liveSlides.some((s, i) => s.id !== songSlides[i]?.id || s.text !== songSlides[i]?.text);
+    if (differs) {
+      projectSlides("song", songSlides, Math.min(liveIndex, songSlides.length - 1), {
+        songTitle: activeSong.title,
+        songTone: activeSong.toneName,
+        transposeSemitones,
+      });
+    }
+  }, [
+    isThisSongLive,
+    activeSong,
+    songSlides,
+    enforceMaxChars,
+    maxCharsPerLine,
+    splitLongSlides,
+    maxLinesPerSlide,
+  ]);
+
+  const scrollToActiveHymnalSlide = (block: ScrollLogicalPosition = "nearest") => {
+    const targetIdx = isThisSongLive ? liveIndex : 0;
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-hymnal-slide-index="${targetIdx}"]`
+      );
+      el?.scrollIntoView({ block, behavior: "smooth" });
+    });
+  };
+
+  useEffect(() => {
+    if (!isThisSongLive || viewMode !== "presentation") return;
+    scrollToActiveHymnalSlide("nearest");
+  }, [isThisSongLive, liveIndex, activeSong?.uuid, viewMode]);
+
+  const hymnalPreviewPayload = useMemo(() => {
+    if (isThisSongLive) return livePayload;
+    return {
+      ...livePayload,
+      source: "song" as const,
+      panicMode: "normal" as const,
+      slideIndex: 0,
+      totalSlides: songSlides.length,
+      currentSlide: songSlides[0] ?? null,
+      nextSlide: songSlides[1] ?? null,
+      songTitle: activeSong?.title ?? null,
+      songTone: activeSong?.toneName ?? null,
+      transposeSemitones,
+    };
+  }, [isThisSongLive, livePayload, songSlides, activeSong, transposeSemitones]);
 
   const handleProjectSlide = (index: number) => {
     if (!activeSong) return;
@@ -298,6 +416,12 @@ export const HymnalWorkspace: React.FC = () => {
     setEditToneId("");
     setEditAuthors("");
     setEditTagUuids([]);
+    setEditSources(
+      availableSources.length > 0
+        ? [{ sourceUuid: availableSources[0].uuid, isPrimary: true, values: {} }]
+        : []
+    );
+    setSourceToAddUuid("");
     setEditIsMix(false);
     setEditIsNote(false);
     setEditIsDraft(false);
@@ -320,6 +444,14 @@ export const HymnalWorkspace: React.FC = () => {
     setEditToneId(song.toneId ? String(song.toneId) : "");
     setEditAuthors(song.authors.map((a) => a.name).join(", "));
     setEditTagUuids(song.tags.map((t) => t.uuid));
+    setEditSources(
+      (song.sources ?? []).map((s) => ({
+        sourceUuid: s.sourceUuid,
+        isPrimary: s.isPrimary,
+        values: { ...s.values },
+      }))
+    );
+    setSourceToAddUuid("");
     setEditIsMix(song.isMix);
     setEditIsNote(song.isNote);
     setEditIsDraft(song.isDraft);
@@ -398,12 +530,26 @@ export const HymnalWorkspace: React.FC = () => {
     if (!ok) return;
     try {
       const parsedSlides: SongSlideInput[] = await api.parseRawLyrics(editRawLyrics);
+      // Keep legacy page/number synced if a source has Página/Número fields
+      let syncedPage = editPage.trim() || null;
+      let syncedNumber = editNumber.trim() || null;
+      for (const link of editSources) {
+        const srcMeta = availableSources.find((s) => s.uuid === link.sourceUuid);
+        if (!srcMeta) continue;
+        for (const f of srcMeta.fields) {
+          const val = (link.values[f.uuid] ?? "").trim();
+          if (!val) continue;
+          const lower = f.name.toLowerCase();
+          if (lower === "página" || lower === "pagina") syncedPage = val;
+          if (lower === "número" || lower === "numero") syncedNumber = val;
+        }
+      }
       const saved = await api.saveSong({
         uuid: editUuid,
         code: editCode.trim() ? editCode.trim().toUpperCase() : null,
         title: editTitle.trim(),
-        number: editNumber.trim() || null,
-        page: editPage.trim() || null,
+        number: syncedNumber,
+        page: syncedPage,
         songTypeUuid: editTypeUuid || null,
         languageUuid: editLanguageUuid || null,
         toneId: editToneId ? Number(editToneId) : null,
@@ -422,6 +568,7 @@ export const HymnalWorkspace: React.FC = () => {
           .filter(Boolean),
         tagUuids: editTagUuids,
         slides: parsedSlides,
+        sources: editSources,
       });
       setActiveSong(saved);
       setSelectedSongUuid(saved.uuid);
@@ -470,27 +617,79 @@ export const HymnalWorkspace: React.FC = () => {
     }
   };
 
+  const handleToggleAutoplay = () => {
+    if (!activeSong || songSlides.length === 0) return;
+    if (!isThisSongLive) {
+      handleProjectSlide(0);
+      setAutoplayActive(true);
+      return;
+    }
+    setAutoplayActive(!autoplayActive);
+  };
+
+  // Spacebar toggles Play/Pause Autoplay in Hymnal even before the first slide is manually projected
+  useEffect(() => {
+    if (activeTab !== "hymnal" || !activeSong || viewMode === "editor") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        tag === "BUTTON" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      handleToggleAutoplay();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [activeTab, activeSong, viewMode, isThisSongLive, autoplayActive, songSlides]);
+
   const handleToggleRecordTimings = async () => {
     if (!activeSong) return;
     if (!recordingTimings) {
+      setAutoplayActive(false);
       recordedTimingsRef.current.clear();
+      if (!isThisSongLive && songSlides.length > 0) {
+        handleProjectSlide(0);
+      }
       lastSlideTimestampRef.current = Date.now();
       setRecordingTimings(true);
+      notifySuccess(
+        "Modo grabación iniciado",
+        "Avanza las diapositivas al ritmo de la canción y vuelve a pulsar para guardar."
+      );
     } else {
+      // Capture elapsed time for the final slide before stopping
+      if (songSlides[liveIndex]) {
+        const elapsed = (Date.now() - lastSlideTimestampRef.current) / 1000;
+        const currentSlide = songSlides[liveIndex];
+        if (currentSlide.kind === "lyric" || currentSlide.kind === "note") {
+          recordedTimingsRef.current.set(currentSlide.id, Math.max(1, Number(elapsed.toFixed(1))));
+        }
+      }
       setRecordingTimings(false);
       const entries = Array.from(recordedTimingsRef.current.entries());
       if (entries.length > 0) {
-        await api.saveSlideTimings(activeSong.uuid, entries);
-        const updated = await api.getSong(activeSong.uuid);
-        setActiveSong(updated);
+        try {
+          await api.saveSlideTimings(activeSong.uuid, entries);
+          const updated = await api.getSong(activeSong.uuid);
+          setActiveSong(updated);
+          notifySuccess(
+            "Tiempos guardados",
+            `Se guardaron los tiempos de ${entries.length} diapositiva(s).`
+          );
+        } catch (err) {
+          showErrorDialog("Error al guardar los tiempos", err);
+        }
       }
     }
-  };
-
-  const updatePref = async (patch: Partial<typeof preferences>) => {
-    const next = { ...preferences, ...patch };
-    setPreferences(next);
-    await api.savePreferences(next, false).catch(() => {});
   };
 
   return (
@@ -653,8 +852,12 @@ export const HymnalWorkspace: React.FC = () => {
               const selected = selectedSongUuid === song.uuid;
               const isChecked = checkedUuids.has(song.uuid);
               const subtitleParts: string[] = [];
-              if (song.page) subtitleParts.push(`Pág. ${song.page}`);
-              if (song.number) subtitleParts.push(`N° ${song.number}`);
+              if (song.sourceSubtitle !== undefined && song.sourceSubtitle !== null) {
+                if (song.sourceSubtitle.trim()) subtitleParts.push(song.sourceSubtitle);
+              } else {
+                if (song.page) subtitleParts.push(`Pág. ${song.page}`);
+                if (song.number) subtitleParts.push(`N° ${song.number}`);
+              }
 
               return (
                 <div
@@ -951,8 +1154,8 @@ export const HymnalWorkspace: React.FC = () => {
                   {editorMessage}
                 </div>
               )}
-              <div className="grid grid-cols-5 gap-2.5">
-                <div className="col-span-2">
+              <div className="grid grid-cols-4 gap-2.5">
+                <div className="col-span-3">
                   <label className="text-[11px] font-medium">Título *</label>
                   <Input leftIcon={<Music />} value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
                 </div>
@@ -965,14 +1168,188 @@ export const HymnalWorkspace: React.FC = () => {
                     placeholder="Auto"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] font-medium">Página</label>
-                  <Input leftIcon={<FileText />} value={editPage} onChange={(e) => setEditPage(e.target.value)} placeholder="Ej. 15" />
+              </div>
+
+              {/* Dynamic Song Sources */}
+              <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <BookMarked className="h-3.5 w-3.5 text-primary" />
+                    <span className="text-xs font-semibold">Fuentes de la canción</span>
+                  </div>
+                  {availableSources.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
+                        value={sourceToAddUuid}
+                        onChange={(e) => setSourceToAddUuid(e.target.value)}
+                      >
+                        <option value="">Seleccionar fuente...</option>
+                        {availableSources
+                          .filter((s) => !editSources.some((es) => es.sourceUuid === s.uuid))
+                          .map((s) => (
+                            <option key={s.uuid} value={s.uuid}>
+                              {s.name} ({s.kind === "virtual" ? "Virtual" : "Física"})
+                            </option>
+                          ))}
+                      </select>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={!sourceToAddUuid}
+                        onClick={() => {
+                          if (!sourceToAddUuid) return;
+                          setEditSources((prev) => [
+                            ...prev,
+                            {
+                              sourceUuid: sourceToAddUuid,
+                              isPrimary: prev.length === 0,
+                              values: {},
+                            },
+                          ]);
+                          setSourceToAddUuid("");
+                        }}
+                      >
+                        <Plus className="h-3 w-3" />
+                        Agregar
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="text-[11px] font-medium">Número</label>
-                  <Input leftIcon={<Hash />} value={editNumber} onChange={(e) => setEditNumber(e.target.value)} placeholder="Ej. 42" />
-                </div>
+
+                {editSources.length === 0 ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    Sin fuentes vinculadas. Agrega una fuente para registrar página, número, URL u otros campos.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {editSources.map((link) => {
+                      const srcMeta = availableSources.find((s) => s.uuid === link.sourceUuid);
+                      if (!srcMeta) return null;
+                      return (
+                        <div
+                          key={link.sourceUuid}
+                          className="rounded-md border border-border/70 bg-background p-2.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {srcMeta.kind === "virtual" ? (
+                                <Globe className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                              ) : (
+                                <BookOpen className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                              )}
+                              <span className="text-xs font-medium truncate">{srcMeta.name}</span>
+                              {link.isPrimary && (
+                                <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0.5 text-[10px] font-medium">
+                                  Principal
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {!link.isPrimary && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 px-1.5 text-[10px]"
+                                  onClick={() =>
+                                    setEditSources((prev) =>
+                                      prev.map((item) => ({
+                                        ...item,
+                                        isPrimary: item.sourceUuid === link.sourceUuid,
+                                      }))
+                                    )
+                                  }
+                                >
+                                  <Star className="h-3 w-3" />
+                                  Hacer principal
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-6 w-6 text-destructive hover:text-destructive"
+                                title="Quitar fuente"
+                                onClick={() =>
+                                  setEditSources((prev) => {
+                                    const remaining = prev.filter(
+                                      (item) => item.sourceUuid !== link.sourceUuid
+                                    );
+                                    if (
+                                      remaining.length > 0 &&
+                                      !remaining.some((item) => item.isPrimary)
+                                    ) {
+                                      remaining[0] = { ...remaining[0], isPrimary: true };
+                                    }
+                                    return remaining;
+                                  })
+                                }
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </div>
+
+                          {srcMeta.fields.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {srcMeta.fields.map((field) => (
+                                <div key={field.uuid}>
+                                  <label className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
+                                    <span>{field.name}</span>
+                                    {field.searchable && (
+                                      <span className="text-primary" title="Buscable">
+                                        • buscable
+                                      </span>
+                                    )}
+                                  </label>
+                                  <Input
+                                    type={field.dataType === "url" ? "url" : "text"}
+                                    leftIcon={
+                                      field.dataType === "url" ? (
+                                        <Link2 className="h-3.5 w-3.5" />
+                                      ) : field.dataType === "number" ? (
+                                        <Hash className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <FileText className="h-3.5 w-3.5" />
+                                      )
+                                    }
+                                    value={link.values[field.uuid] ?? ""}
+                                    onChange={(e) => {
+                                      const nextVal = e.target.value;
+                                      setEditSources((prev) =>
+                                        prev.map((item) =>
+                                          item.sourceUuid === link.sourceUuid
+                                            ? {
+                                                ...item,
+                                                values: {
+                                                  ...item.values,
+                                                  [field.uuid]: nextVal,
+                                                },
+                                              }
+                                            : item
+                                        )
+                                      );
+                                    }}
+                                    placeholder={
+                                      field.dataType === "url"
+                                        ? "https://..."
+                                        : field.dataType === "number"
+                                          ? "Ej. 42"
+                                          : `Valor de ${field.name}`
+                                    }
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
@@ -1111,235 +1488,55 @@ export const HymnalWorkspace: React.FC = () => {
           />
         </div>
       ) : (
-        <div className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] gap-5 overflow-hidden">
-          {/* CENTER ISLAND: Local Live Projection Preview */}
-          <Card className="h-full flex flex-col">
-            <CardHeader>
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="h-4 w-4 text-primary shrink-0" />
-                <CardTitle className="truncate">Visor Local</CardTitle>
-                <Badge variant={livePayload.panicMode === "normal" ? "default" : "destructive"}>
-                  {livePayload.panicMode === "normal"
-                    ? "AL AIRE"
-                    : livePayload.panicMode === "blackout"
-                      ? "NEGRO"
-                      : livePayload.panicMode === "clear_text"
-                        ? "SOLO FONDO"
-                        : "SALVAPANTALLAS"}
-                </Badge>
-              </div>
-              <Button
-                size="sm"
-                variant="outlinePrimary"
-                onClick={async () => {
-                  const ok = await confirmAction({
-                    title: "¿Restablecer apariencia?",
-                    description: "Se restaurarán los valores predeterminados configurados por la iglesia.",
-                    confirmLabel: "Restablecer",
-                  });
-                  if (!ok) return;
-                  const reset = await api.resetPreferencesToChurchDefault();
-                  setPreferences(reset);
-                }}
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Restablecer
-              </Button>
-            </CardHeader>
-
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 text-xs">
-              <div className="w-full aspect-video rounded-xl overflow-hidden border shadow-inner bg-black">
-                <ProjectionCanvas
-                  payload={livePayload}
-                  scrollRatio={scrollRatio}
-                  onScrollRatioChange={setScrollRatio}
-                  interactiveScroll
-                />
-              </div>
-
-              <div className="space-y-3 pt-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Apariencia Rápida de Proyección
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Fondo</span>
-                    <input
-                      type="color"
-                      value={preferences.backgroundColor}
-                      onChange={(e) => void updatePref({ backgroundColor: e.target.value })}
-                      className="h-8 w-full rounded-md border cursor-pointer bg-background"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Texto</span>
-                    <input
-                      type="color"
-                      value={preferences.textColor}
-                      onChange={(e) => void updatePref({ textColor: e.target.value })}
-                      className="h-8 w-full rounded-md border cursor-pointer bg-background"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Acento (/)</span>
-                    <input
-                      type="color"
-                      value={preferences.accentColor}
-                      onChange={(e) => void updatePref({ accentColor: e.target.value })}
-                      className="h-8 w-full rounded-md border cursor-pointer bg-background"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Tipografía Offline</span>
-                    <select
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      value={preferences.fontFamily}
-                      onChange={(e) => void updatePref({ fontFamily: e.target.value })}
-                    >
-                      {PROJECTION_FONTS.map((f) => (
-                        <option key={f} value={f}>
-                          {f}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">
-                      Tamaño ({preferences.songBaseFontSize}px)
-                    </span>
-                    <input
-                      type="range"
-                      min={28}
-                      max={88}
-                      value={preferences.songBaseFontSize}
-                      onChange={(e) => void updatePref({ songBaseFontSize: Number(e.target.value) })}
-                      className="w-full mt-1.5"
-                    />
-                  </label>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[11px] text-muted-foreground">Desborde de Himnario</span>
-                  <select
-                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                    value={preferences.hymnalOverflowMode}
-                    onChange={(e) =>
-                      void updatePref({
-                        hymnalOverflowMode: e.target.value as "auto_fit" | "auto_paginate" | "scroll_sync",
-                      })
+        <Card className="h-full min-h-0 min-w-0 flex flex-col">
+          <CardHeader>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Music className="h-4 w-4 text-primary shrink-0" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CardTitle className="truncate leading-tight" title={activeSong.title}>
+                    {activeSong.title}
+                  </CardTitle>
+                  <Badge
+                    className="shrink-0"
+                    variant={
+                      !isThisSongLive
+                        ? "secondary"
+                        : livePayload.panicMode === "normal"
+                          ? "default"
+                          : "destructive"
                     }
                   >
-                    <option value="auto_fit">Autoajustar tamaño (1 slide)</option>
-                    <option value="auto_paginate">Auto-paginar en sub-diapositivas</option>
-                    <option value="scroll_sync">Scroll sincronizado</option>
-                  </select>
+                    {!isThisSongLive
+                      ? "VISTA PREVIA"
+                      : livePayload.panicMode === "normal"
+                        ? "AL AIRE"
+                        : livePayload.panicMode === "blackout"
+                          ? "NEGRO"
+                          : livePayload.panicMode === "clear_text"
+                            ? "SOLO FONDO"
+                            : "SALVAPANTALLAS"}
+                  </Badge>
                 </div>
-
-                <div className="grid grid-cols-3 gap-2 pt-1">
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={preferences.hymnalWordWrap}
-                      onChange={(e) => void updatePref({ hymnalWordWrap: e.target.checked })}
-                    />
-                    Ajuste de línea
-                  </label>
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={preferences.bold}
-                      onChange={(e) => void updatePref({ bold: e.target.checked })}
-                    />
-                    Negrita
-                  </label>
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={preferences.shadowEnabled}
-                      onChange={(e) => void updatePref({ shadowEnabled: e.target.checked })}
-                    />
-                    Sombra
-                  </label>
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={preferences.strokeEnabled}
-                      onChange={(e) => void updatePref({ strokeEnabled: e.target.checked })}
-                    />
-                    Borde ({preferences.strokeWidth}px)
-                  </label>
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={preferences.showSlideCounter}
-                      onChange={(e) => void updatePref({ showSlideCounter: e.target.checked })}
-                    />
-                    Contador
-                  </label>
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={preferences.showCredits}
-                      onChange={(e) => void updatePref({ showCredits: e.target.checked })}
-                    />
-                    Créditos CCLI
-                  </label>
-                </div>
-
-                {activeSong && activeSong.localMedia.length > 0 && (
-                  <div className="rounded-xl border p-3 space-y-1.5 bg-muted/30">
-                    <div className="text-[11px] font-semibold">Medios Locales Asociados</div>
-                    {activeSong.localMedia.map((m) => (
-                      <div key={m.id} className="flex items-center justify-between text-[11px]">
-                        <span className="truncate">
-                          [{m.mediaType.toUpperCase()}] {m.originalFilename}
-                        </span>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            className="text-destructive hover:underline ml-2"
-                            onClick={async () => {
-                              const ok = await confirmAction({
-                                title: "¿Quitar archivo multimedia?",
-                                description: `Se desvinculará "${m.originalFilename}" de esta canción.`,
-                                confirmLabel: "Quitar",
-                                variant: "destructive",
-                              });
-                              if (!ok) return;
-                              await api.removeSongMedia(activeSong.uuid, m.mediaType);
-                              const updated = await api.getSong(activeSong.uuid);
-                              setActiveSong(updated);
-                            }}
-                          >
-                            Quitar
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {(() => {
+                  const headerSub =
+                    activeSong.sourceSubtitle !== undefined && activeSong.sourceSubtitle !== null
+                      ? activeSong.sourceSubtitle.trim()
+                      : [
+                          activeSong.page ? `Pág. ${activeSong.page}` : null,
+                          activeSong.number ? `N° ${activeSong.number}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                  return headerSub ? (
+                    <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">
+                      {headerSub}
+                    </p>
+                  ) : null;
+                })()}
               </div>
             </div>
-          </Card>
 
-          {/* RIGHT ISLAND: Active Song Slides / Simple ChordPro View */}
-          <Card className="h-full flex flex-col">
-        <CardHeader>
-          <div className="flex items-center gap-2 min-w-0">
-            <Layers className="h-4 w-4 text-primary shrink-0" />
-            <CardTitle className="truncate">
-              {activeSong ? activeSong.title : "Diapositivas"}
-            </CardTitle>
-            {activeSong && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
-                {songSlides.length}
-              </span>
-            )}
-          </div>
-          {activeSong && (
             <div className="flex items-center gap-1 shrink-0">
               <Button
                 size="icon"
@@ -1429,9 +1626,146 @@ export const HymnalWorkspace: React.FC = () => {
                   )}
                 </>
               )}
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                title="Cerrar canción"
+                onClick={() => setSelectedSongUuid(null)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
             </div>
-          )}
-        </CardHeader>
+          </CardHeader>
+
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] divide-x divide-border/70 overflow-hidden">
+            {/* LEFT PANE: Local Live Projection Preview */}
+            <div className="min-h-0 overflow-y-auto text-xs">
+              <LocalVisorStage
+                mode="hymnal"
+                payload={hymnalPreviewPayload}
+                scrollRatio={isThisSongLive ? scrollRatio : 0}
+                onScrollRatioChange={isThisSongLive ? setScrollRatio : undefined}
+                interactiveScroll={isThisSongLive}
+                canPrev={songSlides.length > 0 && (isThisSongLive ? liveIndex > 0 : false)}
+                canRestart={songSlides.length > 0}
+                canNext={
+                  songSlides.length > 0 &&
+                  (isThisSongLive ? liveIndex < songSlides.length - 1 : songSlides.length > 1)
+                }
+                onPrev={() => handleProjectSlide(Math.max(0, (isThisSongLive ? liveIndex : 0) - 1))}
+                onRestart={() => handleProjectSlide(0)}
+                onNext={() =>
+                  handleProjectSlide(
+                    Math.min(songSlides.length - 1, (isThisSongLive ? liveIndex : 0) + 1)
+                  )
+                }
+                isFavorite={activeSong.isFavorite}
+                onToggleFavorite={async () => {
+                  try {
+                    const isFav = await api.toggleSongFavorite(activeSong.uuid);
+                    setActiveSong((prev) => (prev ? { ...prev, isFavorite: isFav } : prev));
+                    notifySuccess(
+                      isFav ? "Añadida a favoritos" : "Quitada de favoritos",
+                      activeSong.title
+                    );
+                    await refreshSongs();
+                  } catch (err) {
+                    showErrorDialog("Error al actualizar favorito", err);
+                  }
+                }}
+                counterLabel={
+                  songSlides.length > 0
+                    ? `${(isThisSongLive ? liveIndex : 0) + 1}/${songSlides.length}`
+                    : undefined
+                }
+                autoplayActive={autoplayActive && isThisSongLive}
+                onToggleAutoplay={handleToggleAutoplay}
+                recordingTimings={recordingTimings}
+                canRecordTimings={canEdit}
+                onToggleRecordTimings={() => void handleToggleRecordTimings()}
+              />
+
+              <div className="p-3.5">
+                <ProjectionStyleControls
+                  context="hymnal"
+                  extraItems={
+                    activeSong && activeSong.localMedia.length > 0 ? (
+                      <AccordionItem value="local_media">
+                        <AccordionTrigger>
+                          <Film className="h-3.5 w-3.5 text-primary" />
+                          <span>Medios Locales Asociados</span>
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+                            {activeSong.localMedia.length}
+                          </span>
+                        </AccordionTrigger>
+                        <AccordionContent className="space-y-1.5">
+                          {activeSong.localMedia.map((m) => (
+                            <div
+                              key={m.id}
+                              className="flex items-center justify-between text-[11px]"
+                            >
+                              <span className="truncate">
+                                [{m.mediaType.toUpperCase()}] {m.originalFilename}
+                              </span>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  className="text-destructive hover:underline ml-2 shrink-0"
+                                  onClick={async () => {
+                                    const ok = await confirmAction({
+                                      title: "¿Quitar archivo multimedia?",
+                                      description: `Se desvinculará "${m.originalFilename}" de esta canción.`,
+                                      confirmLabel: "Quitar",
+                                      variant: "destructive",
+                                    });
+                                    if (!ok) return;
+                                    await api.removeSongMedia(activeSong.uuid, m.mediaType);
+                                    const updated = await api.getSong(activeSong.uuid);
+                                    setActiveSong(updated);
+                                  }}
+                                >
+                                  Quitar
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </AccordionContent>
+                      </AccordionItem>
+                    ) : undefined
+                  }
+                />
+              </div>
+            </div>
+
+            {/* RIGHT PANE: Active Song Slides / Simple ChordPro View */}
+            <div className="min-h-0 flex flex-col overflow-hidden bg-muted/15">
+              <div className="px-3.5 py-2 border-b bg-muted/30 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <span className="text-xs font-semibold truncate">
+                    {viewMode === "simple" ? "Vista simple" : "Diapositivas"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {viewMode === "presentation" && songSlides.length > 0 && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-6 w-6 text-muted-foreground hover:text-primary"
+                      title="Ir a la diapositiva actual"
+                      aria-label="Ir a la diapositiva actual"
+                      onClick={() => scrollToActiveHymnalSlide("center")}
+                    >
+                      <LocateFixed className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
+                    {songSlides.length}
+                  </span>
+                </div>
+              </div>
 
         {!activeSong ? (
           <div className="flex-1 flex items-center justify-center p-4">
@@ -1593,6 +1927,7 @@ export const HymnalWorkspace: React.FC = () => {
                   return (
                     <button
                       key={slide.id}
+                      data-hymnal-slide-index={idx}
                       type="button"
                       onClick={() => handleProjectSlide(idx)}
                       className={`w-full text-left rounded-xl border p-3 transition-all ${
@@ -1621,8 +1956,9 @@ export const HymnalWorkspace: React.FC = () => {
             </div>
           </>
         )}
-      </Card>
-        </div>
+            </div>
+          </div>
+        </Card>
       )}
       </div>
 
@@ -1640,8 +1976,11 @@ export const HymnalWorkspace: React.FC = () => {
                     <SheetTitle className="truncate">{previewSong.title}</SheetTitle>
                     <SheetDescription className="mt-1 truncate">
                       {previewSong.authors.map((a) => a.name).join(", ") || "Autor desconocido"}
-                      {previewSong.page ? ` • Pág. ${previewSong.page}` : ""}
-                      {previewSong.number ? ` • N° ${previewSong.number}` : ""}
+                      {previewSong.sourceSubtitle !== undefined && previewSong.sourceSubtitle !== null
+                        ? previewSong.sourceSubtitle.trim()
+                          ? ` • ${previewSong.sourceSubtitle}`
+                          : ""
+                        : `${previewSong.page ? ` • Pág. ${previewSong.page}` : ""}${previewSong.number ? ` • N° ${previewSong.number}` : ""}`}
                     </SheetDescription>
                     {previewSong.tags.length > 0 && (
                       <div className="flex items-center gap-1 flex-wrap mt-1.5">

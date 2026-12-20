@@ -95,6 +95,8 @@ pub struct ProjectorPreferences {
     pub stage_monitor: Option<String>,
     pub auto_lock_minutes: i64,
     pub live_bar_style: String,
+    pub internal_style_json: Option<String>,
+    pub stage_style_json: Option<String>,
     pub updated_at: String,
 }
 
@@ -135,6 +137,8 @@ impl ProjectorPreferences {
             stage_monitor: None,
             auto_lock_minutes: 0,
             live_bar_style: "blue_glass".to_string(),
+            internal_style_json: None,
+            stage_style_json: None,
             updated_at: chrono::Utc::now().to_rfc3339(),
         }
     }
@@ -145,6 +149,54 @@ impl ProjectorPreferences {
 pub struct KeyboardShortcut {
     pub action: String,
     pub shortcut: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectorStylePreset {
+    pub uuid: String,
+    pub user_uuid: String,
+    pub name: String,
+    pub background_color: String,
+    pub text_color: String,
+    pub accent_color: String,
+    pub font_family: String,
+    pub song_base_font_size: i64,
+    pub bible_base_font_size: i64,
+    pub bold: bool,
+    pub shadow_enabled: bool,
+    pub shadow_color: String,
+    pub stroke_enabled: bool,
+    pub stroke_color: String,
+    pub stroke_width: i64,
+    pub background_type: String,
+    pub background_path: Option<String>,
+    pub background_overlay_opacity: f64,
+    pub background_blur: i64,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectorStyleInput {
+    pub uuid: Option<String>,
+    pub name: String,
+    pub background_color: String,
+    pub text_color: String,
+    pub accent_color: String,
+    pub font_family: String,
+    pub song_base_font_size: i64,
+    pub bible_base_font_size: i64,
+    pub bold: bool,
+    pub shadow_enabled: bool,
+    pub shadow_color: String,
+    pub stroke_enabled: bool,
+    pub stroke_color: String,
+    pub stroke_width: i64,
+    pub background_type: String,
+    pub background_path: Option<String>,
+    pub background_overlay_opacity: f64,
+    pub background_blur: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

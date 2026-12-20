@@ -45,10 +45,30 @@ pub fn rebuild_song_fts(conn: &Connection, song_uuid: &str) -> AppResult<()> {
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
+    let has_linked_sources: i64 = conn
+        .query_row(
+            r#"
+            SELECT COUNT(1)
+            FROM cancion_fuentes cf
+            INNER JOIN fuentes_cancion f ON f.uuid = cf.fuente_uuid
+            WHERE cf.cancion_uuid = ?1 AND f.eliminado = 0
+            "#,
+            params![song_uuid],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+
     let norm_title = normalize_for_search(&title);
     let norm_authors = normalize_for_search(&authors.join(" "));
     let norm_code = normalize_for_search(code.as_deref().unwrap_or_default());
-    let norm_number = normalize_for_search(number.as_deref().unwrap_or_default());
+    let norm_number = if has_linked_sources > 0 {
+        let source_search =
+            crate::services::source_service::get_song_sources_search_text(conn, song_uuid)
+                .unwrap_or_default();
+        normalize_for_search(&source_search)
+    } else {
+        normalize_for_search(number.as_deref().unwrap_or_default())
+    };
     let mut full_content = slides_text.join(" ");
     if let Some(n) = notes.as_deref().filter(|s| !s.trim().is_empty()) {
         full_content.push(' ');

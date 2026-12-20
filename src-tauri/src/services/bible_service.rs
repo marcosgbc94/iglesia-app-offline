@@ -1,5 +1,5 @@
 use crate::db::index_bible_from_json_with_overrides;
-use crate::db::text_normalizer::build_safe_fts_query;
+use crate::db::text_normalizer::{build_safe_fts_query, normalize_for_search};
 use crate::error::{AppError, AppResult};
 use crate::models::{BibleBook, BibleFavorite, BibleVerse, BibleVersion, User};
 use chrono::Utc;
@@ -8,29 +8,44 @@ use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
+const BIBLE_VERSION_SELECT: &str = r#"
+    SELECT b.codigo, b.nombre, b.idioma_nombre, b.ruta_json_local, b.formato,
+           b.tiene_titulos, b.es_dominio_publico, b.tipo_licencia,
+           b.certificacion_aceptada, b.certificado_en, u.nombre_visible,
+           b.atribucion, b.aviso_copyright, b.activa, b.actualizado_en
+    FROM biblias b
+    LEFT JOIN usuarios u ON u.uuid = b.certificado_por
+"#;
+
+fn map_bible_version_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BibleVersion> {
+    Ok(BibleVersion {
+        code: row.get(0)?,
+        name: row.get(1)?,
+        language_name: row.get(2)?,
+        local_json_path: row.get(3)?,
+        format: row.get(4)?,
+        has_titles: row.get::<_, i64>(5)? != 0,
+        is_public_domain: row.get::<_, i64>(6)? != 0,
+        license_type: row.get(7)?,
+        certification_accepted: row.get::<_, i64>(8)? != 0,
+        certified_at: row.get(9)?,
+        certified_by_name: row.get(10)?,
+        attribution: row.get(11)?,
+        copyright_notice: row.get(12)?,
+        active: row.get::<_, i64>(13)? != 0,
+        updated_at: row.get(14)?,
+    })
+}
+
 pub fn list_bibles(conn: &Connection, include_inactive: bool) -> AppResult<Vec<BibleVersion>> {
     let sql = if include_inactive {
-        "SELECT codigo, nombre, idioma_nombre, ruta_json_local, formato, tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en FROM biblias ORDER BY nombre ASC"
+        format!("{BIBLE_VERSION_SELECT} ORDER BY b.nombre ASC")
     } else {
-        "SELECT codigo, nombre, idioma_nombre, ruta_json_local, formato, tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en FROM biblias WHERE activa = 1 ORDER BY nombre ASC"
+        format!("{BIBLE_VERSION_SELECT} WHERE b.activa = 1 ORDER BY b.nombre ASC")
     };
-    let mut stmt = conn.prepare(sql)?;
+    let mut stmt = conn.prepare(&sql)?;
     let list = stmt
-        .query_map([], |row| {
-            Ok(BibleVersion {
-                code: row.get(0)?,
-                name: row.get(1)?,
-                language_name: row.get(2)?,
-                local_json_path: row.get(3)?,
-                format: row.get(4)?,
-                has_titles: row.get::<_, i64>(5)? != 0,
-                is_public_domain: row.get::<_, i64>(6)? != 0,
-                attribution: row.get(7)?,
-                copyright_notice: row.get(8)?,
-                active: row.get::<_, i64>(9)? != 0,
-                updated_at: row.get(10)?,
-            })
-        })?
+        .query_map([], map_bible_version_row)?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(list)
 }
@@ -85,12 +100,160 @@ pub fn get_chapter_verses(
     Ok(list)
 }
 
+/// Attempts to parse a Bible reference such as `"Juan 3:16"`, `"1 Corintios 13:4"`,
+/// `"Salmos 23"`, or `"Juan 3 16"` into `(normalized_book_query, chapter, optional_verse)`.
+fn parse_bible_reference(raw_query: &str) -> Option<(String, i64, Option<i64>)> {
+    let trimmed = raw_query.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    if tokens.len() < 2 {
+        return None;
+    }
+
+    let last = *tokens.last()?;
+    if let Some((chap_str, verse_str)) = last.split_once(':') {
+        let chapter = chap_str.parse::<i64>().ok()?;
+        let verse = if verse_str.is_empty() {
+            None
+        } else {
+            Some(verse_str.parse::<i64>().ok()?)
+        };
+        let book_part = normalize_for_search(&tokens[..tokens.len() - 1].join(" "));
+        if book_part.is_empty() || chapter <= 0 {
+            return None;
+        }
+        return Some((book_part, chapter, verse));
+    }
+
+    if let Ok(last_num) = last.parse::<i64>() {
+        if last_num <= 0 {
+            return None;
+        }
+        // Check `"Juan 3 16"` (two trailing numbers after book name)
+        if tokens.len() >= 3 {
+            if let Ok(prev_num) = tokens[tokens.len() - 2].parse::<i64>() {
+                if prev_num > 0 {
+                    let book_part = normalize_for_search(&tokens[..tokens.len() - 2].join(" "));
+                    if !book_part.is_empty() {
+                        return Some((book_part, prev_num, Some(last_num)));
+                    }
+                }
+            }
+        }
+        // Check `"Salmos 23"` (single trailing chapter number)
+        let book_part = normalize_for_search(&tokens[..tokens.len() - 1].join(" "));
+        if !book_part.is_empty() {
+            return Some((book_part, last_num, None));
+        }
+    }
+
+    None
+}
+
+fn search_by_reference(
+    conn: &Connection,
+    bible_code: &str,
+    book_query: &str,
+    chapter: i64,
+    verse: Option<i64>,
+    limit: i64,
+) -> AppResult<Vec<BibleVerse>> {
+    let books = list_bible_books(conn, bible_code)?;
+    let matched_book = books
+        .iter()
+        .find(|b| normalize_for_search(&b.name) == book_query)
+        .or_else(|| {
+            books
+                .iter()
+                .find(|b| normalize_for_search(&b.name).starts_with(book_query))
+        })
+        .or_else(|| {
+            books
+                .iter()
+                .find(|b| normalize_for_search(&b.name).contains(book_query))
+        });
+
+    let Some(book) = matched_book else {
+        return Ok(Vec::new());
+    };
+
+    let list = if let Some(v_num) = verse {
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT id, biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto
+            FROM biblia_versiculos
+            WHERE biblia_codigo = ?1 AND libro_indice = ?2 AND capitulo = ?3 AND versiculo = ?4
+            ORDER BY versiculo ASC
+            LIMIT ?5
+            "#,
+        )?;
+        let rows = stmt
+            .query_map(
+                params![bible_code, book.book_index, chapter, v_num, limit.clamp(1, 200)],
+                |row| {
+                    Ok(BibleVerse {
+                        id: row.get(0)?,
+                        bible_code: row.get(1)?,
+                        book_index: row.get(2)?,
+                        book_name: row.get(3)?,
+                        chapter: row.get(4)?,
+                        verse: row.get(5)?,
+                        section_title: row.get(6)?,
+                        text: row.get(7)?,
+                    })
+                },
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    } else {
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT id, biblia_codigo, libro_indice, libro_nombre, capitulo, versiculo, titulo_seccion, texto
+            FROM biblia_versiculos
+            WHERE biblia_codigo = ?1 AND libro_indice = ?2 AND capitulo = ?3
+            ORDER BY versiculo ASC
+            LIMIT ?4
+            "#,
+        )?;
+        let rows = stmt
+            .query_map(
+                params![bible_code, book.book_index, chapter, limit.clamp(1, 200)],
+                |row| {
+                    Ok(BibleVerse {
+                        id: row.get(0)?,
+                        bible_code: row.get(1)?,
+                        book_index: row.get(2)?,
+                        book_name: row.get(3)?,
+                        chapter: row.get(4)?,
+                        verse: row.get(5)?,
+                        section_title: row.get(6)?,
+                        text: row.get(7)?,
+                    })
+                },
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+
+    Ok(list)
+}
+
 pub fn search_bible_verses(
     conn: &Connection,
     bible_code: &str,
     raw_query: &str,
     limit: i64,
 ) -> AppResult<Vec<BibleVerse>> {
+    if let Some((book_query, chapter, verse)) = parse_bible_reference(raw_query) {
+        let ref_matches =
+            search_by_reference(conn, bible_code, &book_query, chapter, verse, limit)?;
+        if !ref_matches.is_empty() {
+            return Ok(ref_matches);
+        }
+    }
+
     let Some(fts_query) = build_safe_fts_query(raw_query) else {
         return Ok(Vec::new());
     };
@@ -132,7 +295,7 @@ pub fn import_bible_file(
     source_path: &Path,
     bibles_dir: &Path,
 ) -> AppResult<String> {
-    import_bible_file_with_metadata(conn, actor, source_path, bibles_dir, None, None)
+    import_bible_file_with_metadata(conn, actor, source_path, bibles_dir, None, None, true, true)
 }
 
 pub fn import_bible_file_with_metadata(
@@ -142,10 +305,18 @@ pub fn import_bible_file_with_metadata(
     bibles_dir: &Path,
     custom_name: Option<&str>,
     custom_code: Option<&str>,
+    is_public_domain: bool,
+    certification_accepted: bool,
 ) -> AppResult<String> {
     if !actor.role.is_admin() {
         return Err(AppError::Forbidden(
             "Only Administrators can import Bible JSON files.".to_string(),
+        ));
+    }
+    if !certification_accepted {
+        return Err(AppError::Validation(
+            "Debes marcar la casilla de certificación legal antes de importar la Biblia."
+                .to_string(),
         ));
     }
     let raw_json = fs::read_to_string(source_path)?;
@@ -160,7 +331,13 @@ pub fn import_bible_file_with_metadata(
                 .map(|s| s.to_uppercase())
         });
 
-    fs::create_dir_all(bibles_dir)?;
+    let target_subdir = if is_public_domain {
+        bibles_dir.join("public")
+    } else {
+        bibles_dir.join("licensed")
+    };
+    fs::create_dir_all(&target_subdir)?;
+
     let code = index_bible_from_json_with_overrides(
         conn,
         &raw_json,
@@ -169,39 +346,46 @@ pub fn import_bible_file_with_metadata(
         custom_name,
         None,
     )?;
-    let stored_path = bibles_dir.join(format!("{code}.json"));
+    let stored_path = target_subdir.join(format!("{code}.json"));
     fs::write(&stored_path, &raw_json)?;
 
+    let license_type = if is_public_domain {
+        "dominio_publico"
+    } else {
+        "licenciada"
+    };
+    let certified_at = Utc::now().to_rfc3339();
+
     conn.execute(
-        "UPDATE biblias SET ruta_json_local = ?1 WHERE codigo = ?2",
-        params![stored_path.to_string_lossy().to_string(), &code],
+        r#"
+        UPDATE biblias
+        SET ruta_json_local = ?1,
+            es_dominio_publico = ?2,
+            tipo_licencia = ?3,
+            certificacion_aceptada = 1,
+            certificado_en = ?4,
+            certificado_por = ?5,
+            actualizado_en = ?4
+        WHERE codigo = ?6
+        "#,
+        params![
+            stored_path.to_string_lossy().to_string(),
+            is_public_domain as i64,
+            license_type,
+            &certified_at,
+            &actor.uuid,
+            &code
+        ],
     )?;
 
     Ok(code)
 }
 
 pub fn get_bible_by_code(conn: &Connection, code: &str) -> AppResult<BibleVersion> {
-    conn.query_row(
-        "SELECT codigo, nombre, idioma_nombre, ruta_json_local, formato, tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en FROM biblias WHERE codigo = ?1",
-        params![code],
-        |row| {
-            Ok(BibleVersion {
-                code: row.get(0)?,
-                name: row.get(1)?,
-                language_name: row.get(2)?,
-                local_json_path: row.get(3)?,
-                format: row.get(4)?,
-                has_titles: row.get::<_, i64>(5)? != 0,
-                is_public_domain: row.get::<_, i64>(6)? != 0,
-                attribution: row.get(7)?,
-                copyright_notice: row.get(8)?,
-                active: row.get::<_, i64>(9)? != 0,
-                updated_at: row.get(10)?,
-            })
-        },
-    )
-    .optional()?
-    .ok_or_else(|| AppError::NotFound(format!("Biblia '{code}' no encontrada.")))
+    let sql = format!("{BIBLE_VERSION_SELECT} WHERE b.codigo = ?1");
+    conn.query_row(&sql, params![code], map_bible_version_row)
+        .optional()?
+        .ok_or_else(|| AppError::NotFound(format!("Biblia '{code}' no encontrada.")))
 }
 
 /// Admin-only: updates a Bible version's metadata (name, code, language, attribution, copyright, active).
@@ -346,8 +530,63 @@ pub fn delete_bible(conn: &Connection, actor: &User, bible_code: &str) -> AppRes
             "Only Administrators can delete Bible versions.".to_string(),
         ));
     }
-    conn.execute("DELETE FROM biblia_versiculos_fts WHERE biblia_codigo = ?1", params![bible_code])?;
-    conn.execute("DELETE FROM biblias WHERE codigo = ?1", params![bible_code])?;
+    if bible_code.eq_ignore_ascii_case("RV1909") {
+        return Err(AppError::Validation(
+            "La versión base de dominio público RV1909 no puede eliminarse.".to_string(),
+        ));
+    }
+
+    let local_path: Option<String> = conn
+        .query_row(
+            "SELECT ruta_json_local FROM biblias WHERE codigo = ?1",
+            params![bible_code],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+
+    conn.execute_batch("SAVEPOINT delete_bible_tx;")?;
+    let tx_res: AppResult<()> = (|| {
+        conn.execute(
+            "DELETE FROM biblia_favoritos WHERE biblia_codigo = ?1",
+            params![bible_code],
+        )?;
+        conn.execute(
+            "DELETE FROM biblia_versiculos_fts WHERE biblia_codigo = ?1",
+            params![bible_code],
+        )?;
+        conn.execute(
+            "DELETE FROM biblia_versiculos WHERE biblia_codigo = ?1",
+            params![bible_code],
+        )?;
+        conn.execute(
+            "DELETE FROM biblia_libros WHERE biblia_codigo = ?1",
+            params![bible_code],
+        )?;
+        conn.execute("DELETE FROM biblias WHERE codigo = ?1", params![bible_code])?;
+        Ok(())
+    })();
+
+    match tx_res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT delete_bible_tx;")?;
+        }
+        Err(err) => {
+            let _ = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT delete_bible_tx; RELEASE SAVEPOINT delete_bible_tx;",
+            );
+            return Err(err);
+        }
+    }
+
+    // Remove the physical JSON file from disk (bibles/licensed/ or bibles/public/) so no unlicensed copy remains
+    if let Some(path_str) = local_path.filter(|s| !s.trim().is_empty()) {
+        let path = std::path::Path::new(&path_str);
+        if path.exists() {
+            let _ = fs::remove_file(path);
+        }
+    }
+
     Ok(())
 }
 
@@ -436,4 +675,121 @@ pub fn remove_bible_favorite(conn: &Connection, actor: &User, favorite_uuid: &st
         params![favorite_uuid, &actor.uuid],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::DatabaseManager;
+
+    #[test]
+    fn searches_bible_by_reference_and_fts_text() {
+        let conn = DatabaseManager::in_memory().open_and_migrate().unwrap();
+
+        // Direct reference lookup (accent-insensitive)
+        let ref_res = search_bible_verses(&conn, "RV1909", "genesis 1:1", 20).unwrap();
+        assert_eq!(ref_res.len(), 1);
+        assert_eq!(ref_res[0].chapter, 1);
+        assert_eq!(ref_res[0].verse, 1);
+
+        // Full-text FTS5 search
+        let text_res = search_bible_verses(&conn, "RV1909", "principio", 20).unwrap();
+        assert!(!text_res.is_empty());
+    }
+
+    #[test]
+    fn separates_public_domain_and_licensed_bibles_with_certification_audit() {
+        use crate::domain::UserRole;
+        let conn = DatabaseManager::in_memory().open_and_migrate().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let sample_json = r#"{"meta":{"code":"TEST","name":"Biblia Test","language":"Español"},"verses":[{"book":1,"book_name":"Génesis","chapter":1,"verse":1,"text":"En el principio creó Dios."}]}"#;
+        let src = tmp.path().join("sample.json");
+        fs::write(&src, sample_json).unwrap();
+        let bibles_dir = tmp.path().join("bibles");
+
+        let admin = User {
+            uuid: "admin-1".into(),
+            username: "admin".into(),
+            display_name: "Admin".into(),
+            first_name: None,
+            last_name: None,
+            mother_last_name: None,
+            role: UserRole::Administrator,
+            is_church_account: false,
+            has_password: true,
+            active: true,
+            updated_at: Utc::now().to_rfc3339(),
+        };
+
+        // Must reject import without certification
+        assert!(import_bible_file_with_metadata(
+            &conn,
+            &admin,
+            &src,
+            &bibles_dir,
+            Some("Sin Cert"),
+            Some("NOCERT"),
+            true,
+            false
+        )
+        .is_err());
+
+        // Public domain -> bibles/public/PUB1.json
+        let pub_code = import_bible_file_with_metadata(
+            &conn,
+            &admin,
+            &src,
+            &bibles_dir,
+            Some("Biblia Pública"),
+            Some("PUB1"),
+            true,
+            true,
+        )
+        .unwrap();
+        let pub_bible = get_bible_by_code(&conn, &pub_code).unwrap();
+        assert!(pub_bible.is_public_domain);
+        assert_eq!(pub_bible.license_type, "dominio_publico");
+        assert!(pub_bible.certification_accepted);
+        assert!(pub_bible.certified_at.is_some());
+        assert!(bibles_dir.join("public").join("PUB1.json").exists());
+
+        // Licensed -> bibles/licensed/LIC1.json (separate folder!)
+        let lic_code = import_bible_file_with_metadata(
+            &conn,
+            &admin,
+            &src,
+            &bibles_dir,
+            Some("Biblia Licenciada"),
+            Some("LIC1"),
+            false,
+            true,
+        )
+        .unwrap();
+        let lic_bible = get_bible_by_code(&conn, &lic_code).unwrap();
+        assert!(!lic_bible.is_public_domain);
+        assert_eq!(lic_bible.license_type, "licenciada");
+        assert!(lic_bible.certification_accepted);
+        assert!(lic_bible.certified_at.is_some());
+        let lic_file = bibles_dir.join("licensed").join("LIC1.json");
+        assert!(lic_file.exists());
+        assert!(!bibles_dir.join("public").join("LIC1.json").exists());
+
+        // Add a favorite on the licensed Bible, then delete it and verify full purge (DB + favorites + disk file)
+        conn.execute(
+            "INSERT INTO usuarios (uuid, usuario, nombre_visible, rol, activo, actualizado_en) VALUES (?1, 'admin', 'Admin', 'Administrador', 1, '2026-01-01T00:00:00Z')",
+            params![&admin.uuid],
+        )
+        .unwrap();
+        add_bible_favorite(&conn, &admin, &lic_code, 1, "Génesis", 1, 1, "En el principio").unwrap();
+        assert_eq!(list_bible_favorites(&conn, &admin).unwrap().len(), 1);
+
+        delete_bible(&conn, &admin, &lic_code).unwrap();
+        assert!(!lic_file.exists(), "licensed JSON file must be removed from disk");
+        assert_eq!(
+            list_bible_favorites(&conn, &admin).unwrap().len(),
+            0,
+            "all favorites for deleted licensed Bible must be purged"
+        );
+        assert!(get_bible_by_code(&conn, &lic_code).is_err());
+    }
 }

@@ -5,6 +5,7 @@ import type {
   PresentationSlide,
   ProjectionPanicMode,
   ProjectorPreferences,
+  ProjectorStylePreset,
 } from "@/types/models";
 
 export const DEFAULT_PREFERENCES: ProjectorPreferences = {
@@ -42,11 +43,13 @@ export const DEFAULT_PREFERENCES: ProjectorPreferences = {
   stageMonitor: null,
   autoLockMinutes: 0,
   liveBarStyle: "blue_glass",
+  internalStyleJson: null,
+  stageStyleJson: null,
   updatedAt: new Date().toISOString(),
 };
 
 interface ProjectionState {
-  source: "song" | "bible" | "none";
+  source: "song" | "bible" | "alert" | "none";
   slides: PresentationSlide[];
   slideIndex: number;
   panicMode: ProjectionPanicMode;
@@ -59,11 +62,18 @@ interface ProjectionState {
   autoplayActive: boolean;
   scrollRatio: number;
   quickQueue: { uuid: string; title: string }[];
+  customStyles: ProjectorStylePreset[];
+  customStylesLoaded: boolean;
+  maxCharsPerLine: number;
+  maxLinesPerSlide: number;
 
   setPreferences: (prefs: ProjectorPreferences) => void;
+  setSlideLineLimits: (maxCharsPerLine: number, maxLinesPerSlide: number) => void;
+  loadCustomStyles: (force?: boolean) => Promise<void>;
+  setCustomStyles: (styles: ProjectorStylePreset[]) => void;
   setDisplayStatus: (projectorOpen: boolean, stageOpen: boolean) => void;
   projectSlides: (
-    source: "song" | "bible",
+    source: "song" | "bible" | "alert",
     slides: PresentationSlide[],
     startIndex?: number,
     meta?: { songTitle?: string | null; songTone?: string | null; transposeSemitones?: number }
@@ -98,11 +108,35 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   autoplayActive: false,
   scrollRatio: 0,
   quickQueue: [],
+  customStyles: [],
+  customStylesLoaded: false,
+  maxCharsPerLine: 30,
+  maxLinesPerSlide: 5,
 
   setPreferences: (prefs) => {
     set({ preferences: prefs });
     get().broadcastNow();
   },
+
+  setSlideLineLimits: (maxCharsPerLine, maxLinesPerSlide) => {
+    const chars = Math.max(10, Math.min(120, Math.round(maxCharsPerLine || 30)));
+    const lines = Math.max(2, Math.min(20, Math.round(maxLinesPerSlide || 5)));
+    if (get().maxCharsPerLine === chars && get().maxLinesPerSlide === lines) return;
+    set({ maxCharsPerLine: chars, maxLinesPerSlide: lines });
+    get().broadcastNow();
+  },
+
+  loadCustomStyles: async (force = false) => {
+    if (get().customStylesLoaded && !force) return;
+    try {
+      const list = await api.listProjectorStyles();
+      set({ customStyles: list, customStylesLoaded: true });
+    } catch {
+      set({ customStylesLoaded: true });
+    }
+  },
+
+  setCustomStyles: (styles) => set({ customStyles: styles, customStylesLoaded: true }),
 
   setDisplayStatus: (projectorOpen, stageOpen) => set({ projectorOpen, stageOpen }),
 
@@ -206,6 +240,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       transposeSemitones: state.transposeSemitones,
       songTitle: state.songTitle,
       songTone: state.songTone,
+      maxCharsPerLine: state.maxCharsPerLine,
+      maxLinesPerSlide: state.maxLinesPerSlide,
       preferences: state.preferences,
     };
   },
@@ -228,6 +264,8 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
   const transposeSemitones = useProjectionStore((s) => s.transposeSemitones);
   const songTitle = useProjectionStore((s) => s.songTitle);
   const songTone = useProjectionStore((s) => s.songTone);
+  const maxCharsPerLine = useProjectionStore((s) => s.maxCharsPerLine);
+  const maxLinesPerSlide = useProjectionStore((s) => s.maxLinesPerSlide);
   const preferences = useProjectionStore((s) => s.preferences);
 
   return {
@@ -240,6 +278,8 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
     transposeSemitones,
     songTitle,
     songTone,
+    maxCharsPerLine,
+    maxLinesPerSlide,
     preferences,
   };
 }

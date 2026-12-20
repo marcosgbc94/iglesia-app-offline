@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod auth;
 pub mod backups;
 pub mod bible;
@@ -6,7 +7,9 @@ pub mod display;
 pub mod media;
 pub mod setlists;
 pub mod songs;
+pub mod sources;
 
+pub use alerts::*;
 pub use auth::*;
 pub use backups::*;
 pub use bible::*;
@@ -15,3 +18,4 @@ pub use display::*;
 pub use media::*;
 pub use setlists::*;
 pub use songs::*;
+pub use sources::*;

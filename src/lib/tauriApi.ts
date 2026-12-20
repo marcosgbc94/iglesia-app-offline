@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  Alert,
+  AlertInput,
   Author,
   BibleBook,
   BibleFavorite,
@@ -13,6 +15,8 @@ import type {
   LiveProjectionPayload,
   MonitorDescriptor,
   ProjectorPreferences,
+  ProjectorStyleInput,
+  ProjectorStylePreset,
   Setlist,
   SetupInitialResult,
   SetupStatus,
@@ -21,6 +25,8 @@ import type {
   SongInput,
   SongLocalMedia,
   SongSlideInput,
+  SongSource,
+  SongSourceInput,
   SongSummary,
   SongType,
   SyncStatusSummary,
@@ -112,11 +118,21 @@ export const api = {
     invoke<BibleVerse[]>("get_bible_chapter", { bibleCode, bookIndex, chapter }),
   searchBible: (bibleCode: string, query: string, limit = 50) =>
     invoke<BibleVerse[]>("search_bible", { bibleCode, query, limit }),
-  importBibleJson: (filePath: string, name?: string, code?: string) =>
+  importBibleJson: (
+    filePath: string,
+    name: string | undefined,
+    code: string | undefined,
+    isPublicDomain: boolean,
+    certificationAccepted: boolean,
+    languageName?: string
+  ) =>
     invoke<string>("import_bible_json", {
       filePath,
       name: name || null,
       code: code || null,
+      languageName: languageName || null,
+      isPublicDomain,
+      certificationAccepted,
     }),
   updateBible: (
     originalCode: string,
@@ -197,11 +213,27 @@ export const api = {
     invoke<Tag>("save_tag", { uuid, name, color, active }),
   deleteTag: (uuid: string) => invoke<void>("delete_tag", { uuid }),
   restoreTag: (uuid: string) => invoke<void>("restore_tag", { uuid }),
+  listSongSources: (includeInactive = false, deletedOnly = false) =>
+    invoke<SongSource[]>("list_song_sources", { includeInactive, deletedOnly }),
+  saveSongSource: (input: SongSourceInput) =>
+    invoke<SongSource>("save_song_source", { input }),
+  deleteSongSource: (sourceUuid: string) =>
+    invoke<void>("delete_song_source", { sourceUuid }),
+  restoreSongSource: (sourceUuid: string) =>
+    invoke<void>("restore_song_source", { sourceUuid }),
   getPreferences: () => invoke<ProjectorPreferences>("get_preferences"),
   savePreferences: (prefs: ProjectorPreferences, asChurchDefault = false) =>
     invoke<ProjectorPreferences>("save_preferences", { prefs, asChurchDefault }),
   resetPreferencesToChurchDefault: () =>
     invoke<ProjectorPreferences>("reset_preferences_to_church_default"),
+  listAlerts: () => invoke<Alert[]>("list_alerts"),
+  saveAlert: (input: AlertInput) => invoke<Alert>("save_alert", { input }),
+  deleteAlert: (alertUuid: string) => invoke<void>("delete_alert", { alertUuid }),
+  listProjectorStyles: () => invoke<ProjectorStylePreset[]>("list_projector_styles"),
+  saveProjectorStyle: (input: ProjectorStyleInput) =>
+    invoke<ProjectorStylePreset>("save_projector_style", { input }),
+  deleteProjectorStyle: (styleUuid: string) =>
+    invoke<void>("delete_projector_style", { styleUuid }),
   listKeyboardShortcuts: () => invoke<KeyboardShortcut[]>("list_keyboard_shortcuts"),
   saveKeyboardShortcuts: (shortcuts: KeyboardShortcut[]) =>
     invoke<void>("save_keyboard_shortcuts", { shortcuts }),

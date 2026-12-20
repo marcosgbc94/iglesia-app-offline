@@ -53,16 +53,33 @@ pub fn import_bible_json(
     file_path: String,
     name: Option<String>,
     code: Option<String>,
+    language_name: Option<String>,
+    is_public_domain: bool,
+    certification_accepted: bool,
 ) -> AppResult<String> {
     state.with_admin(|conn, admin| {
-        bible_service::import_bible_file_with_metadata(
+        let imported_code = bible_service::import_bible_file_with_metadata(
             conn,
             admin,
             &PathBuf::from(file_path),
             &state.bibles_dir,
             name.as_deref(),
             code.as_deref(),
-        )
+            is_public_domain,
+            certification_accepted,
+        )?;
+        if let Some(lang) = language_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let now = chrono::Utc::now().to_rfc3339();
+            conn.execute(
+                "INSERT OR IGNORE INTO idiomas (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
+                rusqlite::params![uuid::Uuid::new_v4().to_string(), lang, &now],
+            )?;
+            conn.execute(
+                "UPDATE biblias SET idioma_nombre = ?1, actualizado_en = ?2 WHERE codigo = ?3",
+                rusqlite::params![lang, &now, &imported_code],
+            )?;
+        }
+        Ok(imported_code)
     })
 }
 

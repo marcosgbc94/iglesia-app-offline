@@ -1,0 +1,286 @@
+import React, { useMemo } from "react";
+import { parseChordProLine, transposeChord } from "@/lib/chordpro";
+import {
+  buildBackgroundCss,
+  resolveMediaAssetUrl,
+  resolveModuleStyle,
+  resolveProjectionFontClass,
+} from "@/lib/visorStyles";
+import type { LiveProjectionPayload } from "@/types/models";
+
+interface StageCanvasProps {
+  payload: LiveProjectionPayload;
+  clock: string;
+  compact?: boolean;
+}
+
+export const StageCanvas: React.FC<StageCanvasProps> = ({
+  payload,
+  clock,
+  compact = false,
+}) => {
+  const {
+    currentSlide,
+    nextSlide,
+    slideIndex,
+    totalSlides,
+    transposeSemitones,
+    songTone,
+    songTitle,
+    panicMode,
+    preferences,
+  } = payload;
+
+  const isScreensaver = panicMode === "screensaver";
+  const style = useMemo(
+    () =>
+      resolveModuleStyle(
+        preferences,
+        isScreensaver ? "screensaver" : "hymnal",
+        "stage"
+      ),
+    [preferences, isScreensaver]
+  );
+
+  const isBibleLive = !isScreensaver && (payload.source === "bible" || currentSlide?.kind === "bible");
+  const isAlertLive = !isScreensaver && (payload.source === "alert" || currentSlide?.kind === "alert");
+  const isNonHymnalLive = isBibleLive || isAlertLive;
+  const activeTone = isNonHymnalLive || isScreensaver ? null : currentSlide?.tone || songTone;
+  const transposedTone = activeTone ? transposeChord(activeTone, transposeSemitones) : null;
+  const chordSource =
+    isNonHymnalLive || isScreensaver ? "" : currentSlide?.chordText || currentSlide?.text || "";
+
+  const bgAssetUrl = useMemo(() => {
+    if (style.backgroundType !== "image" && style.backgroundType !== "video") return null;
+    return resolveMediaAssetUrl(style.backgroundPath);
+  }, [style.backgroundType, style.backgroundPath]);
+
+  const scale = compact ? 0.48 : 1;
+  const lyricFontPx = Math.max(13, Math.round(style.fontSize * scale));
+  const chordFontPx = Math.max(10, Math.round(lyricFontPx * 0.56));
+  const nextFontPx = Math.max(11, Math.round(lyricFontPx * 0.52));
+
+  const lyricStyle: React.CSSProperties = {
+    color: style.textColor,
+    fontSize: `${lyricFontPx}px`,
+    fontWeight: style.bold ? 700 : 400,
+    textShadow: style.shadowEnabled ? `0 2px 10px ${style.shadowColor}` : undefined,
+    WebkitTextStroke: style.strokeEnabled
+      ? `${Math.max(1, Math.round(style.strokeWidth * scale))}px ${style.strokeColor}`
+      : undefined,
+    whiteSpace: style.wordWrap ? "pre-wrap" : "pre",
+  };
+
+  const containerBgStyle: React.CSSProperties =
+    panicMode === "blackout" ? { backgroundColor: "#000000" } : buildBackgroundCss(style);
+
+  return (
+    <div
+      className={`relative w-full h-full flex flex-col overflow-hidden ${
+        compact ? "p-3 gap-2" : "p-6 gap-4"
+      } ${resolveProjectionFontClass(style.fontFamily)}`}
+      style={{ ...containerBgStyle, color: style.textColor }}
+    >
+      {/* Background Image / Video (used in Stage Screensaver) */}
+      {panicMode !== "blackout" && style.backgroundType === "image" && bgAssetUrl && (
+        <>
+          <img
+            src={bgAssetUrl}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            style={{
+              filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
+            }}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{ backgroundColor: "#000000", opacity: style.backgroundOverlayOpacity }}
+          />
+        </>
+      )}
+      {panicMode !== "blackout" && style.backgroundType === "video" && bgAssetUrl && (
+        <>
+          <video
+            key={bgAssetUrl}
+            src={bgAssetUrl}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            style={{
+              filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
+            }}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{ backgroundColor: "#000000", opacity: style.backgroundOverlayOpacity }}
+          />
+        </>
+      )}
+
+      {!isScreensaver && panicMode !== "blackout" && (
+        <>
+          {/* Top Stage Header */}
+          <div
+            className={`relative z-10 flex items-center justify-between border-b border-white/15 ${
+              compact ? "pb-1.5" : "pb-3"
+            }`}
+          >
+            <div className={`flex items-center min-w-0 ${compact ? "gap-2" : "gap-4"}`}>
+              <span
+                className={`font-bold truncate ${compact ? "text-xs" : "text-lg"}`}
+                style={{ color: style.accentColor }}
+              >
+                {isAlertLive
+                  ? "Alerta en pantalla"
+                  : isBibleLive
+                    ? "Lectura bíblica en pantalla"
+                    : songTitle || currentSlide?.title || "En espera"}
+              </span>
+              {style.showStageTone && transposedTone && (
+                <span
+                  className={`rounded-md font-bold shrink-0 ${
+                    compact ? "px-1.5 py-0.5 text-[10px]" : "px-3 py-1 text-base"
+                  }`}
+                  style={{
+                    backgroundColor: `${style.accentColor}26`,
+                    color: style.accentColor,
+                  }}
+                >
+                  Tono: {transposedTone}
+                  {transposeSemitones !== 0
+                    ? ` (${transposeSemitones > 0 ? "+" : ""}${transposeSemitones})`
+                    : ""}
+                </span>
+              )}
+              {!isNonHymnalLive && style.showSectionHeader && currentSlide?.section && (
+                <span
+                  className={`rounded bg-white/10 shrink-0 ${
+                    compact ? "px-1.5 py-0.5 text-[10px]" : "px-2.5 py-0.5 text-sm"
+                  }`}
+                  style={{ color: style.textColor, opacity: 0.85 }}
+                >
+                  {currentSlide.section}
+                </span>
+              )}
+            </div>
+            <div className={`flex items-center shrink-0 ${compact ? "gap-2.5" : "gap-6"}`}>
+              {style.showSlideCounter && totalSlides > 0 && !isNonHymnalLive && (
+                <span
+                  className={`tabular-nums ${compact ? "text-[10px]" : "text-base"}`}
+                  style={{ color: style.textColor, opacity: 0.7 }}
+                >
+                  {slideIndex + 1} / {totalSlides}
+                </span>
+              )}
+              {style.showStageClock && (
+                <span
+                  className={`font-mono font-bold tabular-nums ${compact ? "text-xs" : "text-2xl"}`}
+                  style={{ color: style.accentColor }}
+                >
+                  {clock}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Current Slide with Transposed Chords (Hymnal only) */}
+          <div
+            className={`relative z-10 flex-1 flex flex-col justify-center overflow-y-auto overflow-x-hidden ${
+              compact ? "px-1" : "px-4"
+            }`}
+          >
+            {isNonHymnalLive ? (
+              <div className="text-center space-y-1.5">
+                <div
+                  className={`font-semibold ${compact ? "text-xs" : "text-2xl"}`}
+                  style={{ color: style.accentColor }}
+                >
+                  {isAlertLive ? "Alerta en proyección" : "Lectura bíblica en proyección"}
+                </div>
+                <div
+                  className={compact ? "text-[10.5px]" : "text-base"}
+                  style={{ color: style.textColor, opacity: 0.6 }}
+                >
+                  El retorno de escenario muestra únicamente canciones del Himnario
+                </div>
+              </div>
+            ) : currentSlide ? (
+              <div className={compact ? "space-y-1.5" : "space-y-3"}>
+                {chordSource.split("\n").map((line, lineIdx) => {
+                  const segments = parseChordProLine(line, transposeSemitones);
+                  return (
+                    <div key={lineIdx} className="flex flex-wrap items-end leading-tight max-w-full">
+                      {segments.map((seg, segIdx) => (
+                        <span key={segIdx} className="inline-flex flex-col mr-0.5 max-w-full">
+                          {style.showStageChords && (
+                            <span
+                              className="font-bold min-h-[1.25em] pr-1"
+                              style={{ color: style.accentColor, fontSize: `${chordFontPx}px` }}
+                            >
+                              {seg.chord ?? "\u00A0"}
+                            </span>
+                          )}
+                          <span className="break-words" style={lyricStyle}>
+                            {seg.lyric || " "}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div
+                className={`text-center ${compact ? "text-xs" : "text-2xl"}`}
+                style={{ color: style.textColor, opacity: 0.5 }}
+              >
+                Esperando canción del Himnario...
+              </div>
+            )}
+          </div>
+
+          {/* Next Slide Preview + Mandatory License Footer */}
+          {(style.showStageNextSlide ||
+            (!isNonHymnalLive && currentSlide?.licenseRequired && currentSlide.footerCredits)) && (
+            <div
+              className={`relative z-10 border-t border-white/15 ${
+                compact ? "pt-1.5 min-h-[44px]" : "pt-3 min-h-[110px]"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                {style.showStageNextSlide ? (
+                  <div
+                    className={`uppercase tracking-wider ${compact ? "text-[9px]" : "text-xs"}`}
+                    style={{ color: style.textColor, opacity: 0.55 }}
+                  >
+                    Siguiente {!isNonHymnalLive && nextSlide?.section ? `— ${nextSlide.section}` : ""}
+                  </div>
+                ) : (
+                  <div />
+                )}
+                {!isNonHymnalLive && currentSlide?.licenseRequired && currentSlide.footerCredits && (
+                  <div
+                    className={`truncate ${compact ? "text-[9px]" : "text-xs"}`}
+                    style={{ color: style.textColor, opacity: 0.6 }}
+                  >
+                    {currentSlide.footerCredits}
+                  </div>
+                )}
+              </div>
+              {style.showStageNextSlide && (
+                <div
+                  className="whitespace-pre-line break-words line-clamp-2"
+                  style={{ color: style.textColor, opacity: 0.72, fontSize: `${nextFontPx}px` }}
+                >
+                  {!isNonHymnalLive && nextSlide ? nextSlide.text : "Fin de la presentación"}
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};

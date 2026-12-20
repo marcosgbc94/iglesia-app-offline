@@ -13,7 +13,9 @@ export type ShortcutActionId =
   | "toggle_stage"
   | "nav_hymnal"
   | "nav_bible"
+  | "nav_alerts"
   | "nav_setlists"
+  | "nav_styles"
   | "nav_stats"
   | "nav_settings";
 
@@ -31,7 +33,7 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     label: "Enfocar buscador",
     description: "Activa el campo de búsqueda visible en la pantalla actual",
     category: "Búsqueda y Navegación",
-    defaultCombo: "Mod+K",
+    defaultCombo: "Mod+B",
   },
   {
     id: "nav_hymnal",
@@ -48,18 +50,32 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     defaultCombo: "Alt+2",
   },
   {
+    id: "nav_alerts",
+    label: "Ir a Alertas",
+    description: "Abre el módulo de alertas y anuncios en pantalla",
+    category: "Búsqueda y Navegación",
+    defaultCombo: "Alt+3",
+  },
+  {
     id: "nav_setlists",
     label: "Ir a Listas de Culto",
     description: "Abre las listas de culto y cola rápida",
     category: "Búsqueda y Navegación",
-    defaultCombo: "Alt+3",
+    defaultCombo: "Alt+4",
+  },
+  {
+    id: "nav_styles",
+    label: "Ir a Estilos",
+    description: "Abre el administrador de estilos, temas y visores",
+    category: "Búsqueda y Navegación",
+    defaultCombo: "Alt+5",
   },
   {
     id: "nav_stats",
     label: "Ir a Estadísticas",
     description: "Abre el panel de métricas y gráficos",
     category: "Búsqueda y Navegación",
-    defaultCombo: "Alt+4",
+    defaultCombo: "Alt+6",
   },
   {
     id: "nav_settings",

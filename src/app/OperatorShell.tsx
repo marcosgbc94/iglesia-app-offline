@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   BarChart3,
+  Bell,
+  BookMarked,
   BookOpen,
   ChevronDown,
   ChevronLeft,
@@ -20,6 +22,7 @@ import {
   MonitorOff,
   Moon,
   Music,
+  Palette,
   Pause,
   Play,
   Settings,
@@ -39,12 +42,16 @@ import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { applyAccentPalette, getSavedAccentPalette, resolveLiveBarStyle } from "@/lib/theme";
+import { resolveModuleStyle } from "@/lib/visorStyles";
 import { HymnalWorkspace } from "@/features/songs/HymnalWorkspace";
 import { BibleWorkspace } from "@/features/bible/BibleWorkspace";
+import { AlertsWorkspace } from "@/features/alerts/AlertsWorkspace";
 import { SetlistsWorkspace } from "@/features/setlists/SetlistsWorkspace";
+import { StylesWorkspace } from "@/features/styles/StylesWorkspace";
 import { StatsWorkspace } from "@/features/stats/StatsWorkspace";
 import { SettingsWorkspace } from "@/features/settings/SettingsWorkspace";
 import { CatalogWorkspace } from "@/features/catalogs/CatalogWorkspace";
+import { SourcesWorkspace } from "@/features/catalogs/SourcesWorkspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -102,12 +109,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const TAB_LABELS: Record<ActiveNavTab, string> = {
     hymnal: "Himnario",
     bible: "Biblia",
+    alerts: "Alertas",
     setlists: "Listas de Culto",
+    styles: "Estilos",
     stats: "Estadísticas",
     authors: "Autores",
     tags: "Etiquetas",
     languages: "Idiomas",
     songTypes: "Tipos de canción",
+    sources: "Fuentes",
     settings: "Configuración",
   };
   const {
@@ -121,6 +131,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     stageOpen,
     autoplayActive,
     setPreferences,
+    setSlideLineLimits,
     setDisplayStatus,
     nextSlide,
     prevSlide,
@@ -160,7 +171,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     applyAccentPalette(getSavedAccentPalette());
   }, []);
 
-  // Load user preferences & available monitors on login
+  // Load user preferences, system projection limits & available monitors on login
   useEffect(() => {
     void api.getPreferences().then((prefs) => {
       setPreferences(prefs);
@@ -169,6 +180,21 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     void api.getDisplayWindowsStatus().then(([p, s]) => setDisplayStatus(p, s)).catch(() => {});
     void api.listMonitors().then(setMonitors).catch(() => {});
   }, [activeUser?.uuid]);
+
+  // Sync admin system parameters (max chars/line & max lines/slide) on login and after leaving settings
+  useEffect(() => {
+    if (!activeUser?.uuid || activeTab === "settings") return;
+    void api
+      .listSystemParameters()
+      .then((params) => {
+        const charsParam = params.find((p) => p.key === "max_caracteres_linea_slide");
+        const linesParam = params.find((p) => p.key === "max_lineas_por_slide");
+        const chars = Number(charsParam?.value) || 30;
+        const lines = Number(linesParam?.value) || 5;
+        setSlideLineLimits(chars, lines);
+      })
+      .catch(() => {});
+  }, [activeUser?.uuid, activeTab, setSlideLineLimits]);
 
   // Reply immediately whenever Projector or Stage window mounts and requests sync
   useEffect(() => {
@@ -239,9 +265,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   useEffect(() => {
     const focusVisibleSearchInput = () => {
       const inputs = Array.from(
-        document.querySelectorAll<HTMLInputElement>('input[data-global-search="true"]')
+        document.querySelectorAll<HTMLInputElement>(
+          'input[data-global-search="true"], input[type="search"]'
+        )
       );
-      const visible = inputs.find((el) => el.offsetParent !== null && !el.disabled);
+      const visible = inputs.find((el) => {
+        if (el.disabled) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      });
       if (visible) {
         visible.focus();
         visible.select();
@@ -273,10 +305,50 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         goForward();
       } else if (canTrigger(shortcuts.next_slide)) {
         e.preventDefault();
-        nextSlide();
+        const navEvt = new CustomEvent<"next" | "prev">("himnario:local-visor-nav", {
+          detail: "next",
+          cancelable: true,
+        });
+        const handledByLocal = !window.dispatchEvent(navEvt);
+        if (!handledByLocal) {
+          nextSlide();
+        }
       } else if (canTrigger(shortcuts.prev_slide)) {
         e.preventDefault();
-        prevSlide();
+        const navEvt = new CustomEvent<"next" | "prev">("himnario:local-visor-nav", {
+          detail: "prev",
+          cancelable: true,
+        });
+        const handledByLocal = !window.dispatchEvent(navEvt);
+        if (!handledByLocal) {
+          prevSlide();
+        }
+      } else if (
+        !isTyping &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+        target?.getAttribute("role") !== "button"
+      ) {
+        // Scroll control via ArrowUp/ArrowDown: prioritizes External Projector when open
+        const state = useProjectionStore.getState();
+        const activeMod =
+          state.panicMode === "screensaver"
+            ? "screensaver"
+            : state.source === "alert"
+              ? "alerts"
+              : state.source === "bible"
+                ? "bible"
+                : "hymnal";
+        const effectiveTarget = state.projectorOpen ? "projector" : "internal";
+        const targetStyle = resolveModuleStyle(state.preferences, activeMod, effectiveTarget);
+        const canScroll = !targetStyle.wordWrap;
+        if (canScroll && state.slides.length > 0) {
+          e.preventDefault();
+          const delta = e.key === "ArrowDown" ? 0.14 : -0.14;
+          state.setScrollRatio(state.scrollRatio + delta);
+        }
       } else if (canTrigger(shortcuts.toggle_autoplay)) {
         e.preventDefault();
         if (slides.length > 0) setAutoplayActive(!autoplayActive);
@@ -301,9 +373,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       } else if (canTrigger(shortcuts.nav_bible)) {
         e.preventDefault();
         setActiveTab("bible");
+      } else if (canTrigger(shortcuts.nav_alerts)) {
+        e.preventDefault();
+        setActiveTab("alerts");
       } else if (canTrigger(shortcuts.nav_setlists)) {
         e.preventDefault();
         setActiveTab("setlists");
+      } else if (canTrigger(shortcuts.nav_styles)) {
+        e.preventDefault();
+        setActiveTab("styles");
       } else if (canTrigger(shortcuts.nav_stats)) {
         e.preventDefault();
         setActiveTab("stats");
@@ -396,18 +474,20 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     }
   };
 
-  const canManageCatalogs =
-    activeUser?.role === "Administrator" || activeUser?.role === "Editor";
+  const isAdmin = activeUser?.role === "Administrator";
+  const canManageCatalogs = isAdmin || activeUser?.role === "Editor";
 
   const mainNavItems: {
     id: ActiveNavTab;
     label: string;
     icon: React.ReactNode;
-    shortcutId: ShortcutActionId;
+    shortcutId?: ShortcutActionId;
   }[] = [
     { id: "hymnal", label: "Himnario", icon: <Music className="h-4 w-4 shrink-0" />, shortcutId: "nav_hymnal" },
     { id: "bible", label: "Biblia", icon: <BookOpen className="h-4 w-4 shrink-0" />, shortcutId: "nav_bible" },
+    { id: "alerts", label: "Alertas", icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
     { id: "setlists", label: "Listas de Culto", icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
+    { id: "styles", label: "Estilos", icon: <Palette className="h-4 w-4 shrink-0" />, shortcutId: "nav_styles" },
     { id: "stats", label: "Estadísticas", icon: <BarChart3 className="h-4 w-4 shrink-0" />, shortcutId: "nav_stats" },
   ];
 
@@ -416,6 +496,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     { id: "tags", label: "Etiquetas", icon: <Tags className="h-4 w-4 shrink-0" /> },
     { id: "languages", label: "Idiomas", icon: <Globe className="h-4 w-4 shrink-0" /> },
     { id: "songTypes", label: "Tipos de canción", icon: <Layers className="h-4 w-4 shrink-0" /> },
+    ...(isAdmin
+      ? [{ id: "sources" as ActiveNavTab, label: "Fuentes", icon: <BookMarked className="h-4 w-4 shrink-0" /> }]
+      : []),
   ];
 
   const currentSlide = slides[slideIndex];
@@ -705,6 +788,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <nav className="flex flex-col gap-1.5 overflow-y-auto">
             {mainNavItems.map((item) => {
               const active = activeTab === item.id;
+              const isLiveOnProjector =
+                projectorOpen &&
+                panicMode === "normal" &&
+                ((item.id === "hymnal" && source === "song") ||
+                  (item.id === "bible" && source === "bible") ||
+                  (item.id === "alerts" && source === "alert"));
               return (
                 <Tooltip key={item.id}>
                   <TooltipTrigger asChild>
@@ -720,12 +809,28 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       }`}
                     >
                       {item.icon}
-                      {sidebarOpen && <span className="truncate">{item.label}</span>}
+                      {sidebarOpen && <span className="truncate flex-1 text-left">{item.label}</span>}
+                      {isLiveOnProjector && (
+                        <span
+                          aria-label="Proyectando en visor externo"
+                          className={
+                            sidebarOpen
+                              ? "h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_7px_rgba(16,185,129,0.9)] animate-pulse shrink-0"
+                              : "absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-chrome shadow-[0_0_7px_rgba(16,185,129,0.9)] animate-pulse"
+                          }
+                        />
+                      )}
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="right" className="flex items-center gap-2">
                     <span>{item.label}</span>
-                    <ShortcutKbd combo={shortcuts[item.shortcutId]} />
+                    {isLiveOnProjector && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 text-[10px] font-semibold">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        En vivo
+                      </span>
+                    )}
+                    {item.shortcutId && <ShortcutKbd combo={shortcuts[item.shortcutId]} />}
                   </TooltipContent>
                 </Tooltip>
               );
@@ -783,12 +888,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <div className={`h-full w-full ${activeTab === "bible" ? "block" : "hidden"}`}>
             <BibleWorkspace />
           </div>
+          <div className={`h-full w-full ${activeTab === "alerts" ? "block" : "hidden"}`}>
+            <AlertsWorkspace />
+          </div>
           {activeTab === "setlists" && <SetlistsWorkspace />}
+          {activeTab === "styles" && <StylesWorkspace />}
           {activeTab === "stats" && <StatsWorkspace />}
           {activeTab === "authors" && canManageCatalogs && <CatalogWorkspace kind="authors" />}
           {activeTab === "tags" && canManageCatalogs && <CatalogWorkspace kind="tags" />}
           {activeTab === "languages" && canManageCatalogs && <CatalogWorkspace kind="languages" />}
           {activeTab === "songTypes" && canManageCatalogs && <CatalogWorkspace kind="songTypes" />}
+          {activeTab === "sources" && isAdmin && <SourcesWorkspace />}
           {activeTab === "settings" && <SettingsWorkspace />}
         </main>
       </div>
@@ -818,7 +928,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 : "bg-white/10"
             }`}
           >
-            {source === "bible" ? (
+            {source === "alert" ? (
+              <Bell className="h-5 w-5" />
+            ) : source === "bible" ? (
               <BookOpen className="h-5 w-5" />
             ) : source === "song" ? (
               <Music className="h-5 w-5" />
@@ -855,8 +967,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <div className="text-[11px] text-white/75 truncate mt-0.5 flex items-center gap-1.5">
               <span>
                 {source === "none"
-                  ? "Selecciona una canción o versículo para proyectar"
-                  : currentSlide?.section || (source === "bible" ? "Lectura bíblica" : "Diapositiva")}
+                  ? "Selecciona una canción, versículo o alerta para proyectar"
+                  : currentSlide?.section ||
+                    (source === "alert"
+                      ? "Alerta en pantalla"
+                      : source === "bible"
+                        ? "Lectura bíblica"
+                        : "Diapositiva")}
               </span>
               {slides.length > 0 && (
                 <span className="font-mono text-white/90 font-semibold tabular-nums">

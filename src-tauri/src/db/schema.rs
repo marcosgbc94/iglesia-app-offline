@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 4;
+pub const CURRENT_SCHEMA_VERSION: i64 = 7;
 
 /// Applies all Spanish-named SQLite tables, indexes, and FTS5 virtual tables idempotently.
 pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
@@ -294,6 +294,32 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             actualizado_en TEXT NOT NULL,
             PRIMARY KEY (usuario_uuid, accion)
         );
+
+        CREATE TABLE IF NOT EXISTS estilos_proyector (
+            uuid TEXT PRIMARY KEY,
+            usuario_uuid TEXT NOT NULL REFERENCES usuarios(uuid) ON DELETE CASCADE,
+            nombre TEXT NOT NULL,
+            color_fondo TEXT NOT NULL,
+            color_texto TEXT NOT NULL,
+            color_acento TEXT NOT NULL,
+            fuente TEXT NOT NULL,
+            tamano_base_cancion INTEGER NOT NULL,
+            tamano_base_biblia INTEGER NOT NULL,
+            negrita INTEGER NOT NULL DEFAULT 1,
+            sombra_activa INTEGER NOT NULL DEFAULT 1,
+            sombra_color TEXT NOT NULL DEFAULT '#000000',
+            borde_activo INTEGER NOT NULL DEFAULT 0,
+            borde_color TEXT NOT NULL DEFAULT '#000000',
+            borde_grosor INTEGER NOT NULL DEFAULT 2,
+            fondo_tipo TEXT NOT NULL DEFAULT 'solid',
+            fondo_ruta TEXT,
+            fondo_overlay_opacidad REAL NOT NULL DEFAULT 0.35,
+            fondo_desenfoque INTEGER NOT NULL DEFAULT 0,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_estilos_proyector_usuario
+            ON estilos_proyector(usuario_uuid);
         "#,
     )?;
 
@@ -349,9 +375,31 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         ("canciones", "eliminado_en", "TEXT"),
         ("canciones", "eliminado_por", "TEXT"),
         (
+            "biblias",
+            "tipo_licencia",
+            "TEXT NOT NULL DEFAULT 'dominio_publico'",
+        ),
+        (
+            "biblias",
+            "certificacion_aceptada",
+            "INTEGER NOT NULL DEFAULT 0",
+        ),
+        ("biblias", "certificado_en", "TEXT"),
+        ("biblias", "certificado_por", "TEXT"),
+        (
             "preferencias_proyector",
             "estilo_barra_inferior",
             "TEXT NOT NULL DEFAULT 'blue_glass'",
+        ),
+        (
+            "preferencias_proyector",
+            "estilo_visor_interno_json",
+            "TEXT",
+        ),
+        (
+            "preferencias_proyector",
+            "estilo_visor_retorno_json",
+            "TEXT",
         ),
     ] {
         ensure_column_exists(conn, table, column, definition)?;

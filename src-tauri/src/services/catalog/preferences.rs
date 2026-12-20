@@ -1,7 +1,10 @@
-use crate::domain::{KeyboardShortcut, ProjectorPreferences, User};
+use crate::domain::{
+    KeyboardShortcut, ProjectorPreferences, ProjectorStyleInput, ProjectorStylePreset, User,
+};
 use crate::error::{AppError, AppResult};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
+use uuid::Uuid;
 
 const PREFS_SELECT: &str = r#"
     SELECT usuario_uuid, es_predeterminado_iglesia, tema_interfaz, color_fondo, color_texto,
@@ -11,7 +14,8 @@ const PREFS_SELECT: &str = r#"
            modo_desborde_himnario, modo_desborde_biblia, ajuste_linea_himnario,
            fondo_tipo, fondo_ruta, fondo_overlay_color, fondo_overlay_opacidad, fondo_desenfoque,
            salvapantallas_tipo, salvapantallas_ruta, ruta_biblioteca_local,
-           monitor_proyector, monitor_retorno, autobloqueo_minutos, estilo_barra_inferior, actualizado_en
+           monitor_proyector, monitor_retorno, autobloqueo_minutos, estilo_barra_inferior,
+           estilo_visor_interno_json, estilo_visor_retorno_json, actualizado_en
     FROM preferencias_proyector
 "#;
 
@@ -51,7 +55,9 @@ fn map_prefs_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectorPreferenc
         stage_monitor: row.get(31)?,
         auto_lock_minutes: row.get(32)?,
         live_bar_style: row.get(33)?,
-        updated_at: row.get(34)?,
+        internal_style_json: row.get(34)?,
+        stage_style_json: row.get(35)?,
+        updated_at: row.get(36)?,
     })
 }
 
@@ -111,10 +117,11 @@ pub fn save_preferences(
             modo_desborde_himnario, modo_desborde_biblia, ajuste_linea_himnario,
             fondo_tipo, fondo_ruta, fondo_overlay_color, fondo_overlay_opacidad, fondo_desenfoque,
             salvapantallas_tipo, salvapantallas_ruta, ruta_biblioteca_local,
-            monitor_proyector, monitor_retorno, autobloqueo_minutos, estilo_barra_inferior, actualizado_en
+            monitor_proyector, monitor_retorno, autobloqueo_minutos, estilo_barra_inferior,
+            estilo_visor_interno_json, estilo_visor_retorno_json, actualizado_en
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-            ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35
+            ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37
         )
         ON CONFLICT(usuario_uuid) DO UPDATE SET
             es_predeterminado_iglesia = excluded.es_predeterminado_iglesia,
@@ -150,6 +157,8 @@ pub fn save_preferences(
             monitor_retorno = excluded.monitor_retorno,
             autobloqueo_minutos = excluded.autobloqueo_minutos,
             estilo_barra_inferior = excluded.estilo_barra_inferior,
+            estilo_visor_interno_json = excluded.estilo_visor_interno_json,
+            estilo_visor_retorno_json = excluded.estilo_visor_retorno_json,
             actualizado_en = excluded.actualizado_en
         "#,
         params![
@@ -187,6 +196,8 @@ pub fn save_preferences(
             prefs.stage_monitor,
             prefs.auto_lock_minutes.max(0),
             prefs.live_bar_style,
+            prefs.internal_style_json,
+            prefs.stage_style_json,
             &now
         ],
     )?;
@@ -241,5 +252,208 @@ pub fn save_keyboard_shortcuts(
             params![&actor.uuid, item.action, item.shortcut, &now],
         )?;
     }
+    Ok(())
+}
+
+pub fn list_projector_styles(
+    conn: &Connection,
+    user_uuid: &str,
+) -> AppResult<Vec<ProjectorStylePreset>> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT uuid, usuario_uuid, nombre, color_fondo, color_texto, color_acento, fuente,
+               tamano_base_cancion, tamano_base_biblia, negrita, sombra_activa, sombra_color,
+               borde_activo, borde_color, borde_grosor, fondo_tipo, fondo_ruta,
+               fondo_overlay_opacidad, fondo_desenfoque, actualizado_en
+        FROM estilos_proyector
+        WHERE usuario_uuid = ?1
+        ORDER BY nombre COLLATE NOCASE ASC
+        "#,
+    )?;
+    let list = stmt
+        .query_map(params![user_uuid], |row| {
+            Ok(ProjectorStylePreset {
+                uuid: row.get(0)?,
+                user_uuid: row.get(1)?,
+                name: row.get(2)?,
+                background_color: row.get(3)?,
+                text_color: row.get(4)?,
+                accent_color: row.get(5)?,
+                font_family: row.get(6)?,
+                song_base_font_size: row.get(7)?,
+                bible_base_font_size: row.get(8)?,
+                bold: row.get::<_, i64>(9)? != 0,
+                shadow_enabled: row.get::<_, i64>(10)? != 0,
+                shadow_color: row.get(11)?,
+                stroke_enabled: row.get::<_, i64>(12)? != 0,
+                stroke_color: row.get(13)?,
+                stroke_width: row.get(14)?,
+                background_type: row.get(15)?,
+                background_path: row.get(16)?,
+                background_overlay_opacity: row.get(17)?,
+                background_blur: row.get(18)?,
+                updated_at: row.get(19)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(list)
+}
+
+const BUILTIN_STYLE_NAMES: &[&str] = &[
+    "noche",
+    "santuario",
+    "santidad",
+    "aguas",
+    "oro",
+    "la sangre",
+    "adoración",
+    "adoracion",
+    "bosque",
+    "personalizado",
+];
+
+pub fn save_projector_style(
+    conn: &Connection,
+    actor: &User,
+    input: ProjectorStyleInput,
+) -> AppResult<ProjectorStylePreset> {
+    let clean_name = input.name.trim();
+    if clean_name.is_empty() {
+        return Err(AppError::Validation(
+            "El nombre del estilo es obligatorio.".to_string(),
+        ));
+    }
+    let lower = clean_name.to_lowercase();
+    if BUILTIN_STYLE_NAMES.contains(&lower.as_str()) {
+        return Err(AppError::Validation(format!(
+            "\"{clean_name}\" está reservado para los estilos predeterminados del sistema."
+        )));
+    }
+
+    let now = Utc::now().to_rfc3339();
+    let existing_same_name: Option<String> = conn
+        .query_row(
+            "SELECT uuid FROM estilos_proyector WHERE usuario_uuid = ?1 AND lower(nombre) = lower(?2) LIMIT 1",
+            params![&actor.uuid, clean_name],
+            |row| row.get(0),
+        )
+        .optional()?;
+
+    let style_uuid = match (input.uuid.filter(|u| !u.is_empty()), existing_same_name) {
+        (Some(edit_id), Some(other_id)) if edit_id != other_id => {
+            return Err(AppError::Validation(format!(
+                "Ya tienes otro estilo guardado llamado \"{clean_name}\"."
+            )));
+        }
+        (None, Some(_)) => {
+            return Err(AppError::Validation(format!(
+                "Ya tienes un estilo guardado llamado \"{clean_name}\"."
+            )));
+        }
+        (Some(edit_id), _) => {
+            conn.execute(
+                r#"
+                UPDATE estilos_proyector SET
+                    nombre = ?1, color_fondo = ?2, color_texto = ?3, color_acento = ?4, fuente = ?5,
+                    tamano_base_cancion = ?6, tamano_base_biblia = ?7, negrita = ?8,
+                    sombra_activa = ?9, sombra_color = ?10, borde_activo = ?11, borde_color = ?12,
+                    borde_grosor = ?13, fondo_tipo = ?14, fondo_ruta = ?15,
+                    fondo_overlay_opacidad = ?16, fondo_desenfoque = ?17, actualizado_en = ?18
+                WHERE uuid = ?19 AND usuario_uuid = ?20
+                "#,
+                params![
+                    clean_name,
+                    &input.background_color,
+                    &input.text_color,
+                    &input.accent_color,
+                    &input.font_family,
+                    input.song_base_font_size,
+                    input.bible_base_font_size,
+                    input.bold as i64,
+                    input.shadow_enabled as i64,
+                    &input.shadow_color,
+                    input.stroke_enabled as i64,
+                    &input.stroke_color,
+                    input.stroke_width.clamp(1, 6),
+                    &input.background_type,
+                    &input.background_path,
+                    input.background_overlay_opacity.clamp(0.0, 1.0),
+                    input.background_blur.clamp(0, 30),
+                    &now,
+                    &edit_id,
+                    &actor.uuid
+                ],
+            )?;
+            edit_id
+        }
+        (None, None) => {
+            let new_id = Uuid::new_v4().to_string();
+            conn.execute(
+                r#"
+                INSERT INTO estilos_proyector (
+                    uuid, usuario_uuid, nombre, color_fondo, color_texto, color_acento, fuente,
+                    tamano_base_cancion, tamano_base_biblia, negrita, sombra_activa, sombra_color,
+                    borde_activo, borde_color, borde_grosor, fondo_tipo, fondo_ruta,
+                    fondo_overlay_opacidad, fondo_desenfoque, actualizado_en
+                ) VALUES (
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
+                )
+                "#,
+                params![
+                    &new_id,
+                    &actor.uuid,
+                    clean_name,
+                    &input.background_color,
+                    &input.text_color,
+                    &input.accent_color,
+                    &input.font_family,
+                    input.song_base_font_size,
+                    input.bible_base_font_size,
+                    input.bold as i64,
+                    input.shadow_enabled as i64,
+                    &input.shadow_color,
+                    input.stroke_enabled as i64,
+                    &input.stroke_color,
+                    input.stroke_width.clamp(1, 6),
+                    &input.background_type,
+                    &input.background_path,
+                    input.background_overlay_opacity.clamp(0.0, 1.0),
+                    input.background_blur.clamp(0, 30),
+                    &now
+                ],
+            )?;
+            new_id
+        }
+    };
+
+    Ok(ProjectorStylePreset {
+        uuid: style_uuid,
+        user_uuid: actor.uuid.clone(),
+        name: clean_name.to_string(),
+        background_color: input.background_color,
+        text_color: input.text_color,
+        accent_color: input.accent_color,
+        font_family: input.font_family,
+        song_base_font_size: input.song_base_font_size,
+        bible_base_font_size: input.bible_base_font_size,
+        bold: input.bold,
+        shadow_enabled: input.shadow_enabled,
+        shadow_color: input.shadow_color,
+        stroke_enabled: input.stroke_enabled,
+        stroke_color: input.stroke_color,
+        stroke_width: input.stroke_width.clamp(1, 6),
+        background_type: input.background_type,
+        background_path: input.background_path,
+        background_overlay_opacity: input.background_overlay_opacity.clamp(0.0, 1.0),
+        background_blur: input.background_blur.clamp(0, 30),
+        updated_at: now,
+    })
+}
+
+pub fn delete_projector_style(conn: &Connection, actor: &User, style_uuid: &str) -> AppResult<()> {
+    conn.execute(
+        "DELETE FROM estilos_proyector WHERE uuid = ?1 AND usuario_uuid = ?2",
+        params![style_uuid, &actor.uuid],
+    )?;
     Ok(())
 }

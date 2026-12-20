@@ -16,16 +16,33 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
   if (song.ccliSong) creditParts.push(`CCLI Canción #${song.ccliSong}`);
   if (churchCcli) creditParts.push(`CCLI Iglesia #${churchCcli}`);
   const footerCredits = song.isNote ? null : creditParts.join(" • ") || null;
+  const licenseRequired =
+    !song.isNote &&
+    !song.publicDomain &&
+    Boolean(song.copyright || song.ccliSong || churchCcli || footerCredits);
 
   const slides: PresentationSlide[] = [];
 
   if (!song.isNote) {
+    const coverSource =
+      song.coverSourceSubtitle !== undefined ? song.coverSourceSubtitle : song.sourceSubtitle;
+    const hasManagedSubtitle = coverSource !== undefined && coverSource !== null;
+    const coverSourceLabel = hasManagedSubtitle
+      ? coverSource!
+          .split(/\s*[•·]\s*/)
+          .map((part) => part.trim())
+          .filter((part) => part.length > 0 && !/https?:\/\//i.test(part))
+          .join("  •  ")
+      : song.number
+        ? `#${song.number}`
+        : null;
+
     slides.push({
       id: `${song.uuid}-cover`,
       kind: "cover",
       title: song.title,
       subtitle: [
-        song.number ? `#${song.number}` : null,
+        coverSourceLabel || null,
         song.toneName ? `Tono: ${song.toneName}` : null,
         authorsText || null,
       ]
@@ -34,6 +51,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
       text: song.title,
       tone: song.toneName,
       footerCredits,
+      licenseRequired,
     });
   }
 
@@ -49,6 +67,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
       tone: slide.tone || song.toneName,
       durationSeconds: slide.durationSeconds,
       footerCredits,
+      licenseRequired,
     });
   }
 
@@ -60,6 +79,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
       title: song.title,
       text: "FIN",
       footerCredits,
+      licenseRequired,
     });
   }
 
@@ -136,10 +156,14 @@ export function buildBibleVerseSlides(
   bibleName: string,
   overflowMode: "auto_paginate" | "scroll_sync",
   baseFontSize: number,
-  attribution?: string | null
+  attribution?: string | null,
+  copyrightNotice?: string | null,
+  isPublicDomain = true,
+  isSectionStart = true
 ): PresentationSlide[] {
   const reference = `${verse.bookName} ${verse.chapter}:${verse.verse}`;
-  const footer = [bibleName, attribution].filter(Boolean).join(" • ");
+  const footer = [bibleName, attribution, copyrightNotice].filter(Boolean).join(" • ");
+  const licenseRequired = !isPublicDomain || Boolean(copyrightNotice);
 
   if (overflowMode === "scroll_sync") {
     return [
@@ -148,8 +172,11 @@ export function buildBibleVerseSlides(
         kind: "bible",
         title: reference,
         subtitle: verse.sectionTitle ?? undefined,
+        bibleCode: verse.bibleCode,
+        isSectionStart,
         text: verse.text,
         footerCredits: footer || null,
+        licenseRequired,
       },
     ];
   }
@@ -161,11 +188,162 @@ export function buildBibleVerseSlides(
     kind: "bible",
     title: reference,
     subtitle: verse.sectionTitle ?? undefined,
+    bibleCode: verse.bibleCode,
+    isSectionStart: idx === 0 ? isSectionStart : false,
     text: chunk,
     subPageIndex: chunks.length > 1 ? idx + 1 : undefined,
     subPageTotal: chunks.length > 1 ? chunks.length : undefined,
     footerCredits: footer || null,
+    licenseRequired,
   }));
+}
+
+export interface SlideLineFormattingOptions {
+  enforceMaxCharsPerLine: boolean;
+  maxCharsPerLine: number;
+  splitLongSlides: boolean;
+  maxLinesPerSlide: number;
+}
+
+/**
+ * Wraps each line of `text` so it does not exceed `maxChars` characters,
+ * strictly respecting word boundaries (never breaking a word mid-word).
+ * Preserves existing explicit line breaks.
+ */
+export function wrapTextByMaxChars(text: string, maxChars: number): string {
+  const limit = Math.max(8, Math.floor(maxChars));
+  const rawLines = text.split("\n");
+  const out: string[] = [];
+
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      out.push("");
+      continue;
+    }
+    if (trimmed.length <= limit) {
+      out.push(trimmed);
+      continue;
+    }
+
+    const words = trimmed.split(/\s+/).filter(Boolean);
+    let current = "";
+    for (const word of words) {
+      if (!current) {
+        current = word;
+      } else if (current.length + 1 + word.length <= limit) {
+        current += ` ${word}`;
+      } else {
+        out.push(current);
+        current = word;
+      }
+    }
+    if (current) {
+      out.push(current);
+    }
+  }
+
+  return out.join("\n");
+}
+
+/**
+ * Splits an array of lines into visually balanced chunks, each having at most `maxLines` lines.
+ */
+function splitLinesIntoBalancedChunks(lines: string[], maxLines: number): string[][] {
+  const limit = Math.max(1, Math.floor(maxLines));
+  if (lines.length <= limit) return [lines];
+
+  const numChunks = Math.ceil(lines.length / limit);
+  const baseSize = Math.floor(lines.length / numChunks);
+  const remainder = lines.length % numChunks;
+  const chunks: string[][] = [];
+  let cursor = 0;
+
+  for (let i = 0; i < numChunks; i++) {
+    const size = baseSize + (i < remainder ? 1 : 0);
+    chunks.push(lines.slice(cursor, cursor + size));
+    cursor += size;
+  }
+
+  return chunks;
+}
+
+/**
+ * Dynamically formats slides at projection time (without mutating stored DB lyrics):
+ * 1. If `enforceMaxCharsPerLine` is enabled, wraps lines at `maxCharsPerLine` on word boundaries.
+ * 2. If `splitLongSlides` is enabled, splits any lyric/note/bible slide with more than
+ *    `maxLinesPerSlide` lines into balanced sub-slides (`1/2`, `2/2`, ...).
+ */
+export function applySlideLineFormatting(
+  slides: PresentationSlide[],
+  options: SlideLineFormattingOptions
+): PresentationSlide[] {
+  if (!options.enforceMaxCharsPerLine && !options.splitLongSlides) {
+    return slides;
+  }
+
+  const maxLines = Math.max(1, Math.floor(options.maxLinesPerSlide));
+  const result: PresentationSlide[] = [];
+
+  for (const slide of slides) {
+    if (slide.kind === "cover" || slide.kind === "end") {
+      result.push(slide);
+      continue;
+    }
+
+    const formattedText = options.enforceMaxCharsPerLine
+      ? wrapTextByMaxChars(slide.text, options.maxCharsPerLine)
+      : slide.text;
+
+    if (!options.splitLongSlides) {
+      result.push(formattedText === slide.text ? slide : { ...slide, text: formattedText });
+      continue;
+    }
+
+    const explicitLines = formattedText.split("\n");
+    // Bible verses are stored as a single paragraph without '\n'. When splitLongSlides is ON
+    // even without enforceMaxCharsPerLine, estimate visual lines using maxCharsPerLine so long
+    // verses split cleanly on word boundaries without forcing hard '\n' breaks inside each chunk.
+    const useVirtualWrapForBible =
+      slide.kind === "bible" &&
+      !options.enforceMaxCharsPerLine &&
+      explicitLines.length <= maxLines;
+
+    const lines = useVirtualWrapForBible
+      ? wrapTextByMaxChars(formattedText, options.maxCharsPerLine).split("\n")
+      : explicitLines;
+
+    if (lines.length <= maxLines) {
+      result.push(formattedText === slide.text ? slide : { ...slide, text: formattedText });
+      continue;
+    }
+
+    const chunks = splitLinesIntoBalancedChunks(lines, maxLines);
+    const rawChordLines = slide.chordText ? slide.chordText.split("\n") : null;
+    const canSliceChords =
+      !useVirtualWrapForBible && rawChordLines !== null && rawChordLines.length === lines.length;
+    let chordCursor = 0;
+
+    chunks.forEach((chunk, idx) => {
+      const chunkChordText =
+        canSliceChords && rawChordLines
+          ? rawChordLines.slice(chordCursor, chordCursor + chunk.length).join("\n")
+          : undefined;
+      chordCursor += chunk.length;
+
+      result.push({
+        ...slide,
+        id: `${slide.id}::part-${idx + 1}`,
+        text: useVirtualWrapForBible ? chunk.join(" ") : chunk.join("\n"),
+        chordText: chunkChordText ?? null,
+        isSectionStart: idx === 0 ? slide.isSectionStart : false,
+        subPageIndex: idx + 1,
+        subPageTotal: chunks.length,
+      });
+    });
+  }
+
+  return result;
 }
 
 const fontFitCache = new Map<string, number>();

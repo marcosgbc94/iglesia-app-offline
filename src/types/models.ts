@@ -110,6 +110,64 @@ export interface SongLocalMedia {
   updatedAt: string;
 }
 
+export interface SongSourceField {
+  uuid: string;
+  sourceUuid: string;
+  name: string;
+  dataType: "text" | "number" | "url";
+  sortOrder: number;
+  searchable: boolean;
+  showInList: boolean;
+}
+
+export interface SongSourceFieldInput {
+  uuid?: string | null;
+  name: string;
+  dataType: "text" | "number" | "url";
+  sortOrder: number;
+  searchable: boolean;
+  showInList: boolean;
+}
+
+export interface SongSource {
+  uuid: string;
+  name: string;
+  kind: "fisica" | "virtual";
+  baseUrl?: string | null;
+  active: boolean;
+  deleted: boolean;
+  songCount: number;
+  updatedAt: string;
+  fields: SongSourceField[];
+}
+
+export interface SongSourceInput {
+  uuid?: string | null;
+  name: string;
+  kind: "fisica" | "virtual";
+  baseUrl?: string | null;
+  active: boolean;
+  fields: SongSourceFieldInput[];
+}
+
+export interface SongSourceLink {
+  uuid: string;
+  sourceUuid: string;
+  sourceName: string;
+  sourceKind: "fisica" | "virtual";
+  sourceBaseUrl?: string | null;
+  isPrimary: boolean;
+  values: Record<string, string>;
+  displaySubtitle: string;
+  fields: SongSourceField[];
+}
+
+export interface SongSourceLinkInput {
+  sourceUuid: string;
+  isPrimary: boolean;
+  values: Record<string, string>;
+}
+
 export interface Song {
   uuid: string;
   code?: string | null;
@@ -147,6 +205,9 @@ export interface Song {
   tags: Tag[];
   slides: SongSlide[];
   localMedia: SongLocalMedia[];
+  sourceSubtitle?: string | null;
+  coverSourceSubtitle?: string | null;
+  sources?: SongSourceLink[];
 }
 
 export interface SongSummary {
@@ -168,6 +229,7 @@ export interface SongSummary {
   views: number;
   isFavorite: boolean;
   authorsLabel: string;
+  sourceSubtitle?: string | null;
   tags: Tag[];
   deletedAt?: string | null;
   deletedByName?: string | null;
@@ -219,6 +281,7 @@ export interface SongInput {
   authorNames: string[];
   tagUuids: string[];
   slides: SongSlideInput[];
+  sources?: SongSourceLinkInput[];
 }
 
 export interface BibleVersion {
@@ -229,6 +292,10 @@ export interface BibleVersion {
   format: "legacy_books" | "only_bible_flat";
   hasTitles: boolean;
   isPublicDomain: boolean;
+  licenseType: "dominio_publico" | "licenciada";
+  certificationAccepted: boolean;
+  certifiedAt?: string | null;
+  certifiedByName?: string | null;
   attribution?: string | null;
   copyrightNotice?: string | null;
   active: boolean;
@@ -322,7 +389,7 @@ export interface ProjectorPreferences {
   hymnalOverflowMode: "auto_fit" | "auto_paginate" | "scroll_sync";
   bibleOverflowMode: "auto_paginate" | "scroll_sync";
   hymnalWordWrap: boolean;
-  backgroundType: "solid" | "image" | "video";
+  backgroundType: "solid" | "gradient" | "image" | "video";
   backgroundPath?: string | null;
   backgroundOverlayColor: string;
   backgroundOverlayOpacity: number;
@@ -334,12 +401,58 @@ export interface ProjectorPreferences {
   stageMonitor?: string | null;
   autoLockMinutes: number;
   liveBarStyle: LiveBarStyleId;
+  internalStyleJson?: string | null;
+  stageStyleJson?: string | null;
   updatedAt: string;
 }
 
 export interface KeyboardShortcut {
   action: string;
   shortcut: string;
+}
+
+export interface ProjectorStylePreset {
+  uuid: string;
+  userUuid: string;
+  name: string;
+  backgroundColor: string;
+  textColor: string;
+  accentColor: string;
+  fontFamily: string;
+  songBaseFontSize: number;
+  bibleBaseFontSize: number;
+  bold: boolean;
+  shadowEnabled: boolean;
+  shadowColor: string;
+  strokeEnabled: boolean;
+  strokeColor: string;
+  strokeWidth: number;
+  backgroundType: "solid" | "gradient" | "image" | "video";
+  backgroundPath?: string | null;
+  backgroundOverlayOpacity: number;
+  backgroundBlur: number;
+  updatedAt: string;
+}
+
+export interface ProjectorStyleInput {
+  uuid?: string | null;
+  name: string;
+  backgroundColor: string;
+  textColor: string;
+  accentColor: string;
+  fontFamily: string;
+  songBaseFontSize: number;
+  bibleBaseFontSize: number;
+  bold: boolean;
+  shadowEnabled: boolean;
+  shadowColor: string;
+  strokeEnabled: boolean;
+  strokeColor: string;
+  strokeWidth: number;
+  backgroundType: "solid" | "gradient" | "image" | "video";
+  backgroundPath?: string | null;
+  backgroundOverlayOpacity: number;
+  backgroundBlur: number;
 }
 
 export interface DashboardStats {
@@ -389,12 +502,29 @@ export interface SyncStatusSummary {
   lastError?: string | null;
 }
 
+export interface Alert {
+  uuid: string;
+  title: string;
+  text: string;
+  isDefault: boolean;
+  createdBy?: string | null;
+  updatedAt: string;
+}
+
+export interface AlertInput {
+  uuid?: string | null;
+  title: string;
+  text: string;
+}
+
 export interface PresentationSlide {
   id: string;
-  kind: "cover" | "lyric" | "end" | "bible" | "note";
+  kind: "cover" | "lyric" | "end" | "bible" | "note" | "alert";
   section?: string;
   title?: string;
   subtitle?: string;
+  bibleCode?: string | null;
+  isSectionStart?: boolean;
   text: string;
   chordText?: string | null;
   tone?: string | null;
@@ -402,12 +532,13 @@ export interface PresentationSlide {
   subPageIndex?: number;
   subPageTotal?: number;
   footerCredits?: string | null;
+  licenseRequired?: boolean;
 }
 
 export type ProjectionPanicMode = "normal" | "blackout" | "clear_text" | "screensaver";
 
 export interface LiveProjectionPayload {
-  source: "song" | "bible" | "none";
+  source: "song" | "bible" | "alert" | "none";
   panicMode: ProjectionPanicMode;
   currentSlide: PresentationSlide | null;
   nextSlide: PresentationSlide | null;
@@ -416,5 +547,7 @@ export interface LiveProjectionPayload {
   transposeSemitones: number;
   songTitle?: string | null;
   songTone?: string | null;
+  maxCharsPerLine?: number;
+  maxLinesPerSlide?: number;
   preferences: ProjectorPreferences;
 }

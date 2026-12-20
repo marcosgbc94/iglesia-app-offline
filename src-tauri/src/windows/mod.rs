@@ -110,11 +110,14 @@ pub fn open_or_focus_display_window(
         .map_err(|e| AppError::Internal(format!("Failed to open {label} window: {e}")))?;
 
     let app_handle = app.clone();
+    let closed_label = label.to_string();
     window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) {
+        if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
             let status = (
-                is_display_window_open(&app_handle, PROJECTOR_WINDOW_LABEL),
-                is_display_window_open(&app_handle, STAGE_WINDOW_LABEL),
+                closed_label != PROJECTOR_WINDOW_LABEL
+                    && is_display_window_open(&app_handle, PROJECTOR_WINDOW_LABEL),
+                closed_label != STAGE_WINDOW_LABEL
+                    && is_display_window_open(&app_handle, STAGE_WINDOW_LABEL),
             );
             let _ = app_handle.emit("display:windows-changed", status);
         }

@@ -1,13 +1,16 @@
-import React, { useEffect, useRef, useState } from "react";
-import { BookOpen, BookOpenText, ExternalLink, Layers, Plus, Search, Sparkles, Star, Trash2, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, BookOpenText, ExternalLink, Layers, LocateFixed, Plus, Search, Star, Trash2, X } from "lucide-react";
 import { api } from "@/lib/tauriApi";
-import { buildBibleVerseSlides } from "@/lib/slides";
+import { applySlideLineFormatting, buildBibleVerseSlides } from "@/lib/slides";
+import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore, type OpenBibleReading } from "@/stores/useAppStore";
 import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
-import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
+import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
+import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
 import { Button } from "@/components/ui/button";
+import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge, Input } from "@/components/ui/primitives";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -19,13 +22,25 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Label } from "@/components/ui/label";
 import { InputGroupAddon } from "@/components/ui/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TablePagination } from "@/components/ui/table-pagination";
-import type { BibleBook, BibleFavorite, BibleVerse, BibleVersion } from "@/types/models";
+import type { BibleBook, BibleFavorite, BibleVerse, BibleVersion, PresentationSlide } from "@/types/models";
+
+interface ChapterSlideEntry {
+  slide: PresentationSlide;
+  verse: BibleVerse;
+  verseLabel: string;
+  showSectionBanner: boolean;
+}
 
 function isReadingComplete(r: OpenBibleReading | null): r is OpenBibleReading & {
   bibleCode: string;
@@ -48,10 +63,13 @@ export const BibleWorkspace: React.FC = () => {
     setActiveBibleReadingId,
   } = useAppStore();
   const {
+    slides: liveSlides,
     preferences,
+    projectorOpen,
+    maxCharsPerLine,
+    maxLinesPerSlide,
     scrollRatio,
     projectSlides,
-    setPreferences,
     setScrollRatio,
   } = useProjectionStore();
   const livePayload = useLiveProjectionPayload();
@@ -61,7 +79,12 @@ export const BibleWorkspace: React.FC = () => {
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [favorites, setFavorites] = useState<BibleFavorite[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchBibleCode, setSearchBibleCode] = useState("");
   const [searchResults, setSearchResults] = useState<BibleVerse[]>([]);
+  const [searchDrawerOpen, setSearchDrawerOpen] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [lastSearchedQuery, setLastSearchedQuery] = useState("");
+  const [searchLimit, setSearchLimit] = useState<number>(50);
   const [favoritesDrawerOpen, setFavoritesDrawerOpen] = useState(false);
   const [maxOpenReadings, setMaxOpenReadings] = useState<number>(8);
   const [readingPage, setReadingPage] = useState(1);
@@ -84,9 +107,9 @@ export const BibleWorkspace: React.FC = () => {
   const activeBook = books.find((b) => b.bookIndex === selectedBookIndex) ?? null;
   const chapterCount = activeBook?.totalChapters ?? 0;
 
-  // Load available Bibles, favorites, and max readings parameter (refresh when returning to Bible tab)
-  useEffect(() => {
-    if (activeTab !== "bible" && bibles.length > 0) return;
+  const prevTabRef = useRef(activeTab);
+
+  const loadBibleMeta = () => {
     void api
       .listBibles(false)
       .then((list) => {
@@ -105,8 +128,26 @@ export const BibleWorkspace: React.FC = () => {
         if (Number.isFinite(parsed) && parsed >= 1) {
           setMaxOpenReadings(Math.floor(parsed));
         }
+        const searchLimitParam = params.find((p) => p.key === "limite_busqueda_biblia");
+        const parsedSearchLimit = Number(searchLimitParam?.value);
+        if (Number.isFinite(parsedSearchLimit) && parsedSearchLimit >= 1) {
+          setSearchLimit(Math.min(200, Math.floor(parsedSearchLimit)));
+        }
       })
       .catch(() => {});
+  };
+
+  // Load once on mount; only re-fetch when returning from Settings (not on fast Hymnal <-> Bible switches)
+  useEffect(() => {
+    loadBibleMeta();
+  }, []);
+
+  useEffect(() => {
+    const prev = prevTabRef.current;
+    prevTabRef.current = activeTab;
+    if (activeTab === "bible" && prev !== "bible" && prev !== "hymnal") {
+      loadBibleMeta();
+    }
   }, [activeTab]);
 
   // If there is only one Bible installed, keep it auto-selected on empty active readings
@@ -149,38 +190,141 @@ export const BibleWorkspace: React.FC = () => {
     };
   }, [activeReading?.bibleCode, activeReading?.bookIndex, activeReading?.chapter]);
 
+  const bibleInternalStyle = useMemo(
+    () => resolveModuleStyle(preferences, "bible", "internal"),
+    [preferences]
+  );
+  const bibleProjectorStyle = useMemo(
+    () => resolveModuleStyle(preferences, "bible", "projector"),
+    [preferences]
+  );
+  const enforceBibleMaxChars =
+    bibleInternalStyle.enforceMaxCharsPerLine ||
+    (projectorOpen && bibleProjectorStyle.enforceMaxCharsPerLine);
+  const splitBibleLongSlides =
+    bibleInternalStyle.splitLongSlides ||
+    (projectorOpen && bibleProjectorStyle.splitLongSlides);
+
+  const buildFormattedBibleSlides = (verse: BibleVerse, isSectionStartOverride?: boolean) => {
+    const bibleInfo = bibles.find((b) => b.code === verse.bibleCode) ?? activeBible;
+    const isSectionStart =
+      isSectionStartOverride !== undefined
+        ? isSectionStartOverride
+        : Boolean(verse.sectionTitle);
+
+    const base = buildBibleVerseSlides(
+      verse,
+      bibleInfo?.name ?? verse.bibleCode,
+      "scroll_sync",
+      preferences.bibleBaseFontSize,
+      bibleInfo?.attribution,
+      bibleInfo?.copyrightNotice,
+      bibleInfo?.isPublicDomain ?? true,
+      isSectionStart
+    );
+    return applySlideLineFormatting(base, {
+      enforceMaxCharsPerLine: enforceBibleMaxChars,
+      maxCharsPerLine,
+      splitLongSlides: splitBibleLongSlides,
+      maxLinesPerSlide,
+    });
+  };
+
+  // Build the unified slide sequence for the entire open chapter (splitting long verses into 5.1, 5.2, 5.3...)
+  const chapterEntries = useMemo<ChapterSlideEntry[]>(() => {
+    const entries: ChapterSlideEntry[] = [];
+    for (let vIdx = 0; vIdx < verses.length; vIdx++) {
+      const v = verses[vIdx];
+      const prevSection = vIdx > 0 ? verses[vIdx - 1]?.sectionTitle : null;
+      const isSectionStart = Boolean(v.sectionTitle && v.sectionTitle !== prevSection);
+      const parts = buildFormattedBibleSlides(v, isSectionStart);
+      parts.forEach((slide, partIdx) => {
+        entries.push({
+          slide,
+          verse: v,
+          verseLabel: parts.length > 1 ? `${v.verse}.${partIdx + 1}` : String(v.verse),
+          showSectionBanner: partIdx === 0 && isSectionStart,
+        });
+      });
+    }
+    return entries;
+  }, [
+    verses,
+    bibles,
+    activeBible,
+    preferences.bibleBaseFontSize,
+    enforceBibleMaxChars,
+    maxCharsPerLine,
+    splitBibleLongSlides,
+    maxLinesPerSlide,
+  ]);
+
+  const chapterSlides = useMemo(() => chapterEntries.map((e) => e.slide), [chapterEntries]);
+
+  const isThisChapterLive =
+    livePayload.source === "bible" &&
+    chapterSlides.length > 0 &&
+    liveSlides.length === chapterSlides.length &&
+    liveSlides[0]?.id === chapterSlides[0]?.id;
+
+  const activeChapterSlideIdx = useMemo(() => {
+    if (isThisChapterLive) {
+      return Math.max(0, Math.min(livePayload.slideIndex, chapterEntries.length - 1));
+    }
+    if (activeReading?.selectedVerse != null) {
+      return chapterEntries.findIndex((e) => e.verse.verse === activeReading.selectedVerse);
+    }
+    return -1;
+  }, [isThisChapterLive, livePayload.slideIndex, chapterEntries, activeReading?.selectedVerse]);
+
+  const activeEntry = activeChapterSlideIdx >= 0 ? chapterEntries[activeChapterSlideIdx] ?? null : null;
+
+  const handleProjectChapterSlide = (slideIdx: number) => {
+    if (chapterEntries.length === 0) return;
+    const clamped = Math.max(0, Math.min(slideIdx, chapterEntries.length - 1));
+    const entry = chapterEntries[clamped];
+    if (activeReading) {
+      lastRestoredReadingRef.current = `${activeReading.id}:${entry.verse.bibleCode}:${entry.verse.bookIndex}:${entry.verse.chapter}:${entry.verse.verse}`;
+      updateBibleReading(activeReading.id, { selectedVerse: entry.verse.verse });
+    }
+    projectSlides("bible", chapterSlides, clamped, {
+      songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
+    });
+  };
+
+  // Keep activeReading.selectedVerse synced when stepping slides via bottom live bar or shortcuts
+  useEffect(() => {
+    if (!isThisChapterLive || !activeReading || !activeEntry) return;
+    if (activeReading.selectedVerse !== activeEntry.verse.verse) {
+      lastRestoredReadingRef.current = `${activeReading.id}:${activeEntry.verse.bibleCode}:${activeEntry.verse.bookIndex}:${activeEntry.verse.chapter}:${activeEntry.verse.verse}`;
+      updateBibleReading(activeReading.id, { selectedVerse: activeEntry.verse.verse });
+    }
+  }, [isThisChapterLive, activeEntry?.verse.verse, activeReading?.id]);
+
   // When switching back to a reading that already had an open verse, restore it in Visor Local & scroll to it
   useEffect(() => {
     if (!isReadingComplete(activeReading) || activeReading.selectedVerse == null) return;
+    if (chapterEntries.length === 0) return;
     const restoreKey = `${activeReading.id}:${activeReading.bibleCode}:${activeReading.bookIndex}:${activeReading.chapter}:${activeReading.selectedVerse}`;
     if (lastRestoredReadingRef.current === restoreKey) return;
 
-    const targetVerse = verses.find(
-      (v) =>
-        v.bibleCode === activeReading.bibleCode &&
-        v.bookIndex === activeReading.bookIndex &&
-        v.chapter === activeReading.chapter &&
-        v.verse === activeReading.selectedVerse
+    const targetIdx = chapterEntries.findIndex(
+      (e) =>
+        e.verse.bibleCode === activeReading.bibleCode &&
+        e.verse.bookIndex === activeReading.bookIndex &&
+        e.verse.chapter === activeReading.chapter &&
+        e.verse.verse === activeReading.selectedVerse
     );
-    if (!targetVerse) return;
+    if (targetIdx < 0) return;
 
     lastRestoredReadingRef.current = restoreKey;
-    const bibleInfo = bibles.find((b) => b.code === targetVerse.bibleCode) ?? activeBible;
-    const slides = buildBibleVerseSlides(
-      targetVerse,
-      bibleInfo?.name ?? targetVerse.bibleCode,
-      preferences.bibleOverflowMode,
-      preferences.bibleBaseFontSize,
-      bibleInfo?.attribution
-    );
-    projectSlides("bible", slides, 0, {
-      songTitle: `${targetVerse.bookName} ${targetVerse.chapter}:${targetVerse.verse}`,
+    const entry = chapterEntries[targetIdx];
+    projectSlides("bible", chapterSlides, targetIdx, {
+      songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
     });
 
     window.requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(
-        `[data-bible-verse="${targetVerse.bookIndex}-${targetVerse.chapter}-${targetVerse.verse}"]`
-      );
+      const el = document.querySelector<HTMLElement>(`[data-bible-slide-idx="${targetIdx}"]`);
       el?.scrollIntoView({ block: "center", behavior: "smooth" });
     });
   }, [
@@ -189,8 +333,23 @@ export const BibleWorkspace: React.FC = () => {
     activeReading?.bookIndex,
     activeReading?.chapter,
     activeReading?.selectedVerse,
-    verses,
+    chapterEntries,
+    chapterSlides,
   ]);
+
+  const scrollToActiveBibleVerse = (block: ScrollLogicalPosition = "nearest") => {
+    if (activeChapterSlideIdx < 0) return;
+    const selector = `[data-bible-slide-idx="${activeChapterSlideIdx}"]`;
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(selector);
+      el?.scrollIntoView({ block, behavior: "smooth" });
+    });
+  };
+
+  useEffect(() => {
+    if (activeChapterSlideIdx < 0) return;
+    scrollToActiveBibleVerse("nearest");
+  }, [activeChapterSlideIdx, chapterEntries.length]);
 
   const handleSelectBible = (code: string) => {
     setSearchResults([]);
@@ -344,36 +503,105 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
-  const handleProjectVerse = (verse: BibleVerse) => {
-    const bibleInfo = bibles.find((b) => b.code === verse.bibleCode) ?? activeBible;
-    if (activeReading) {
-      lastRestoredReadingRef.current = `${activeReading.id}:${verse.bibleCode}:${verse.bookIndex}:${verse.chapter}:${verse.verse}`;
-      updateBibleReading(activeReading.id, { selectedVerse: verse.verse });
+  // Keep searchBibleCode defaulting to the first available Bible
+  useEffect(() => {
+    if (bibles.length === 0) return;
+    if (!searchBibleCode || !bibles.some((b) => b.code === searchBibleCode)) {
+      setSearchBibleCode(bibles[0].code);
     }
-    const slides = buildBibleVerseSlides(
-      verse,
-      bibleInfo?.name ?? verse.bibleCode,
-      preferences.bibleOverflowMode,
-      preferences.bibleBaseFontSize,
-      bibleInfo?.attribution
+  }, [bibles, searchBibleCode]);
+
+  const effectiveSearchBibleCode = searchBibleCode || bibles[0]?.code || "";
+  const activeSearchBible =
+    bibles.find((b) => b.code === effectiveSearchBibleCode) ?? bibles[0] ?? null;
+
+  const runBibleSearch = async (bibleCode: string, queryText: string) => {
+    const trimmed = queryText.trim();
+    if (!bibleCode || !trimmed) {
+      setSearchResults([]);
+      setLastSearchedQuery("");
+      return;
+    }
+    setSearchDrawerOpen(true);
+    setIsSearching(true);
+    setLastSearchedQuery(trimmed);
+    try {
+      const res = await api.searchBible(bibleCode, trimmed, searchLimit);
+      setSearchResults(res);
+    } catch (err) {
+      showErrorDialog("Error al buscar en la Biblia", err);
+      setSearchResults([]);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await runBibleSearch(effectiveSearchBibleCode, searchQuery);
+  };
+
+  const openSearchVerseInCurrentReading = (verse: BibleVerse) => {
+    lastRestoredReadingRef.current = null;
+    applyReadingTarget(
+      verse.bibleCode,
+      verse.bookIndex,
+      verse.bookName,
+      verse.chapter,
+      verse.verse
     );
+    const slides = buildFormattedBibleSlides(verse);
     projectSlides("bible", slides, 0, {
       songTitle: `${verse.bookName} ${verse.chapter}:${verse.verse}`,
     });
+    setSearchDrawerOpen(false);
   };
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetBibleCode = selectedBibleCode || bibles[0]?.code;
-    if (!targetBibleCode || !searchQuery.trim()) {
-      setSearchResults([]);
+  const openSearchVerseInNewReading = (verse: BibleVerse) => {
+    if (!canAddMoreReadings) {
+      showErrorDialog(
+        "Límite de lecturas alcanzado",
+        `Solo se permiten hasta ${maxOpenReadings} lecturas bíblicas abiertas simultáneamente.`
+      );
       return;
     }
-    const res = await api.searchBible(targetBibleCode, searchQuery, 50);
-    setSearchResults(res);
+    lastRestoredReadingRef.current = null;
+    openBibleReading({
+      id: `reading-${Date.now()}`,
+      bibleCode: verse.bibleCode,
+      bookIndex: verse.bookIndex,
+      bookName: verse.bookName,
+      chapter: verse.chapter,
+      selectedVerse: verse.verse,
+    });
+    const slides = buildFormattedBibleSlides(verse);
+    projectSlides("bible", slides, 0, {
+      songTitle: `${verse.bookName} ${verse.chapter}:${verse.verse}`,
+    });
+    setSearchDrawerOpen(false);
   };
 
-  const handleAddFavorite = async (verse: BibleVerse) => {
+  const findFavoriteForVerse = (verse: BibleVerse) =>
+    favorites.find(
+      (f) =>
+        f.bibleCode === verse.bibleCode &&
+        f.bookIndex === verse.bookIndex &&
+        f.chapter === verse.chapter &&
+        f.verse === verse.verse
+    );
+
+  const handleToggleFavorite = async (verse: BibleVerse) => {
+    const existing = findFavoriteForVerse(verse);
+    if (existing) {
+      try {
+        await api.removeBibleFavorite(existing.uuid);
+        setFavorites((prev) => prev.filter((f) => f.uuid !== existing.uuid));
+        notifySuccess("Favorito quitado", `${verse.bookName} ${verse.chapter}:${verse.verse}`);
+      } catch (err) {
+        showErrorDialog("Error al quitar favorito", err);
+      }
+      return;
+    }
     try {
       const fav = await api.addBibleFavorite(
         verse.bibleCode,
@@ -390,8 +618,87 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
+  const handleCloseActiveReadingToEmpty = () => {
+    if (activeReading) {
+      closeBibleReading(activeReading.id);
+    }
+    setActiveBibleReadingId(null);
+    setSearchResults([]);
+    setDraftBookIndex(null);
+    setDraftChapter(null);
+  };
+
   const readingReady = isReadingComplete(activeReading);
-  const showRightWorkspace = readingReady || searchResults.length > 0;
+  const showRightWorkspace = readingReady;
+
+  const activeSelectedVerseObj = activeEntry?.verse ?? null;
+  const isThisReadingLive = isThisChapterLive;
+
+  const biblePreviewPayload = useMemo(() => {
+    if (isThisChapterLive) return livePayload;
+    if (activeChapterSlideIdx >= 0 && chapterSlides[activeChapterSlideIdx]) {
+      const entry = chapterEntries[activeChapterSlideIdx];
+      return {
+        ...livePayload,
+        source: "bible" as const,
+        panicMode: "normal" as const,
+        slideIndex: activeChapterSlideIdx,
+        totalSlides: chapterSlides.length,
+        currentSlide: chapterSlides[activeChapterSlideIdx] ?? null,
+        nextSlide: chapterSlides[activeChapterSlideIdx + 1] ?? null,
+        songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
+        songTone: null,
+      };
+    }
+    return {
+      ...livePayload,
+      source: "bible" as const,
+      panicMode: "normal" as const,
+      slideIndex: 0,
+      totalSlides: chapterSlides.length,
+      currentSlide: null,
+      nextSlide: null,
+      songTitle: null,
+      songTone: null,
+    };
+  }, [isThisChapterLive, livePayload, activeChapterSlideIdx, chapterEntries, chapterSlides]);
+
+  // Keep live Bible slides in sync if line-limit or split toggles change while projecting
+  const lastBibleFormatSigRef = useRef<string>("");
+  useEffect(() => {
+    if (livePayload.source !== "bible" || !readingReady || chapterSlides.length === 0) return;
+    const activeVerseNum = activeReading?.selectedVerse;
+    if (activeVerseNum == null) return;
+    const sig = `${activeReading.bibleCode}:${activeReading.bookIndex}:${activeReading.chapter}:${enforceBibleMaxChars}:${maxCharsPerLine}:${splitBibleLongSlides}:${maxLinesPerSlide}:${chapterSlides.length}`;
+    if (lastBibleFormatSigRef.current === sig) return;
+    lastBibleFormatSigRef.current = sig;
+
+    const targetIdx = chapterEntries.findIndex((e) => e.verse.verse === activeVerseNum);
+    if (targetIdx < 0) return;
+    const differs =
+      liveSlides.length !== chapterSlides.length ||
+      liveSlides[0]?.id !== chapterSlides[0]?.id ||
+      liveSlides[targetIdx]?.text !== chapterSlides[targetIdx]?.text;
+    if (differs) {
+      const entry = chapterEntries[targetIdx];
+      projectSlides("bible", chapterSlides, targetIdx, {
+        songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
+      });
+    }
+  }, [
+    livePayload.source,
+    readingReady,
+    activeReading?.bibleCode,
+    activeReading?.bookIndex,
+    activeReading?.chapter,
+    activeReading?.selectedVerse,
+    chapterEntries,
+    chapterSlides,
+    enforceBibleMaxChars,
+    maxCharsPerLine,
+    splitBibleLongSlides,
+    maxLinesPerSlide,
+  ]);
 
   useEffect(() => {
     const totalPages = Math.max(1, Math.ceil(bibleReadings.length / readingPageSize));
@@ -446,7 +753,27 @@ export const BibleWorkspace: React.FC = () => {
 
           {/* Search + Bible / Book / Chapter Selectors */}
           <div className="px-3.5 py-2.5 space-y-2 shrink-0 text-xs">
-            <form onSubmit={handleSearch}>
+            <form onSubmit={handleSearch} className="flex items-center w-full">
+              {bibles.length > 0 && (
+                <Select
+                  value={effectiveSearchBibleCode}
+                  onValueChange={(code) => setSearchBibleCode(code)}
+                >
+                  <SelectTrigger
+                    className="h-8 w-auto min-w-[72px] max-w-[92px] shrink-0 rounded-l-full rounded-r-none border-r-0 text-[11px] font-semibold px-2.5 gap-1 focus:z-10"
+                    title="Biblia donde buscar"
+                  >
+                    <span className="truncate">{effectiveSearchBibleCode || "Biblia"}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {bibles.map((b) => (
+                      <SelectItem key={b.code} value={b.code} className="text-xs">
+                        {b.code} — {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               <Input
                 data-global-search="true"
                 leftIcon={<BookOpenText />}
@@ -467,10 +794,12 @@ export const BibleWorkspace: React.FC = () => {
                     </Button>
                   </>
                 }
-                groupClassName="w-full rounded-full"
+                groupClassName={`flex-1 min-w-0 ${
+                  bibles.length > 0 ? "rounded-l-none rounded-r-full" : "rounded-full"
+                }`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar versículos (FTS5)..."
+                placeholder="Buscar versículo o texto (ej. Juan 3:16)..."
               />
             </form>
 
@@ -644,203 +973,419 @@ export const BibleWorkspace: React.FC = () => {
             />
           </div>
         ) : (
-          <div className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] gap-5 overflow-hidden">
-            {/* CENTER ISLAND: Local Live Projection Preview + Bible Projection Controls */}
-            <Card className="h-full flex flex-col">
-              <CardHeader>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="h-4 w-4 text-primary shrink-0" />
-                  <CardTitle className="truncate">Visor Local</CardTitle>
-                  <Badge variant={livePayload.panicMode === "normal" ? "default" : "destructive"}>
-                    {livePayload.panicMode === "normal"
-                      ? "AL AIRE"
-                      : livePayload.panicMode === "blackout"
-                        ? "NEGRO"
-                        : livePayload.panicMode === "clear_text"
-                          ? "SOLO FONDO"
-                          : "SALVAPANTALLAS"}
-                  </Badge>
+          <Card className="h-full min-h-0 min-w-0 flex flex-col">
+            <CardHeader>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <BookOpen className="h-4 w-4 text-primary shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CardTitle className="truncate leading-tight">
+                      {`${activeReading?.bookName ?? activeBook?.name ?? ""} ${activeReading?.chapter ?? ""}${
+                        activeReading?.selectedVerse != null ? `:${activeReading.selectedVerse}` : ""
+                      }`.trim()}
+                    </CardTitle>
+                    <Badge
+                      className="shrink-0"
+                      variant={
+                        !isThisReadingLive
+                          ? "secondary"
+                          : livePayload.panicMode === "normal"
+                            ? "default"
+                            : "destructive"
+                      }
+                    >
+                      {!isThisReadingLive
+                        ? "VISTA PREVIA"
+                        : livePayload.panicMode === "normal"
+                          ? "AL AIRE"
+                          : livePayload.panicMode === "blackout"
+                            ? "NEGRO"
+                            : livePayload.panicMode === "clear_text"
+                              ? "SOLO FONDO"
+                              : "SALVAPANTALLAS"}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">
+                    {activeBible
+                      ? `${activeBible.name} (${activeBible.code})`
+                      : activeReading?.bibleCode ?? ""}
+                  </p>
                 </div>
-              </CardHeader>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  title="Cerrar lectura"
+                  onClick={handleCloseActiveReadingToEmpty}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardHeader>
 
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 text-xs">
-                <div className="w-full aspect-video rounded-xl overflow-hidden border bg-black shadow-inner">
-                  <ProjectionCanvas
-                    payload={livePayload}
-                    scrollRatio={scrollRatio}
-                    onScrollRatioChange={setScrollRatio}
-                    interactiveScroll
+            <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] divide-x divide-border/70 overflow-hidden">
+              {/* LEFT PANE: Local Live Projection Preview + Bible Projection Controls */}
+              <div className="min-h-0 overflow-y-auto text-xs">
+                <LocalVisorStage
+                  mode="bible"
+                  payload={biblePreviewPayload}
+                  scrollRatio={isThisReadingLive ? scrollRatio : 0}
+                  onScrollRatioChange={isThisReadingLive ? setScrollRatio : undefined}
+                  interactiveScroll={isThisReadingLive}
+                  canPrev={activeChapterSlideIdx > 0}
+                  canRestart={chapterSlides.length > 0}
+                  canNext={
+                    chapterSlides.length > 0 &&
+                    (activeChapterSlideIdx < 0 || activeChapterSlideIdx < chapterSlides.length - 1)
+                  }
+                  onPrev={() => {
+                    if (activeChapterSlideIdx > 0) {
+                      handleProjectChapterSlide(activeChapterSlideIdx - 1);
+                    }
+                  }}
+                  onRestart={() => {
+                    if (chapterSlides.length > 0) handleProjectChapterSlide(0);
+                  }}
+                  onNext={() => {
+                    if (chapterSlides.length === 0) return;
+                    if (activeChapterSlideIdx < 0) {
+                      handleProjectChapterSlide(0);
+                    } else if (activeChapterSlideIdx < chapterSlides.length - 1) {
+                      handleProjectChapterSlide(activeChapterSlideIdx + 1);
+                    }
+                  }}
+                  copyText={
+                    activeEntry
+                      ? `${activeEntry.verse.bookName} ${activeEntry.verse.chapter}:${activeEntry.verseLabel} — ${activeEntry.slide.text}`
+                      : null
+                  }
+                  isFavorite={Boolean(
+                    activeSelectedVerseObj && findFavoriteForVerse(activeSelectedVerseObj)
+                  )}
+                  canFavorite={Boolean(activeSelectedVerseObj)}
+                  onToggleFavorite={() => {
+                    if (activeSelectedVerseObj) void handleToggleFavorite(activeSelectedVerseObj);
+                  }}
+                  counterLabel={
+                    activeChapterSlideIdx >= 0 && chapterSlides.length > 0
+                      ? `${activeChapterSlideIdx + 1}/${chapterSlides.length}`
+                      : undefined
+                  }
+                />
+
+                <div className="p-3.5">
+                  <ProjectionStyleControls
+                    context="bible"
+                    extraItems={
+                      activeBible ? (
+                        <AccordionItem value="bible_info">
+                          <AccordionTrigger>
+                            <BookOpen className="h-3.5 w-3.5 text-primary" />
+                            <span>Información de la Biblia</span>
+                          </AccordionTrigger>
+                          <AccordionContent className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold truncate">{activeBible.name}</span>
+                              {activeBible.isPublicDomain && <Badge>Dominio Público</Badge>}
+                            </div>
+                            {activeBible.attribution && (
+                              <p className="text-[11px] text-muted-foreground">
+                                {activeBible.attribution}
+                              </p>
+                            )}
+                            {activeBible.copyrightNotice && (
+                              <p className="text-[11px] text-muted-foreground">
+                                {activeBible.copyrightNotice}
+                              </p>
+                            )}
+                          </AccordionContent>
+                        </AccordionItem>
+                      ) : undefined
+                    }
                   />
                 </div>
-
-                <div className="space-y-3 pt-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Ajustes de Proyección Bíblica
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label>Modo de desborde para versículos largos</Label>
-                      <select
-                        className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                        value={preferences.bibleOverflowMode}
-                        onChange={async (e) => {
-                          const next = {
-                            ...preferences,
-                            bibleOverflowMode: e.target.value as "auto_paginate" | "scroll_sync",
-                          };
-                          setPreferences(next);
-                          await api.savePreferences(next, false).catch(() => {});
-                        }}
-                      >
-                        <option value="auto_paginate">Auto-paginar en sub-diapositivas (1/2, 2/2)</option>
-                        <option value="scroll_sync">Scroll sincronizado</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label>Tamaño de letra Biblia ({preferences.bibleBaseFontSize}px)</Label>
-                      <input
-                        type="range"
-                        min={26}
-                        max={78}
-                        value={preferences.bibleBaseFontSize}
-                        onChange={async (e) => {
-                          const next = { ...preferences, bibleBaseFontSize: Number(e.target.value) };
-                          setPreferences(next);
-                          await api.savePreferences(next, false).catch(() => {});
-                        }}
-                        className="w-full mt-1.5"
-                      />
-                    </div>
-                  </div>
-
-                  {activeBible && (
-                    <div className="rounded-xl border p-3 bg-muted/30 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold truncate">{activeBible.name}</span>
-                        {activeBible.isPublicDomain && <Badge>Dominio Público</Badge>}
-                      </div>
-                      {activeBible.attribution && (
-                        <p className="text-[11px] text-muted-foreground">{activeBible.attribution}</p>
-                      )}
-                      {activeBible.copyrightNotice && (
-                        <p className="text-[11px] text-muted-foreground">{activeBible.copyrightNotice}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
               </div>
-            </Card>
 
-            {/* RIGHT ISLAND: Verses (Slides) of Active Reading / Search Results */}
-            <Card className="h-full flex flex-col">
-              <CardHeader>
-                <div className="flex items-center gap-2 min-w-0">
-                  <Layers className="h-4 w-4 text-primary shrink-0" />
-                  <CardTitle className="truncate">
-                    {searchResults.length > 0
-                      ? `Resultados (${searchResults.length})`
-                      : readingReady
-                        ? `${activeReading.bookName} ${activeReading.chapter}`
-                        : "Versículos"}
-                  </CardTitle>
-                  {searchResults.length === 0 && readingReady && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
-                      {verses.length}
-                    </span>
-                  )}
+              {/* RIGHT PANE: Verses (Slides) of Active Reading */}
+              <div className="min-h-0 flex flex-col overflow-hidden bg-muted/15">
+                <div className="px-3.5 py-2 border-b bg-muted/30 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
+                    <span className="text-xs font-semibold truncate">Versículos</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {readingReady && activeReading?.selectedVerse != null && (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-6 w-6 text-muted-foreground hover:text-primary"
+                        title="Ir al versículo actual"
+                        aria-label="Ir al versículo actual"
+                        onClick={() => scrollToActiveBibleVerse("center")}
+                      >
+                        <LocateFixed className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    {readingReady && (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
+                        {chapterEntries.length}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                {searchResults.length > 0 && readingReady && (
-                  <Button
-                    size="sm"
-                    variant="outlinePrimary"
-                    onClick={() => setSearchResults([])}
-                  >
-                    Capítulo
-                  </Button>
-                )}
-              </CardHeader>
 
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
-                {searchResults.length > 0 ? (
-                  searchResults.map((v) => (
-                    <div
-                      key={`${v.bibleCode}-${v.bookIndex}-${v.chapter}-${v.verse}`}
-                      onClick={() => {
-                        applyReadingTarget(v.bibleCode, v.bookIndex, v.bookName, v.chapter, v.verse);
-                        setSearchResults([]);
-                        handleProjectVerse(v);
-                      }}
-                      className="rounded-xl border p-3 hover:border-primary/60 hover:bg-accent/40 cursor-pointer transition-colors"
-                    >
-                      <div className="text-xs font-bold text-primary">
-                        {v.bookName} {v.chapter}:{v.verse}
-                      </div>
-                      <p className="text-xs mt-1 leading-relaxed">{v.text}</p>
-                    </div>
-                  ))
-                ) : (
-                  verses.map((v) => {
-                    const selected = activeReading?.selectedVerse === v.verse;
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
+                {chapterEntries.map((entry, slideIdx) => {
+                    const v = entry.verse;
+                    const selected = slideIdx === activeChapterSlideIdx;
+                    const isFavorite = Boolean(findFavoriteForVerse(v));
                     return (
-                      <div
-                        key={v.id}
-                        data-bible-verse={`${v.bookIndex}-${v.chapter}-${v.verse}`}
-                        role="button"
-                        tabIndex={0}
-                        aria-selected={selected}
-                        onClick={() => handleProjectVerse(v)}
-                        onKeyDown={(e) => {
-                          if (e.target !== e.currentTarget) return;
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handleProjectVerse(v);
-                          } else if (e.key === "ArrowDown") {
-                            e.preventDefault();
-                            (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
-                          } else if (e.key === "ArrowUp") {
-                            e.preventDefault();
-                            (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
-                          }
-                        }}
-                        className={`rounded-xl border p-3 cursor-pointer transition-all flex items-start gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          selected
-                            ? "border-primary bg-primary/15 dark:bg-primary/20 ring-1 ring-primary/40 shadow-sm"
-                            : "border-border/80 bg-background/60 hover:border-primary/50 hover:bg-accent/40"
-                        }`}
-                      >
-                        <span className="text-xs font-bold text-primary tabular-nums min-w-[20px] pt-0.5">
-                          {v.verse}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          {v.sectionTitle && (
-                            <div className="text-[10.5px] font-semibold text-amber-500 mb-0.5">
-                              {v.sectionTitle}
-                            </div>
-                          )}
-                          <p className="text-xs leading-relaxed">{v.text}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleAddFavorite(v);
+                      <React.Fragment key={entry.slide.id}>
+                        {entry.showSectionBanner && v.sectionTitle && (
+                          <div className="px-2 pt-1.5 pb-0.5 text-[11px] font-bold text-amber-500 tracking-wide">
+                            {v.sectionTitle}
+                          </div>
+                        )}
+                        <div
+                          data-bible-slide-idx={slideIdx}
+                          data-bible-verse={`${v.bookIndex}-${v.chapter}-${v.verse}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-selected={selected}
+                          onClick={() => handleProjectChapterSlide(slideIdx)}
+                          onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return;
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleProjectChapterSlide(slideIdx);
+                            } else if (e.key === "ArrowDown") {
+                              e.preventDefault();
+                              (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                            } else if (e.key === "ArrowUp") {
+                              e.preventDefault();
+                              (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                            }
                           }}
-                          className="p-1 text-muted-foreground hover:text-amber-400 shrink-0"
-                          title="Guardar favorito"
+                          className={`rounded-xl border p-3 cursor-pointer transition-all flex items-start gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            selected
+                              ? "border-primary bg-primary/15 dark:bg-primary/20 ring-1 ring-primary/40 shadow-sm"
+                              : "border-border/80 bg-background/60 hover:border-primary/50 hover:bg-accent/40"
+                          }`}
                         >
-                          <Star className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                          <span className="text-xs font-bold text-primary tabular-nums min-w-[26px] pt-0.5">
+                            {entry.verseLabel}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs leading-relaxed whitespace-pre-line">
+                              {entry.slide.text}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleFavorite(v);
+                            }}
+                            className={`p-1 shrink-0 transition-colors ${
+                              isFavorite
+                                ? "text-amber-400 hover:text-amber-500"
+                                : "text-muted-foreground hover:text-amber-400"
+                            }`}
+                            title={isFavorite ? "Quitar de favoritos" : "Guardar favorito"}
+                          >
+                            <Star
+                              className={`h-3.5 w-3.5 ${
+                                isFavorite ? "fill-amber-400 text-amber-400" : ""
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </React.Fragment>
                     );
-                  })
-                )}
+                })}
+                </div>
               </div>
-            </Card>
-          </div>
+            </div>
+          </Card>
         )}
       </div>
+
+      {/* LEFT-SIDE DRAWER: Resultados de Búsqueda Bíblica */}
+      <Sheet open={searchDrawerOpen} onOpenChange={setSearchDrawerOpen}>
+        <SheetContent side="left" className="sm:max-w-lg">
+          <SheetHeader className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                <Search className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <SheetTitle className="flex items-center gap-2">
+                  <span>Resultados de Búsqueda</span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+                    {searchResults.length}
+                  </span>
+                </SheetTitle>
+                <SheetDescription className="mt-1">
+                  {activeSearchBible
+                    ? `${activeSearchBible.name} (${activeSearchBible.code})`
+                    : "Biblia"}{" "}
+                  · Lecturas abiertas: {bibleReadings.length} de {maxOpenReadings}
+                </SheetDescription>
+              </div>
+            </div>
+
+            <form onSubmit={handleSearch} className="flex items-center w-full">
+              {bibles.length > 0 && (
+                <Select
+                  value={effectiveSearchBibleCode}
+                  onValueChange={(code) => {
+                    setSearchBibleCode(code);
+                    if (searchQuery.trim()) {
+                      void runBibleSearch(code, searchQuery);
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    className="h-8 w-auto min-w-[72px] max-w-[96px] shrink-0 rounded-l-full rounded-r-none border-r-0 text-[11px] font-semibold px-2.5 gap-1 focus:z-10"
+                    title="Biblia donde buscar"
+                  >
+                    <span className="truncate">{effectiveSearchBibleCode || "Biblia"}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {bibles.map((b) => (
+                      <SelectItem key={b.code} value={b.code} className="text-xs">
+                        {b.code} — {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <Input
+                leftIcon={<BookOpenText />}
+                rightAddon={
+                  <Button
+                    type="submit"
+                    size="icon"
+                    variant="ghost"
+                    title="Buscar"
+                    aria-label="Buscar"
+                    className="h-7 w-7 rounded-full shrink-0 mr-0.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                  </Button>
+                }
+                groupClassName={`flex-1 min-w-0 ${
+                  bibles.length > 0 ? "rounded-l-none rounded-r-full" : "rounded-full"
+                }`}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar versículo o texto (ej. Juan 3:16)..."
+              />
+            </form>
+          </SheetHeader>
+
+          <SheetBody className="space-y-2.5">
+            {isSearching ? (
+              <div className="py-12 text-center text-xs text-muted-foreground">
+                Buscando versículos...
+              </div>
+            ) : searchResults.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Search className="h-5 w-5" />}
+                title={
+                  lastSearchedQuery
+                    ? `Sin resultados para "${lastSearchedQuery}"`
+                    : "Escribe para buscar"
+                }
+                description="Puedes buscar por palabras clave (ej. pastor, amor) o por referencia directa (ej. Juan 3:16 o Salmos 23)."
+              />
+            ) : (
+              searchResults.map((v) => {
+                const isFav = Boolean(findFavoriteForVerse(v));
+                return (
+                  <div
+                    key={`${v.bibleCode}-${v.bookIndex}-${v.chapter}-${v.verse}`}
+                    className="rounded-xl border bg-background/70 p-3.5 space-y-2.5 hover:border-primary/40 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-primary">
+                            {v.bookName} {v.chapter}:{v.verse}
+                          </span>
+                          <Badge variant="outline" className="text-[10px]">
+                            {v.bibleCode}
+                          </Badge>
+                        </div>
+                        {v.sectionTitle && (
+                          <div className="text-[10.5px] font-semibold text-amber-500 mt-0.5">
+                            {v.sectionTitle}
+                          </div>
+                        )}
+                        <p className="text-xs text-foreground/90 mt-1 leading-relaxed">
+                          {v.text}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleFavorite(v)}
+                        className={`p-1 shrink-0 transition-colors ${
+                          isFav
+                            ? "text-amber-400 hover:text-amber-500"
+                            : "text-muted-foreground hover:text-amber-400"
+                        }`}
+                        title={isFav ? "Quitar de favoritos" : "Guardar favorito"}
+                      >
+                        <Star
+                          className={`h-3.5 w-3.5 ${
+                            isFav ? "fill-amber-400 text-amber-400" : ""
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-1 border-t border-border/50">
+                      <Button
+                        size="sm"
+                        variant="outlinePrimary"
+                        className="h-7 flex-1 text-[11px]"
+                        onClick={() => openSearchVerseInCurrentReading(v)}
+                      >
+                        <BookOpen className="h-3 w-3" />
+                        {activeReading ? "Abrir en esta lectura" : "Abrir lectura"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 flex-1 text-[11px]"
+                        disabled={!canAddMoreReadings}
+                        title={
+                          canAddMoreReadings
+                            ? "Abrir en una nueva lectura"
+                            : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
+                        }
+                        onClick={() => openSearchVerseInNewReading(v)}
+                      >
+                        <ExternalLink className="h-3 w-3" /> Nueva lectura
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </SheetBody>
+
+          <SheetFooter>
+            <Button variant="outline" size="sm" onClick={() => setSearchDrawerOpen(false)}>
+              Cerrar
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* LEFT-SIDE DRAWER: Versículos Favoritos */}
       <Sheet open={favoritesDrawerOpen} onOpenChange={setFavoritesDrawerOpen}>

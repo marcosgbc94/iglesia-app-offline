@@ -1,4 +1,5 @@
 use crate::domain::catalog::{Author, Tag};
+use crate::domain::source::{SongSourceLink, SongSourceLinkInput};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +69,9 @@ pub struct Song {
     pub tags: Vec<Tag>,
     pub slides: Vec<SongSlide>,
     pub local_media: Vec<SongLocalMedia>,
+    pub source_subtitle: Option<String>,
+    pub cover_source_subtitle: Option<String>,
+    pub sources: Vec<SongSourceLink>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,6 +95,7 @@ pub struct SongSummary {
     pub views: i64,
     pub is_favorite: bool,
     pub authors_label: String,
+    pub source_subtitle: Option<String>,
     pub tags: Vec<Tag>,
     pub deleted_at: Option<String>,
     pub deleted_by_name: Option<String>,
@@ -148,4 +153,6 @@ pub struct SongInput {
     pub author_names: Vec<String>,
     pub tag_uuids: Vec<String>,
     pub slides: Vec<SongSlideInput>,
+    #[serde(default)]
+    pub sources: Option<Vec<SongSourceLinkInput>>,
 }
