@@ -11,7 +11,11 @@ pub use preferences::{
     list_projector_styles, reset_preferences_to_church_default, save_keyboard_shortcuts,
     save_preferences, save_projector_style,
 };
-pub use stats::get_dashboard_stats;
+pub use stats::{
+    ensure_user_activity_table, get_dashboard_stats, get_user_daily_activity,
+    get_user_daily_activity_detail, record_user_activity, DailyActivityDetail,
+    UserDailyActivityStats,
+};
 
 use crate::domain::{Author, Language, SongType, Tag, Tone, User};
 use crate::error::AppResult;

@@ -1,7 +1,9 @@
 use crate::domain::MonitorDescriptor;
 use crate::error::{AppError, AppResult};
+use crate::services::remote_server::RemoteServerStatus;
+use crate::state::AppState;
 use crate::windows::{self, PROJECTOR_WINDOW_LABEL, STAGE_WINDOW_LABEL};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub fn list_monitors(app: AppHandle) -> AppResult<Vec<MonitorDescriptor>> {
@@ -59,10 +61,38 @@ pub fn get_display_windows_status(app: AppHandle) -> (bool, bool) {
 }
 
 #[tauri::command]
-pub fn broadcast_projection_state(app: AppHandle, payload: serde_json::Value) -> AppResult<()> {
+pub fn broadcast_projection_state(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: serde_json::Value,
+) -> AppResult<()> {
+    state.remote_server.update_payload(payload.clone());
     app.emit("projection:state-updated", payload)
         .map_err(|e| AppError::Internal(format!("Event emit failed: {e}")))?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn start_remote_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    port: Option<u16>,
+    pin: Option<String>,
+) -> AppResult<RemoteServerStatus> {
+    state
+        .remote_server
+        .start(app, port.unwrap_or(8765), pin)
+        .map_err(AppError::Internal)
+}
+
+#[tauri::command]
+pub fn stop_remote_server(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
+    Ok(state.remote_server.stop())
+}
+
+#[tauri::command]
+pub fn get_remote_server_status(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
+    Ok(state.remote_server.status())
 }
 
 #[tauri::command]

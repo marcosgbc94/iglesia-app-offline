@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Cloud,
   EyeOff,
+  Film,
   Globe,
   KeyRound,
   Laptop,
@@ -16,6 +17,7 @@ import {
   ListMusic,
   Lock,
   LogOut,
+  Megaphone,
   Menu,
   Mic2,
   Monitor,
@@ -25,6 +27,8 @@ import {
   Palette,
   Pause,
   Play,
+  RotateCcw,
+  Search,
   Settings,
   ShieldCheck,
   SkipBack,
@@ -32,16 +36,26 @@ import {
   Square,
   Sun,
   Tags,
+  Timer,
   Tv,
   User as UserIcon,
   UserCog,
+  Volume2,
+  VolumeX,
+  X,
+  Youtube,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { useAppStore, type ActiveNavTab } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
-import { applyAccentPalette, getSavedAccentPalette, resolveLiveBarStyle } from "@/lib/theme";
+import {
+  applyAccentPalette,
+  getSavedAccentPalette,
+  getSavedLiveBarGlass,
+  resolveLiveBarStyle,
+} from "@/lib/theme";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { HymnalWorkspace } from "@/features/songs/HymnalWorkspace";
 import { BibleWorkspace } from "@/features/bible/BibleWorkspace";
@@ -66,6 +80,12 @@ import {
 } from "@/components/ui/sheet";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { GlobalContextMenuHost } from "@/components/ui/context-menu";
+import {
+  CountdownDialog,
+  GlobalCommandPalette,
+  LowerThirdDialog,
+} from "@/components/live/LiveToolsOverlay";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   comboHasModifier,
@@ -92,6 +112,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     setSession,
     cloudSyncEnabled,
     activeTab,
+    selectedSongUuid,
     navHistory,
     navHistoryIndex,
     setActiveTab,
@@ -130,14 +151,24 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     projectorOpen,
     stageOpen,
     autoplayActive,
+    autoplayRemainingSeconds,
+    mediaOverlay,
+    lowerThird,
+    countdown,
+    setlistPlayback,
     setPreferences,
     setSlideLineLimits,
+    setPlayMediaOnAllVisors,
     setDisplayStatus,
+    goToSlide,
     nextSlide,
     prevSlide,
     togglePanicMode,
     clearScreen,
     setAutoplayActive,
+    setAutoplayRemainingSeconds,
+    updateMediaOverlay,
+    clearMediaOverlay,
     broadcastNow,
   } = useProjectionStore();
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
@@ -148,6 +179,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const [accountPasswordConfirm, setAccountPasswordConfirm] = useState("");
   const [accountError, setAccountError] = useState<string | null>(null);
   const [accountSaving, setAccountSaving] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [lowerThirdOpen, setLowerThirdOpen] = useState(false);
+  const [countdownOpen, setCountdownOpen] = useState(false);
+  const [navSolidBackground, setNavSolidBackground] = useState<boolean>(true);
+  const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem("himnario.sidebarOpen") === "true";
@@ -166,9 +202,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     });
   };
 
-  // Apply saved accent palette on mount
+  // Apply saved accent palette & subscribe to live-bar glass toggle on mount
   useEffect(() => {
     applyAccentPalette(getSavedAccentPalette());
+    const onGlassChanged = (e: Event) => {
+      const enabled = (e as CustomEvent<boolean>).detail;
+      setLiveBarGlass(Boolean(enabled));
+    };
+    window.addEventListener("himnario:live-bar-glass-changed", onGlassChanged);
+    return () => window.removeEventListener("himnario:live-bar-glass-changed", onGlassChanged);
   }, []);
 
   // Load user preferences, system projection limits & available monitors on login
@@ -181,38 +223,76 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     void api.listMonitors().then(setMonitors).catch(() => {});
   }, [activeUser?.uuid]);
 
-  // Sync admin system parameters (max chars/line & max lines/slide) on login and after leaving settings
+  // Sync admin system parameters (max chars/line, max lines/slide, media all-visors, nav chrome)
   useEffect(() => {
-    if (!activeUser?.uuid || activeTab === "settings") return;
-    void api
-      .listSystemParameters()
-      .then((params) => {
-        const charsParam = params.find((p) => p.key === "max_caracteres_linea_slide");
-        const linesParam = params.find((p) => p.key === "max_lineas_por_slide");
-        const chars = Number(charsParam?.value) || 30;
-        const lines = Number(linesParam?.value) || 5;
-        setSlideLineLimits(chars, lines);
-      })
-      .catch(() => {});
-  }, [activeUser?.uuid, activeTab, setSlideLineLimits]);
+    if (!activeUser?.uuid) return;
+    const syncParams = () => {
+      void api
+        .listSystemParameters()
+        .then((params) => {
+          const charsParam = params.find((p) => p.key === "max_caracteres_linea_slide");
+          const linesParam = params.find((p) => p.key === "max_lineas_por_slide");
+          const mediaAllParam = params.find((p) => p.key === "reproducir_media_todos_visores");
+          const navBgParam = params.find((p) => p.key === "barra_menu_con_fondo");
+          const chars = Number(charsParam?.value) || 30;
+          const lines = Number(linesParam?.value) || 5;
+          setSlideLineLimits(chars, lines);
+          setPlayMediaOnAllVisors(mediaAllParam?.value === "true");
+          setNavSolidBackground(navBgParam ? navBgParam.value !== "false" : true);
+          document.documentElement.classList.remove("ui-glass");
+        })
+        .catch(() => {});
+    };
+    syncParams();
+    window.addEventListener("himnario:system-params-updated", syncParams);
+    return () => window.removeEventListener("himnario:system-params-updated", syncParams);
+  }, [activeUser?.uuid, activeTab, setSlideLineLimits, setPlayMediaOnAllVisors]);
 
   // Reply immediately whenever Projector or Stage window mounts and requests sync
   useEffect(() => {
+    let disposed = false;
     let unlistenSync: (() => void) | undefined;
     let unlistenWindows: (() => void) | undefined;
-    api.listenProjectionSyncRequest(() => {
-      broadcastNow();
-    }).then((fn) => {
-      unlistenSync = fn;
-    });
-    api.listenDisplayWindowsChanged(([p, s]) => {
-      setDisplayStatus(p, s);
-    }).then((fn) => {
-      unlistenWindows = fn;
-    });
+    let unlistenRemote: (() => void) | undefined;
+
+    void api
+      .listenProjectionSyncRequest(() => {
+        broadcastNow();
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenSync = fn;
+      });
+
+    void api
+      .listenDisplayWindowsChanged(([p, s]) => {
+        setDisplayStatus(p, s);
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenWindows = fn;
+      });
+
+    void api
+      .listenRemoteControlAction((action) => {
+        const proj = useProjectionStore.getState();
+        if (action === "next") proj.nextSlide();
+        else if (action === "prev") proj.prevSlide();
+        else if (action === "restart") proj.goToSlide(0);
+        else if (action === "blackout") proj.togglePanicMode("blackout");
+        else if (action === "clear_text") proj.togglePanicMode("clear_text");
+        else if (action === "screensaver") proj.togglePanicMode("screensaver");
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenRemote = fn;
+      });
+
     return () => {
+      disposed = true;
       unlistenSync?.();
       unlistenWindows?.();
+      unlistenRemote?.();
     };
   }, [broadcastNow, setDisplayStatus]);
 
@@ -238,16 +318,46 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     }
   }, [uiTheme]);
 
-  // Autoplay interval
+  // Autoplay countdown ticker (uses per-slide durationSeconds or default preferences.autoplaySeconds)
+  const currentSlideDuration = slides[slideIndex]?.durationSeconds ?? null;
+  const totalSlidesCount = slides.length;
   useEffect(() => {
-    if (!autoplayActive || slides.length === 0) return;
-    const current = slides[slideIndex];
-    const secs = current?.durationSeconds ?? preferences.autoplaySeconds ?? 8;
-    const id = window.setTimeout(() => {
-      nextSlide();
-    }, Math.max(1, secs) * 1000);
-    return () => window.clearTimeout(id);
-  }, [autoplayActive, slideIndex, slides, preferences.autoplaySeconds, nextSlide]);
+    if (!autoplayActive || totalSlidesCount === 0 || panicMode === "screensaver") {
+      setAutoplayRemainingSeconds(null);
+      return;
+    }
+    const perSlide =
+      currentSlideDuration != null && currentSlideDuration > 0 ? currentSlideDuration : null;
+    const defaultSecs = preferences.autoplaySeconds > 0 ? preferences.autoplaySeconds : 8;
+    const totalSecs = Math.max(1, perSlide ?? defaultSecs);
+    const deadline = Date.now() + totalSecs * 1000;
+
+    setAutoplayRemainingSeconds(Math.ceil(totalSecs));
+
+    const intervalId = window.setInterval(() => {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        window.clearInterval(intervalId);
+        setAutoplayRemainingSeconds(null);
+        useProjectionStore.getState().nextSlide();
+      } else {
+        const nextSec = Math.ceil(remainingMs / 1000);
+        if (useProjectionStore.getState().autoplayRemainingSeconds !== nextSec) {
+          setAutoplayRemainingSeconds(nextSec);
+        }
+      }
+    }, 200);
+
+    return () => window.clearInterval(intervalId);
+  }, [
+    autoplayActive,
+    slideIndex,
+    totalSlidesCount,
+    currentSlideDuration,
+    panicMode,
+    preferences.autoplaySeconds,
+    setAutoplayRemainingSeconds,
+  ]);
 
   const {
     shortcuts,
@@ -294,9 +404,28 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         return true;
       };
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+        return;
+      }
+
       if (canTrigger(shortcuts.focus_search)) {
         e.preventDefault();
         focusVisibleSearchInput();
+      } else if (canTrigger(shortcuts.close_active_item)) {
+        // Don't close the underlying song/reading/alert if a modal, dialog, or expanded visor is open
+        const hasOverlay = Boolean(
+          document.querySelector(
+            '[role="dialog"], [role="alertdialog"], [data-visor-expanded="true"]'
+          )
+        );
+        if (!hasOverlay) {
+          e.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent("himnario:close-active-item", { detail: activeTab })
+          );
+        }
       } else if ((e.metaKey && e.key === "[") || (e.altKey && e.key === "ArrowLeft")) {
         e.preventDefault();
         goBack();
@@ -502,9 +631,87 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   ];
 
   const currentSlide = slides[slideIndex];
+  const isLiveActive = source !== "none" && panicMode !== "screensaver";
+  const hasMediaOverlay = Boolean(mediaOverlay && panicMode === "normal");
   const liveBarStyle = resolveLiveBarStyle(preferences.liveBarStyle);
   const progressPct =
-    slides.length > 0 ? Math.round(((slideIndex + 1) / slides.length) * 100) : 0;
+    isLiveActive && slides.length > 0
+      ? Math.round(((slideIndex + 1) / slides.length) * 100)
+      : 0;
+
+  const handleBarPrev = () => {
+    if (hasMediaOverlay && mediaOverlay) {
+      if (mediaOverlay.kind === "video") {
+        updateMediaOverlay({
+          currentTime: Math.max(0, (mediaOverlay.currentTime || 0) - 10),
+          seekVersion: Date.now(),
+        });
+      }
+      return;
+    }
+    if (isLiveActive && slides.length > 0) {
+      prevSlide();
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent<"next" | "prev">("himnario:local-visor-nav", {
+        detail: "prev",
+        cancelable: true,
+      })
+    );
+  };
+
+  const handleBarNext = () => {
+    if (hasMediaOverlay && mediaOverlay) {
+      if (mediaOverlay.kind === "video") {
+        updateMediaOverlay({
+          currentTime: (mediaOverlay.currentTime || 0) + 10,
+          seekVersion: Date.now(),
+        });
+      }
+      return;
+    }
+    if (isLiveActive && slides.length > 0) {
+      nextSlide();
+      return;
+    }
+    window.dispatchEvent(
+      new CustomEvent<"next" | "prev">("himnario:local-visor-nav", {
+        detail: "next",
+        cancelable: true,
+      })
+    );
+  };
+
+  const handleBarRestart = () => {
+    if (hasMediaOverlay) {
+      updateMediaOverlay({ currentTime: 0, seekVersion: Date.now(), playing: true });
+      return;
+    }
+    if (slides.length > 0) {
+      goToSlide(0);
+    }
+  };
+
+  const handleBarPlayPause = () => {
+    if (hasMediaOverlay && mediaOverlay) {
+      updateMediaOverlay({ playing: !mediaOverlay.playing });
+      return;
+    }
+    if (isLiveActive && source === "song" && slides.length > 0) {
+      setAutoplayActive(!autoplayActive);
+      return;
+    }
+    if (activeTab === "hymnal" && selectedSongUuid) {
+      window.dispatchEvent(new Event("himnario:toggle-autoplay"));
+    }
+  };
+
+  const handleJumpToLiveSource = () => {
+    if (source === "song") setActiveTab("hymnal");
+    else if (source === "bible") setActiveTab("bible");
+    else if (source === "alert") setActiveTab("alerts");
+  };
 
   const activeRoleLabel = !activeUser
     ? ""
@@ -567,9 +774,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-chrome text-foreground">
+    <div
+      className={`h-screen w-screen flex flex-col overflow-hidden text-foreground transition-colors duration-200 ${
+        navSolidBackground ? "bg-chrome" : "bg-background"
+      }`}
+    >
       {/* FIXED TOP HEADER (compact h-12 = 48px, seamlessly unified with left sidebar) */}
-      <header className="h-12 pr-2.5 pl-0 flex items-center justify-between gap-3 bg-chrome shrink-0">
+      <header
+        className={`h-12 pr-2.5 pl-0 flex items-center justify-between gap-3 shrink-0 transition-colors duration-200 ${
+          navSolidBackground ? "bg-chrome" : "bg-transparent"
+        }`}
+      >
         {/* Left: Clickable app icon + bold uppercase title + separator + Back/Forward history controls */}
         <div className="flex items-center min-w-0">
           <button
@@ -633,6 +848,76 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
         {/* Right: Uniform h-8 w-8 round icon buttons + Concentric Profile pill */}
         <div className="flex items-center gap-1">
+          {/* Global Command Palette (Cmd/Ctrl+K) */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Búsqueda rápida global (Cmd+K)"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="h-8 w-8 rounded-full flex items-center justify-center bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-all duration-150"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent className="flex items-center gap-2">
+              <span>Búsqueda rápida global</span>
+              <ShortcutKbd combo="Mod+K" />
+            </TooltipContent>
+          </Tooltip>
+
+          {/* Lower Third (Non-intrusive Banner) */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Banner inferior (Lower Third)"
+                onClick={() => setLowerThirdOpen(true)}
+                className={`relative h-8 w-8 rounded-full flex items-center justify-center transition-all duration-150 ${
+                  lowerThird?.active
+                    ? "bg-amber-500/20 text-amber-500"
+                    : "bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
+                }`}
+              >
+                <Megaphone className="h-4 w-4" />
+                {lowerThird?.active && (
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-background" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {lowerThird?.active
+                ? "Banner inferior activo (clic para editar/ocultar)"
+                : "Banner inferior (Lower Third)"}
+            </TooltipContent>
+          </Tooltip>
+
+          {/* Screensaver Countdown Timer */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Cuenta regresiva"
+                onClick={() => setCountdownOpen(true)}
+                className={`relative h-8 w-8 rounded-full flex items-center justify-center transition-all duration-150 ${
+                  countdown?.active
+                    ? "bg-sky-500/20 text-sky-500"
+                    : "bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
+                }`}
+              >
+                <Timer className="h-4 w-4" />
+                {countdown?.active && (
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-sky-500 ring-2 ring-background" />
+                )}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {countdown?.active
+                ? "Cuenta regresiva activa (clic para ajustar/detener)"
+                : "Cuenta regresiva en Salvapantallas"}
+            </TooltipContent>
+          </Tooltip>
+
           {/* Cloud Sync Button — ONLY rendered when compiled with feature flag `cloud-sync` */}
           {cloudSyncEnabled && (
             <Button size="sm" variant="outline" className="mr-1 h-8">
@@ -759,6 +1044,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={async () => {
+                    const guard = useAppStore.getState().navigationGuard;
+                    if (guard) {
+                      guard(() => {
+                        useAppStore.getState().setNavigationGuard(null);
+                        onLockSession();
+                      });
+                      return;
+                    }
                     const confirmed = await confirmAction({
                       title: "¿Cerrar sesión?",
                       description: "Saldrás de tu cuenta actual y volverás a la pantalla de selección de usuario.",
@@ -779,11 +1072,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       </header>
 
       {/* BODY: Unified L-shaped Sidebar + Rounded Top-Left Main Workspace */}
-      <div className="flex-1 min-h-0 flex overflow-hidden bg-chrome">
+      <div
+        className={`flex-1 min-h-0 flex overflow-hidden transition-colors duration-200 ${
+          navSolidBackground ? "bg-chrome" : "bg-transparent"
+        }`}
+      >
         <aside
           className={`${
             sidebarOpen ? "w-48" : "w-14"
-          } bg-chrome flex flex-col py-2.5 px-2 gap-1.5 shrink-0 transition-[width] duration-200 overflow-hidden`}
+          } ${
+            navSolidBackground ? "bg-chrome" : "bg-transparent"
+          } flex flex-col py-2.5 px-2 gap-1.5 shrink-0 transition-[width,background-color] duration-200 overflow-hidden`}
         >
           <nav className="flex flex-col gap-1.5 overflow-y-auto">
             {mainNavItems.map((item) => {
@@ -880,7 +1179,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           </div>
         </aside>
 
-        <main className="flex-1 h-full overflow-hidden relative bg-background rounded-tl-2xl border-t border-l border-border/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]">
+        <main
+          className={`flex-1 h-full overflow-hidden relative transition-all duration-200 ${
+            navSolidBackground
+              ? "bg-background rounded-tl-2xl border-t border-l border-border/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]"
+              : "bg-[hsl(var(--workspace-surface))] bg-workspace-surface rounded-tl-3xl border-t border-l border-border/50"
+          }`}
+        >
           {/* Hymnal & Bible stay mounted in parallel so state is never lost when switching */}
           <div className={`h-full w-full ${activeTab === "hymnal" ? "block" : "hidden"}`}>
             <HymnalWorkspace />
@@ -905,146 +1210,295 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
       {/* FIXED BOTTOM LIVE PLAYER BAR (always linked to External Projector & Stage Monitor) */}
       <footer
-        className={`relative h-16 px-4 flex items-center justify-between gap-4 shrink-0 overflow-hidden transition-colors duration-300 ${liveBarStyle.barClass}`}
+        className={`relative h-16 px-4 flex items-center justify-between gap-4 shrink-0 overflow-hidden transition-all duration-300 ${
+          liveBarGlass ? liveBarStyle.barClass : liveBarStyle.solidBarClass
+        }`}
       >
-        {/* Subtle mirror top highlight sheen */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+        {/* Subtle mirror top highlight sheen (only in Glass mode) */}
+        {liveBarGlass && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent" />
+        )}
         {/* Live progress bar along the very top edge */}
-        {slides.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-white/15">
+        {isLiveActive && slides.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-current/15">
             <div
-              className="h-full bg-white/85 transition-all duration-300"
+              className="h-full bg-current/85 transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
         )}
 
-        {/* LEFT: Now Playing / On-Air Info */}
+        {/* LEFT: Now Playing / On-Air Info (click to jump to active module) */}
         <div className="flex items-center gap-3 min-w-0 flex-1 max-w-[34%]">
-          <div
-            className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
-              panicMode === "normal" && source !== "none"
-                ? "bg-white/20 shadow-inner"
-                : "bg-white/10"
-            }`}
+          <button
+            type="button"
+            onClick={handleJumpToLiveSource}
+            disabled={!isLiveActive && !hasMediaOverlay}
+            title={
+              isLiveActive || hasMediaOverlay
+                ? "Ir al módulo en emisión"
+                : "Sin emisión activa"
+            }
+            className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 transition-colors enabled:hover:bg-white/10 disabled:cursor-default"
           >
-            {source === "alert" ? (
-              <Bell className="h-5 w-5" />
-            ) : source === "bible" ? (
-              <BookOpen className="h-5 w-5" />
-            ) : source === "song" ? (
-              <Music className="h-5 w-5" />
-            ) : (
-              <MonitorOff className="h-5 w-5 opacity-70" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${
-                  panicMode === "normal" && source !== "none"
-                    ? "bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)] animate-pulse"
-                    : panicMode === "blackout" || panicMode === "clear_text"
-                      ? "bg-amber-300"
-                      : "bg-white/40"
-                }`}
-              />
-              <span className="text-xs font-bold truncate">
-                {source === "none"
-                  ? "Sin emisión activa"
-                  : songTitle || currentSlide?.title || "En vivo"}
-              </span>
-              {panicMode !== "normal" && (
-                <span className="rounded-full bg-black/30 border border-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide shrink-0">
-                  {panicMode === "blackout"
-                    ? "Negro"
-                    : panicMode === "clear_text"
-                      ? "Solo fondo"
-                      : "En espera"}
-                </span>
+            <div
+              className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
+                (isLiveActive || hasMediaOverlay) && panicMode === "normal"
+                  ? "bg-white/20 shadow-inner"
+                  : "bg-white/10"
+              }`}
+            >
+              {hasMediaOverlay ? (
+                mediaOverlay?.kind === "youtube" ? (
+                  <Youtube className="h-5 w-5" />
+                ) : (
+                  <Film className="h-5 w-5" />
+                )
+              ) : !isLiveActive ? (
+                <MonitorOff className="h-5 w-5 opacity-70" />
+              ) : source === "alert" ? (
+                <Bell className="h-5 w-5" />
+              ) : source === "bible" ? (
+                <BookOpen className="h-5 w-5" />
+              ) : (
+                <Music className="h-5 w-5" />
               )}
             </div>
-            <div className="text-[11px] text-white/75 truncate mt-0.5 flex items-center gap-1.5">
-              <span>
-                {source === "none"
-                  ? "Selecciona una canción, versículo o alerta para proyectar"
-                  : currentSlide?.section ||
-                    (source === "alert"
-                      ? "Alerta en pantalla"
-                      : source === "bible"
-                        ? "Lectura bíblica"
-                        : "Diapositiva")}
-              </span>
-              {slides.length > 0 && (
-                <span className="font-mono text-white/90 font-semibold tabular-nums">
-                  • {slideIndex + 1}/{slides.length}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    (isLiveActive || hasMediaOverlay) && panicMode === "normal"
+                      ? "bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)] animate-pulse"
+                      : panicMode === "blackout" || panicMode === "clear_text"
+                        ? "bg-amber-300"
+                        : "bg-current opacity-40"
+                  }`}
+                />
+                <span className="text-xs font-bold truncate">
+                  {hasMediaOverlay
+                    ? mediaOverlay?.label || "Video en reproducción"
+                    : !isLiveActive
+                      ? "Sin emisión activa"
+                      : songTitle || currentSlide?.title || "En vivo"}
                 </span>
-              )}
+                {panicMode !== "normal" && (
+                  <span className="rounded-full bg-black/30 border border-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide shrink-0 text-white">
+                    {panicMode === "blackout"
+                      ? "Negro"
+                      : panicMode === "clear_text"
+                        ? "Solo fondo"
+                        : "En espera"}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] opacity-80 truncate mt-0.5 flex items-center gap-1.5">
+                {hasMediaOverlay ? (
+                  <span>
+                    {mediaOverlay?.kind === "youtube" ? "YouTube" : "Video local"} •{" "}
+                    {mediaOverlay?.playing ? "Reproduciendo" : "Pausado"}
+                    {mediaOverlay?.muted ? " (Silenciado)" : ""}
+                  </span>
+                ) : !isLiveActive ? (
+                  <span>Selecciona una canción, versículo o alerta para proyectar</span>
+                ) : (
+                  <>
+                    <span className="truncate">
+                      {currentSlide?.section ||
+                        (source === "alert"
+                          ? "Alerta en pantalla"
+                          : source === "bible"
+                            ? "Lectura bíblica"
+                            : "Diapositiva")}
+                    </span>
+                    {slides.length > 0 && (
+                      <span className="font-mono font-semibold tabular-nums shrink-0">
+                        • {slideIndex + 1}/{slides.length}
+                      </span>
+                    )}
+                    {autoplayActive && autoplayRemainingSeconds != null && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-1.5 py-0 text-[10px] font-mono font-semibold tabular-nums shrink-0">
+                        Auto {autoplayRemainingSeconds}s
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          </button>
+
+          {setlistPlayback && isLiveActive && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("setlists")}
+                  className="hidden xl:inline-flex items-center gap-1 rounded-full bg-black/20 hover:bg-black/30 border border-white/20 px-2.5 py-1 text-[10px] font-semibold shrink-0 transition-colors"
+                >
+                  <ListMusic className="h-3 w-3 shrink-0" />
+                  <span className="tabular-nums">
+                    {setlistPlayback.activeIndex + 1}/{setlistPlayback.items.length}
+                  </span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                Lista de culto: {setlistPlayback.setlistName} (clic para abrir)
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
 
-        {/* CENTER: Player Transport + Live Output Panic Controls */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* CENTER: Player Transport + Media Sync + Live Output Panic Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={prevSlide}
-                disabled={slides.length === 0}
-                aria-label="Diapositiva anterior"
-                className="h-9 w-9 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 disabled:opacity-35 transition-all"
+                onClick={handleBarRestart}
+                disabled={!isLiveActive && !hasMediaOverlay}
+                aria-label={hasMediaOverlay ? "Reiniciar video" : "Volver al inicio"}
+                className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 disabled:opacity-35 transition-all"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {hasMediaOverlay ? "Reiniciar video" : "Volver a la primera diapositiva"}
+            </TooltipContent>
+          </Tooltip>
+
+          <div className="h-6 w-px bg-current/20 mx-1" />
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={handleBarPrev}
+                disabled={
+                  hasMediaOverlay
+                    ? mediaOverlay?.kind !== "video"
+                    : !isLiveActive &&
+                      activeTab !== "hymnal" &&
+                      activeTab !== "bible" &&
+                      activeTab !== "alerts"
+                }
+                aria-label={hasMediaOverlay ? "Retroceder 10 segundos" : "Diapositiva anterior"}
+                className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 disabled:opacity-35 transition-all"
               >
                 <SkipBack className="h-4 w-4" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>Diapositiva anterior</span>
-              <ShortcutKbd combo={shortcuts.prev_slide} />
+              <span>{hasMediaOverlay ? "Retroceder 10 s" : "Diapositiva anterior"}</span>
+              {!hasMediaOverlay && <ShortcutKbd combo={shortcuts.prev_slide} />}
             </TooltipContent>
           </Tooltip>
+
+          {(hasMediaOverlay ||
+            (isLiveActive && source === "song") ||
+            (activeTab === "hymnal" && Boolean(selectedSongUuid))) && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={handleBarPlayPause}
+                  aria-label={
+                    hasMediaOverlay
+                      ? mediaOverlay?.playing
+                        ? "Pausar video"
+                        : "Reproducir video"
+                      : autoplayActive
+                        ? "Pausar Autoplay"
+                        : "Iniciar Autoplay"
+                  }
+                  className="h-10 w-10 rounded-full flex items-center justify-center bg-white text-slate-900 hover:scale-105 active:scale-95 disabled:opacity-40 shadow-md transition-all"
+                >
+                  {(hasMediaOverlay ? mediaOverlay?.playing : autoplayActive) ? (
+                    <Pause className="h-4 w-4 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4 fill-current ml-0.5" />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>
+                  {hasMediaOverlay
+                    ? mediaOverlay?.playing
+                      ? "Pausar video"
+                      : "Reproducir video"
+                    : autoplayActive
+                      ? "Pausar Autoplay"
+                      : "Iniciar Autoplay"}
+                </span>
+                {!hasMediaOverlay && <ShortcutKbd combo={shortcuts.toggle_autoplay} />}
+              </TooltipContent>
+            </Tooltip>
+          )}
 
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                onClick={() => setAutoplayActive(!autoplayActive)}
-                disabled={slides.length === 0}
-                aria-label={autoplayActive ? "Pausar Autoplay" : "Iniciar Autoplay"}
-                className="h-10 w-10 rounded-full flex items-center justify-center bg-white text-slate-900 hover:scale-105 active:scale-95 disabled:opacity-40 shadow-md transition-all"
-              >
-                {autoplayActive ? (
-                  <Pause className="h-4 w-4 fill-current" />
-                ) : (
-                  <Play className="h-4 w-4 fill-current ml-0.5" />
-                )}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>{autoplayActive ? "Pausar Autoplay" : "Iniciar Autoplay"}</span>
-              <ShortcutKbd combo={shortcuts.toggle_autoplay} />
-            </TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={nextSlide}
-                disabled={slides.length === 0}
-                aria-label="Diapositiva siguiente"
-                className="h-9 w-9 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 disabled:opacity-35 transition-all"
+                onClick={handleBarNext}
+                disabled={
+                  hasMediaOverlay
+                    ? mediaOverlay?.kind !== "video"
+                    : !isLiveActive &&
+                      activeTab !== "hymnal" &&
+                      activeTab !== "bible" &&
+                      activeTab !== "alerts"
+                }
+                aria-label={hasMediaOverlay ? "Adelantar 10 segundos" : "Diapositiva siguiente"}
+                className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 disabled:opacity-35 transition-all"
               >
                 <SkipForward className="h-4 w-4" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>Diapositiva siguiente</span>
-              <ShortcutKbd combo={shortcuts.next_slide} />
+              <span>{hasMediaOverlay ? "Adelantar 10 s" : "Diapositiva siguiente"}</span>
+              {!hasMediaOverlay && <ShortcutKbd combo={shortcuts.next_slide} />}
             </TooltipContent>
           </Tooltip>
 
-          <div className="h-6 w-px bg-white/20 mx-1.5" />
+          {hasMediaOverlay && mediaOverlay && (
+            <>
+              <div className="h-6 w-px bg-current/20 mx-1" />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => updateMediaOverlay({ muted: !mediaOverlay.muted })}
+                    aria-label={mediaOverlay.muted ? "Activar sonido" : "Silenciar video"}
+                    className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 transition-all"
+                  >
+                    {mediaOverlay.muted ? (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {mediaOverlay.muted ? "Activar sonido" : "Silenciar video"}
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={clearMediaOverlay}
+                    aria-label="Cerrar video y volver a diapositivas"
+                    className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-red-500/80 hover:text-white transition-all"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Detener video y volver a diapositivas</TooltipContent>
+              </Tooltip>
+            </>
+          )}
+
+          <div className="h-6 w-px bg-current/20 mx-1.5" />
 
           <Tooltip>
             <TooltipTrigger asChild>
@@ -1052,13 +1506,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 type="button"
                 aria-label="Negro total"
                 onClick={() => togglePanicMode("blackout")}
-                className={`h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
+                className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
                   panicMode === "blackout"
                     ? "bg-red-500 border-red-300 text-white shadow-sm"
-                    : "bg-white/10 border-white/20 hover:bg-white/20 text-white"
+                    : "bg-black/15 border-white/20 hover:bg-black/25"
                 }`}
               >
-                <Square className="h-4 w-4 fill-current" />
+                <Square className="h-3.5 w-3.5 fill-current" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
@@ -1073,13 +1527,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 type="button"
                 aria-label="Ocultar letra / Solo fondo"
                 onClick={() => togglePanicMode("clear_text")}
-                className={`h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
+                className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
                   panicMode === "clear_text"
                     ? "bg-amber-500 border-amber-300 text-white shadow-sm"
-                    : "bg-white/10 border-white/20 hover:bg-white/20 text-white"
+                    : "bg-black/15 border-white/20 hover:bg-black/25"
                 }`}
               >
-                <EyeOff className="h-4 w-4" />
+                <EyeOff className="h-3.5 w-3.5" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
@@ -1094,13 +1548,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 type="button"
                 aria-label="Limpiar pantalla / Salvapantallas"
                 onClick={clearScreen}
-                className={`h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
+                className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
                   panicMode === "screensaver"
-                    ? "bg-white/25 border-white/40 text-white"
-                    : "bg-white/10 border-white/20 hover:bg-white/20 text-white"
+                    ? "bg-black/30 border-white/40"
+                    : "bg-black/15 border-white/20 hover:bg-black/25"
                 }`}
               >
-                <MonitorOff className="h-4 w-4" />
+                <MonitorOff className="h-3.5 w-3.5" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
@@ -1330,6 +1784,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           )}
         </SheetContent>
       </Sheet>
+      <GlobalCommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        onOpenLowerThird={() => setLowerThirdOpen(true)}
+        onOpenCountdown={() => setCountdownOpen(true)}
+      />
+      <LowerThirdDialog open={lowerThirdOpen} onOpenChange={setLowerThirdOpen} />
+      <CountdownDialog open={countdownOpen} onOpenChange={setCountdownOpen} />
+      <GlobalContextMenuHost />
     </div>
   );
 };

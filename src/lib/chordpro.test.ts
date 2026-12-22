@@ -21,8 +21,11 @@ describe("ChordPro parser & transposer", () => {
     expect(res).toBe("[A]Sublime [D]gracia [E/G#]del Señor");
   });
 
-  it("strictly strips all chords for External Projector display", () => {
+  it("strictly strips all chords for External Projector display while preserving inline titles", () => {
     expect(stripChords("[G]Sublime [C/E]gracia [Sol]del Señor")).toBe("Sublime gracia del Señor");
+    expect(stripChords("[CORO]\n[G]Santo [Em7]eres Tú\n[Puente 1]")).toBe(
+      "[CORO]\nSanto eres Tú\n[Puente 1]"
+    );
   });
 
   it("parses a ChordPro line into aligned chord/lyric segments", () => {

@@ -55,6 +55,7 @@ import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
 import { StageCanvas } from "@/features/stage/StageCanvas";
 import { PageHeader } from "@/components/ui/page-header";
+import { openContextMenu } from "@/components/ui/context-menu";
 import {
   Accordion,
   AccordionContent,
@@ -621,7 +622,7 @@ export const StylesWorkspace: React.FC = () => {
         subtitle="Configura en tiempo real la apariencia independiente de Himnario, Biblia y Salvapantallas por visor"
       />
 
-      <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(390px,34vw,490px)] gap-5 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(390px,34vw,560px)] gap-5 overflow-hidden">
         {/* LEFT ISLAND: Primary Module Tabs (Himnario / Biblia / Salvapantallas) + Visor Sub-selector + Live 16:9 Preview */}
         <Card className="h-full min-h-0 flex flex-col">
           <CardHeader>
@@ -646,7 +647,7 @@ export const StylesWorkspace: React.FC = () => {
                     onClick={() => setTarget(t)}
                     className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-all ${
                       active
-                        ? "bg-white dark:bg-white/15 text-foreground font-semibold shadow-sm ring-1 ring-border/60"
+                        ? "bg-primary text-primary-foreground font-semibold shadow-sm"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -1609,6 +1610,35 @@ export const StylesWorkspace: React.FC = () => {
                     return (
                       <div
                         key={theme.uuid}
+                        onContextMenu={(e) =>
+                          openContextMenu(
+                            e,
+                            [
+                              {
+                                label: "Aplicar tema",
+                                icon: <Sparkles />,
+                                disabled: !canApplyHere,
+                                onSelect: () => {
+                                  handleSelectPreset(`custom:${theme.uuid}`);
+                                  setManageThemesOpen(false);
+                                },
+                              },
+                              {
+                                label: "Editar tema",
+                                icon: <Pencil />,
+                                onSelect: () => openEditThemeDialog(theme),
+                              },
+                              { type: "separator" },
+                              {
+                                label: "Eliminar tema",
+                                icon: <Trash2 />,
+                                destructive: true,
+                                onSelect: () => void handleDeleteCustomStyle(theme),
+                              },
+                            ],
+                            theme.name
+                          )
+                        }
                         className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-3 transition-colors ${
                           isActive ? "border-primary bg-primary/5" : "bg-background/70"
                         }`}

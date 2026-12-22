@@ -1,0 +1,185 @@
+import { api } from "@/lib/tauriApi";
+import {
+  applySlideLineFormatting,
+  buildBibleVerseSlides,
+  buildSongSlideSequence,
+} from "@/lib/slides";
+import { resolveModuleStyle } from "@/lib/visorStyles";
+import { useAppStore } from "@/stores/useAppStore";
+import { useProjectionStore } from "@/stores/useProjectionStore";
+import { showErrorDialog } from "@/stores/useNotificationStore";
+import type { BibleVersion, PresentationSlide, SetlistItem } from "@/types/models";
+
+interface ProjectSetlistItemOptions {
+  startAtEnd?: boolean;
+  openProjector?: boolean;
+  bibles?: BibleVersion[];
+}
+
+/**
+ * Projects a single item within a setlist (or quick queue) and registers continuous
+ * next/prev item transitions in `useProjectionStore`, so advancing past the last slide
+ * of one item automatically moves to the first slide of the next item (and vice versa).
+ */
+export async function projectSetlistSequenceItem(
+  setlistUuid: string,
+  setlistName: string,
+  items: SetlistItem[],
+  itemIndex: number,
+  options: ProjectSetlistItemOptions = {}
+): Promise<void> {
+  const item = items[itemIndex];
+  if (!item) return;
+
+  const proj = useProjectionStore.getState();
+  const app = useAppStore.getState();
+  const { preferences, maxCharsPerLine, maxLinesPerSlide, projectorOpen, stageOpen } = proj;
+  const startAtEnd = options.startAtEnd ?? false;
+  const openProjector = options.openProjector ?? true;
+
+  const registerContext = () => {
+    useProjectionStore.getState().setSetlistPlayback({
+      setlistUuid,
+      setlistName,
+      items,
+      activeIndex: itemIndex,
+      onNavigateItem: (nextIndex, atEnd = false) =>
+        projectSetlistSequenceItem(setlistUuid, setlistName, items, nextIndex, {
+          startAtEnd: atEnd,
+          openProjector: false,
+          bibles: options.bibles,
+        }),
+    });
+  };
+
+  const ensureExternalProjectorOpen = async () => {
+    if (!openProjector) return;
+    try {
+      const [actualProj, actualStage] = await api
+        .getDisplayWindowsStatus()
+        .catch(() => [projectorOpen, stageOpen] as [boolean, boolean]);
+      if (!actualProj) {
+        await api.openProjectorWindow(preferences.projectorMonitor, true);
+        useProjectionStore.getState().setDisplayStatus(true, actualStage);
+        window.setTimeout(() => useProjectionStore.getState().broadcastNow(), 350);
+      }
+    } catch (err) {
+      showErrorDialog("No se pudo abrir el visor externo", String(err));
+    }
+  };
+
+  try {
+    if (item.itemType === "song" && item.songUuid) {
+      const song = await api.getSong(item.songUuid);
+      const rawSlides = buildSongSlideSequence(song, app.church?.ccliNumber);
+      const hymnalStyle = resolveModuleStyle(preferences, "hymnal", "projector");
+      const formatted = applySlideLineFormatting(rawSlides, {
+        enforceMaxCharsPerLine: hymnalStyle.enforceMaxCharsPerLine,
+        maxCharsPerLine,
+        splitLongSlides: hymnalStyle.splitLongSlides,
+        maxLinesPerSlide,
+      });
+      app.setSelectedSongUuid(song.uuid);
+      registerContext();
+      useProjectionStore.getState().projectSlides(
+        "song",
+        formatted,
+        startAtEnd ? Math.max(0, formatted.length - 1) : 0,
+        {
+          songTitle: song.title,
+          songTone: song.toneName,
+          transposeSemitones: item.transposeSemitones,
+          preserveSetlistPlayback: true,
+        }
+      );
+      await ensureExternalProjectorOpen();
+    } else if (
+      item.itemType === "bible" &&
+      item.bibleCode &&
+      item.bibleBookIndex != null &&
+      item.bibleChapter != null
+    ) {
+      const [verses, bibleList] = await Promise.all([
+        api.getBibleChapter(item.bibleCode, item.bibleBookIndex, item.bibleChapter),
+        options.bibles && options.bibles.length > 0
+          ? Promise.resolve(options.bibles)
+          : api.listBibles(false).catch(() => [] as BibleVersion[]),
+      ]);
+      const version = bibleList.find((b) => b.code === item.bibleCode);
+      const bibleStyle = resolveModuleStyle(preferences, "bible", "projector");
+      const startV = item.bibleVerseStart ?? 1;
+      const endV = item.bibleVerseEnd ?? (item.bibleVerseStart ?? verses.length);
+      const selectedVerses = verses.filter((v) => v.verse >= startV && v.verse <= endV);
+      const versesToUse = selectedVerses.length > 0 ? selectedVerses : verses;
+
+      const built: PresentationSlide[] = [];
+      let prevSectionTitle: string | null = null;
+      for (const v of versesToUse) {
+        const isSectionStart =
+          Boolean(v.sectionTitle) && v.sectionTitle !== prevSectionTitle;
+        prevSectionTitle = v.sectionTitle ?? prevSectionTitle;
+        const vSlides = buildBibleVerseSlides(
+          v,
+          version?.name || item.bibleCode,
+          "scroll_sync",
+          bibleStyle.fontSize,
+          version?.attribution,
+          version?.copyrightNotice,
+          version?.isPublicDomain ?? true,
+          isSectionStart
+        );
+        built.push(...vSlides);
+      }
+
+      const formatted = applySlideLineFormatting(built, {
+        enforceMaxCharsPerLine: bibleStyle.enforceMaxCharsPerLine,
+        maxCharsPerLine,
+        splitLongSlides: bibleStyle.splitLongSlides,
+        maxLinesPerSlide,
+      });
+      registerContext();
+      useProjectionStore.getState().projectSlides(
+        "bible",
+        formatted,
+        startAtEnd ? Math.max(0, formatted.length - 1) : 0,
+        {
+          songTitle: item.songTitle,
+          songTone: null,
+          preserveSetlistPlayback: true,
+        }
+      );
+      await ensureExternalProjectorOpen();
+    } else if (item.itemType === "alert") {
+      const alertStyle = resolveModuleStyle(preferences, "alerts", "projector");
+      const body = (item.alertBody ?? "").trim();
+      const rawSlides: PresentationSlide[] = [
+        {
+          id: `setlist-alert-${item.uuid}`,
+          kind: "alert",
+          title: item.songTitle,
+          text: body || item.songTitle,
+        },
+      ];
+      const formatted = applySlideLineFormatting(rawSlides, {
+        enforceMaxCharsPerLine: alertStyle.enforceMaxCharsPerLine,
+        maxCharsPerLine,
+        splitLongSlides: alertStyle.splitLongSlides,
+        maxLinesPerSlide,
+      });
+      registerContext();
+      useProjectionStore.getState().projectSlides(
+        "alert",
+        formatted,
+        startAtEnd ? Math.max(0, formatted.length - 1) : 0,
+        {
+          songTitle: item.songTitle,
+          songTone: null,
+          preserveSetlistPlayback: true,
+        }
+      );
+      await ensureExternalProjectorOpen();
+    }
+  } catch (err) {
+    showErrorDialog("No se pudo proyectar el elemento", String(err));
+  }
+}

@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -374,6 +375,36 @@ export const SourcesWorkspace: React.FC = () => {
             filteredSources.map((src) => (
               <div
                 key={src.uuid}
+                onContextMenu={(e) => {
+                  const items: ContextMenuEntry[] = showTrash
+                    ? [
+                        {
+                          label: "Restaurar fuente",
+                          icon: <RotateCcw />,
+                          onSelect: () => void handleRestore(src),
+                        },
+                      ]
+                    : [
+                        {
+                          label: "Editar fuente",
+                          icon: <SquarePen />,
+                          onSelect: () => openEditModal(src),
+                        },
+                        {
+                          label: src.active ? "Desactivar fuente" : "Activar fuente",
+                          icon: <History />,
+                          onSelect: () => void handleToggleActive(src, !src.active),
+                        },
+                        { type: "separator" },
+                        {
+                          label: "Eliminar fuente",
+                          icon: <Trash2 />,
+                          destructive: true,
+                          onSelect: () => void handleDelete(src),
+                        },
+                      ];
+                  openContextMenu(e, items, src.name);
+                }}
                 className="grid grid-cols-[minmax(180px,1.2fr)_100px_minmax(220px,1.6fr)_90px_110px_84px] items-center px-5 py-3 hover:bg-accent/40 transition-colors gap-2"
               >
                 {/* Fuente */}
@@ -551,14 +582,14 @@ export const SourcesWorkspace: React.FC = () => {
 
               <div className="space-y-1.5">
                 <Label className="block">Tipo de fuente</Label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-0.5 border border-border/60 h-8">
                   <button
                     type="button"
                     onClick={() => setKind("fisica")}
-                    className={`flex items-center justify-center gap-1.5 h-8 rounded-md border text-xs font-medium transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-full rounded-md text-xs font-semibold transition-colors ${
                       kind === "fisica"
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <BookOpen className="h-3.5 w-3.5" />
@@ -567,10 +598,10 @@ export const SourcesWorkspace: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setKind("virtual")}
-                    className={`flex items-center justify-center gap-1.5 h-8 rounded-md border text-xs font-medium transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-full rounded-md text-xs font-semibold transition-colors ${
                       kind === "virtual"
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-input bg-background text-muted-foreground hover:bg-muted/50"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     <Globe className="h-3.5 w-3.5" />

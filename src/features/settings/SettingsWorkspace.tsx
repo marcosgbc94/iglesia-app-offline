@@ -33,6 +33,7 @@ import {
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
+import { buildQrSvgDataUrl } from "@/lib/qrSvg";
 import { formatBytes, formatLocalDateTimeEs } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
@@ -43,6 +44,8 @@ import {
   LIVE_BAR_STYLES,
   applyAccentPalette,
   getSavedAccentPalette,
+  getSavedLiveBarGlass,
+  saveLiveBarGlass,
   type AccentPaletteId,
 } from "@/lib/theme";
 import {
@@ -149,6 +152,7 @@ export const SettingsWorkspace: React.FC = () => {
     };
   }, [recordingAction, setShortcutRecordingGlobal]);
   const [accentPalette, setAccentPalette] = useState<AccentPaletteId>(() => getSavedAccentPalette());
+  const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -162,11 +166,48 @@ export const SettingsWorkspace: React.FC = () => {
   const [churchPassInput, setChurchPassInput] = useState("");
   const [churchPassConfirm, setChurchPassConfirm] = useState("");
   const [includeMediaInBackup, setIncludeMediaInBackup] = useState(false);
+  const [remoteStatus, setRemoteStatus] = useState<{
+    running: boolean;
+    port: number;
+    url: string | null;
+    stageUrl: string | null;
+    pinEnabled: boolean;
+  }>({ running: false, port: 8765, url: null, stageUrl: null, pinEnabled: false });
+  const [remotePin, setRemotePin] = useState("");
+  const [remoteBusy, setRemoteBusy] = useState(false);
+  const [dbHealthStatus, setDbHealthStatus] = useState<string | null>(null);
+  const [checkingDbHealth, setCheckingDbHealth] = useState(false);
+  const [logsInfo, setLogsInfo] = useState<{
+    logsDir: string;
+    currentLogFile: string;
+    totalFiles: number;
+    recentLines: string[];
+  } | null>(null);
+  const [showLogViewer, setShowLogViewer] = useState(false);
+
+  const refreshLogsInfo = async () => {
+    try {
+      const info = await api.getLogsInfo(100);
+      setLogsInfo(info);
+    } catch {
+      // ignore in non-tauri preview
+    }
+  };
+
+  useEffect(() => {
+    void api
+      .getRemoteServerStatus()
+      .then(setRemoteStatus)
+      .catch(() => {});
+    void refreshLogsInfo();
+  }, []);
 
   const [churchName, setChurchName] = useState(church?.name ?? "");
   const [churchAddress, setChurchAddress] = useState(church?.address ?? "");
   const [churchPastor, setChurchPastor] = useState(church?.pastor ?? "");
   const [churchCcli, setChurchCcli] = useState(church?.ccliNumber ?? "");
+  const screensaverLogo = useProjectionStore((s) => s.screensaverLogo);
+  const setScreensaverLogo = useProjectionStore((s) => s.setScreensaverLogo);
 
   // Create User Modal state
   const [createUserOpen, setCreateUserOpen] = useState(false);
@@ -411,7 +452,7 @@ export const SettingsWorkspace: React.FC = () => {
       />
 
       {/* Two-column layout: Active Section Content on Left (1fr) + Section Menu on Right (260px) */}
-      <div className="flex-1 min-h-0 grid grid-cols-[1fr_260px] gap-6 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(240px,18vw,340px)] gap-6 overflow-hidden">
         {/* LEFT: Active Section Card (inner body scrolls while header/footer stay pinned) */}
         <section className="h-full min-h-0 overflow-hidden flex flex-col">
           {activeSection === "appearance" && (
@@ -490,6 +531,22 @@ export const SettingsWorkspace: React.FC = () => {
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
+                    <div>
+                      <div className="text-xs font-medium">Efecto cristal (Glass) en la barra inferior</div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Aplica translucidez, desenfoque y brillo especular exclusivamente en la barra reproductora inferior.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={liveBarGlass}
+                      onCheckedChange={(checked) => {
+                        setLiveBarGlass(checked);
+                        saveLiveBarGlass(checked);
+                      }}
+                    />
                   </div>
                 </div>
               </div>
@@ -829,6 +886,91 @@ export const SettingsWorkspace: React.FC = () => {
                       <Input leftIcon={<Hash />} value={churchCcli} onChange={(e) => setChurchCcli(e.target.value)} />
                     </label>
                   </div>
+
+                  {/* Church Logo for Screensaver */}
+                  <div className="mt-4 pt-4 border-t border-border/70 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {screensaverLogo?.dataUrl ? (
+                        <img
+                          src={screensaverLogo.dataUrl}
+                          alt="Logo iglesia"
+                          className="h-12 w-12 rounded-lg border border-border bg-slate-950 object-contain p-1 shrink-0"
+                        />
+                      ) : (
+                        <div className="h-12 w-12 rounded-lg border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground shrink-0">
+                          Logo
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs">Logo de la Iglesia en Salvapantallas</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Sube un PNG transparente o imagen para mostrarla en el salvapantallas.
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {screensaverLogo?.dataUrl && (
+                        <select
+                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                          value={screensaverLogo.position}
+                          onChange={(e) =>
+                            setScreensaverLogo({
+                              ...screensaverLogo,
+                              position: e.target.value as "center" | "bottom-right" | "top-left",
+                            })
+                          }
+                        >
+                          <option value="center">Centrado</option>
+                          <option value="bottom-right">Esquina inferior derecha</option>
+                          <option value="top-left">Esquina superior izquierda</option>
+                        </select>
+                      )}
+                      <label className="inline-flex">
+                        <input
+                          type="file"
+                          accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            if (file.size > 2 * 1024 * 1024) {
+                              showErrorDialog("Archivo demasiado grande", "El logo debe pesar menos de 2 MB.");
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === "string") {
+                                setScreensaverLogo({
+                                  dataUrl: reader.result,
+                                  position: screensaverLogo?.position ?? "center",
+                                });
+                                notifySuccess("Logo actualizado", "Visible en el salvapantallas.");
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                        <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-primary/50 text-primary hover:bg-primary/10 text-xs font-medium cursor-pointer transition-colors">
+                          <Upload className="h-3.5 w-3.5" />
+                          {screensaverLogo?.dataUrl ? "Cambiar logo" : "Subir logo"}
+                        </span>
+                      </label>
+                      {screensaverLogo?.dataUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 text-xs text-destructive hover:text-destructive"
+                          onClick={() => {
+                            setScreensaverLogo(null);
+                            notifySuccess("Logo quitado", "Ya no se mostrará en el salvapantallas.");
+                          }}
+                        >
+                          Quitar
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="surface-card-footer">
                   <Button
@@ -1077,6 +1219,7 @@ export const SettingsWorkspace: React.FC = () => {
                       const nextDrafts: Record<string, string> = {};
                       for (const p of reset) nextDrafts[p.key] = p.value;
                       setParamDrafts(nextDrafts);
+                      window.dispatchEvent(new Event("himnario:system-params-updated"));
                       notifySuccess(
                         "Parámetros restablecidos",
                         "Se restauraron todos los valores por defecto."
@@ -1303,6 +1446,7 @@ export const SettingsWorkspace: React.FC = () => {
                       const nextDrafts: Record<string, string> = {};
                       for (const p of saved) nextDrafts[p.key] = p.value;
                       setParamDrafts(nextDrafts);
+                      window.dispatchEvent(new Event("himnario:system-params-updated"));
                       notifySuccess(
                         "Parámetros guardados",
                         "Los parámetros del sistema fueron actualizados."
@@ -1488,6 +1632,292 @@ export const SettingsWorkspace: React.FC = () => {
                   <Button variant="secondary" onClick={handleImportMigrationJson} className="justify-center">
                     <Upload className="h-4 w-4" /> Migrar iglesia-app-online
                   </Button>
+                </div>
+
+                {/* Offline LAN Remote Control Server */}
+                <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-xs">Control Remoto y Retorno LAN (100% Offline)</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                        Escanea el código QR desde tu celular o tablet en la misma red Wi-Fi. Usa <code className="font-mono">/stage</code> para retorno solo lectura de músicos.
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!remoteStatus.running && (
+                        <Input
+                          value={remotePin}
+                          onChange={(e) => setRemotePin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                          placeholder="PIN (opcional)"
+                          className="w-28 h-8 text-xs font-mono text-center"
+                          title="PIN opcional de 4 dígitos para proteger los controles"
+                        />
+                      )}
+                      <Button
+                        size="sm"
+                        variant={remoteStatus.running ? "destructive" : "outlinePrimary"}
+                        disabled={remoteBusy}
+                        onClick={async () => {
+                          setRemoteBusy(true);
+                          try {
+                            const next = remoteStatus.running
+                              ? await api.stopRemoteServer()
+                              : await api.startRemoteServer(8765, remotePin || null);
+                            setRemoteStatus(next);
+                            if (next.running) {
+                              useProjectionStore.getState().broadcastNow();
+                            }
+                            notifySuccess(
+                              next.running ? "Control remoto activado" : "Control remoto detenido",
+                              next.url ? `Disponible en ${next.url}` : "El servidor local fue cerrado."
+                            );
+                          } catch (err) {
+                            showErrorDialog("Error en Control Remoto LAN", err);
+                          } finally {
+                            setRemoteBusy(false);
+                          }
+                        }}
+                      >
+                        {remoteStatus.running ? "Detener servidor" : "Activar servidor LAN"}
+                      </Button>
+                    </div>
+                  </div>
+                  {remoteStatus.running && remoteStatus.url && (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {/* Operator Control QR */}
+                        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 flex items-center gap-3">
+                          <img
+                            src={buildQrSvgDataUrl(remoteStatus.url)}
+                            alt="QR Control Operador"
+                            className="h-20 w-20 rounded-md border border-border bg-white p-1 shrink-0"
+                          />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="text-[11px] font-bold text-primary">
+                              Control Operador {remoteStatus.pinEnabled ? "• PIN activo" : ""}
+                            </div>
+                            <div className="font-mono text-[10.5px] text-foreground truncate">
+                              {remoteStatus.url}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-[10.5px]"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(remoteStatus.url!);
+                                  notifySuccess("Enlace copiado", remoteStatus.url!);
+                                } catch {
+                                  // ignore
+                                }
+                              }}
+                            >
+                              Copiar URL
+                            </Button>
+                          </div>
+                        </div>
+
+                        {/* Musicians Read-Only Stage QR */}
+                        {remoteStatus.stageUrl && (
+                          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 flex items-center gap-3">
+                            <img
+                              src={buildQrSvgDataUrl(remoteStatus.stageUrl)}
+                              alt="QR Retorno Músicos"
+                              className="h-20 w-20 rounded-md border border-border bg-white p-1 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="text-[11px] font-bold text-amber-500">
+                                Retorno Músicos (Solo lectura)
+                              </div>
+                              <div className="font-mono text-[10.5px] text-foreground truncate">
+                                {remoteStatus.stageUrl}
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-6 px-2 text-[10.5px]"
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(remoteStatus.stageUrl!);
+                                    notifySuccess("Enlace de retorno copiado", remoteStatus.stageUrl!);
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                              >
+                                Copiar URL
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-[10.5px] text-muted-foreground">
+                        Usa siempre <code className="font-mono">http://</code> (no{" "}
+                        <code className="font-mono">https://</code>) en el navegador del celular o tablet conectado al mismo Wi-Fi.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* SQLite Integrity Check */}
+                <div className="rounded-xl border border-border/80 bg-muted/20 p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-xs">Integridad de Base de Datos (SQLite)</div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                      {dbHealthStatus
+                        ? dbHealthStatus === "ok"
+                          ? "Estado saludable (PRAGMA quick_check: ok)."
+                          : `Advertencia detectada: ${dbHealthStatus}`
+                        : "Verifica que la base de datos local no tenga corrupción tras cortes de energía."}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={checkingDbHealth}
+                    onClick={async () => {
+                      setCheckingDbHealth(true);
+                      try {
+                        const res = await api.checkDatabaseIntegrity();
+                        setDbHealthStatus(res);
+                        if (res === "ok") {
+                          notifySuccess("Base de datos íntegra", "PRAGMA quick_check superado sin errores.");
+                        } else {
+                          showErrorDialog("Integridad SQLite", `Resultado: ${res}`);
+                        }
+                      } catch (err) {
+                        showErrorDialog("Error al verificar integridad", err);
+                      } finally {
+                        setCheckingDbHealth(false);
+                      }
+                    }}
+                  >
+                    {checkingDbHealth ? "Verificando..." : "Verificar integridad"}
+                  </Button>
+                </div>
+
+                {/* Local Rotating System Logs */}
+                <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-xs">Registros del Sistema (Logs diarios)</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate" title={logsInfo?.logsDir}>
+                        Carpeta actual:{" "}
+                        <span className="font-mono text-foreground">
+                          {logsInfo?.logsDir || "Documentos/HimnarioLogs"}
+                        </span>{" "}
+                        {logsInfo ? `(${logsInfo.totalFiles} archivo${logsInfo.totalFiles === 1 ? "" : "s"})` : ""}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={async () => {
+                          const picked = await openFileDialog({
+                            directory: true,
+                            multiple: false,
+                            title: "Elegir carpeta para guardar los logs",
+                          });
+                          if (typeof picked === "string" && picked) {
+                            try {
+                              const next = await api.setLogsDirectory(picked);
+                              setLogsInfo(next);
+                              notifySuccess("Carpeta de logs actualizada", next.logsDir);
+                            } catch (err) {
+                              showErrorDialog("No se pudo cambiar carpeta de logs", err);
+                            }
+                          }
+                        }}
+                      >
+                        Elegir carpeta
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={async () => {
+                          try {
+                            await api.openLogsFolder();
+                          } catch (err) {
+                            showErrorDialog("No se pudo abrir la carpeta", err);
+                          }
+                        }}
+                      >
+                        Abrir carpeta
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setShowLogViewer((v) => !v);
+                          void refreshLogsInfo();
+                        }}
+                      >
+                        {showLogViewer ? "Ocultar registros" : "Ver registros"}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {showLogViewer && (
+                    <div className="space-y-2">
+                      <div className="rounded-lg border border-border bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">
+                        {logsInfo && logsInfo.recentLines.length > 0
+                          ? logsInfo.recentLines.join("\n")
+                          : "Sin registros aún para hoy."}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 text-[11px] text-muted-foreground"
+                          onClick={async () => {
+                            try {
+                              const removed = await api.clearOldLogs();
+                              await refreshLogsInfo();
+                              notifySuccess(
+                                "Logs antiguos limpiados",
+                                `Se eliminaron ${removed} archivo(s) de días anteriores.`
+                              );
+                            } catch (err) {
+                              showErrorDialog("Error al limpiar logs", err);
+                            }
+                          }}
+                        >
+                          Limpiar logs antiguos
+                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px]"
+                            onClick={() => void refreshLogsInfo()}
+                          >
+                            Actualizar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-[11px]"
+                            disabled={!logsInfo || logsInfo.recentLines.length === 0}
+                            onClick={async () => {
+                              if (!logsInfo) return;
+                              try {
+                                await navigator.clipboard.writeText(logsInfo.recentLines.join("\n"));
+                                notifySuccess("Logs copiados", "Últimos registros copiados al portapapeles.");
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                          >
+                            Copiar
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

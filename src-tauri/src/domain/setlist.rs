@@ -6,10 +6,21 @@ pub struct SetlistItem {
     pub uuid: String,
     pub setlist_uuid: String,
     pub sort_order: i64,
-    pub song_uuid: String,
+    /// "song" | "bible" | "alert"
+    pub item_type: String,
+    pub song_uuid: Option<String>,
     pub song_title: String,
+    pub source_subtitle: Option<String>,
     pub tone_name: Option<String>,
     pub transpose_semitones: i64,
+    pub bible_code: Option<String>,
+    pub bible_book_index: Option<i64>,
+    pub bible_book_name: Option<String>,
+    pub bible_chapter: Option<i64>,
+    pub bible_verse_start: Option<i64>,
+    pub bible_verse_end: Option<i64>,
+    pub alert_uuid: Option<String>,
+    pub alert_body: Option<String>,
     pub notes: Option<String>,
 }
 

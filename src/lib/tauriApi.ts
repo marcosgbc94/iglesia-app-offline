@@ -18,6 +18,7 @@ import type {
   ProjectorStyleInput,
   ProjectorStylePreset,
   Setlist,
+  SetlistItemInput,
   SetupInitialResult,
   SetupStatus,
   Song,
@@ -110,6 +111,10 @@ export const api = {
     invoke<void>("remove_song_media", { songUuid, mediaType }),
   getMediaLibraryUsage: () => invoke<[string, number]>("get_media_library_usage"),
   openMediaLibraryFolder: () => invoke<string>("open_media_library_folder"),
+  resolveSongMediaPath: (relativePath: string) =>
+    invoke<string>("resolve_song_media_path", { relativePath }),
+  setSongVideoUrl: (songUuid: string, videoUrl: string | null) =>
+    invoke<Song>("set_song_video_url", { songUuid, videoUrl }),
 
   // Bible
   listBibles: (includeInactive = false) => invoke<BibleVersion[]>("list_bibles", { includeInactive }),
@@ -181,11 +186,20 @@ export const api = {
     uuid?: string;
     name: string;
     serviceDate?: string | null;
-    items: { songUuid: string; transposeSemitones: number; notes?: string | null }[];
+    items: SetlistItemInput[];
   }) => invoke<Setlist>("save_setlist", { input }),
+  duplicateSetlist: (setlistUuid: string, newName?: string | null, newDate?: string | null) =>
+    invoke<Setlist>("duplicate_setlist", {
+      setlistUuid,
+      newName: newName || null,
+      newDate: newDate || null,
+    }),
   deleteSetlist: (setlistUuid: string) => invoke<void>("delete_setlist", { setlistUuid }),
   exportSetlistWhatsapp: (setlistUuid: string) =>
     invoke<string>("export_setlist_whatsapp", { setlistUuid }),
+  exportSetlistPdf: (setlistUuid: string, outputPath: string) =>
+    invoke<void>("export_setlist_pdf", { setlistUuid, outputPath }),
+  printCurrentWindow: () => invoke<void>("print_current_window"),
 
   // Catalogs & Preferences
   listSongTypes: (includeInactive = false, deletedOnly = false) =>
@@ -242,11 +256,90 @@ export const api = {
     invoke<SystemParameter[]>("save_system_parameters", { updates }),
   resetSystemParameters: () => invoke<SystemParameter[]>("reset_system_parameters"),
   getDashboardStats: () => invoke<DashboardStats>("get_dashboard_stats"),
+  recordUserActivity: (kind: "song" | "verse", referenceId: string, label: string) =>
+    invoke<void>("record_user_activity", { kind, referenceId, label }).catch(() => {}),
+  getUserDailyActivity: (userUuid?: string | null, days = 14) =>
+    invoke<{
+      userUuid: string;
+      userDisplayName: string;
+      totalSongsOpened: number;
+      totalVersesOpened: number;
+      days: { date: string; songsOpened: number; versesOpened: number }[];
+    }>("get_user_daily_activity", { userUuid: userUuid || null, days }),
+  getUserDailyActivityDetail: (date: string, userUuid?: string | null) =>
+    invoke<{
+      date: string;
+      userUuid: string;
+      songs: {
+        referenceId: string;
+        label: string;
+        count: number;
+        lastOpenedAt: string;
+        extra?: string | null;
+      }[];
+      chapters: {
+        referenceId: string;
+        label: string;
+        count: number;
+        lastOpenedAt: string;
+        extra?: string | null;
+      }[];
+    }>("get_user_daily_activity_detail", { date, userUuid: userUuid || null }),
 
-  // Backups
+  // Backups, Integrity & Logs
   exportBackup: (outputPath: string, includeMedia: boolean) =>
     invoke<number>("export_backup", { outputPath, includeMedia }),
   importBackup: (inputPath: string) => invoke<void>("import_backup", { inputPath }),
+  checkDatabaseIntegrity: () => invoke<string>("check_database_integrity"),
+  writeAppLog: (level: "INFO" | "WARN" | "ERROR" | "AUDIT", module: string, message: string) =>
+    invoke<void>("write_app_log", { level, module, message }).catch(() => {}),
+  getLogsInfo: (maxLines = 120) =>
+    invoke<{
+      logsDir: string;
+      currentLogFile: string;
+      totalFiles: number;
+      recentLines: string[];
+    }>("get_logs_info", { maxLines }),
+  setLogsDirectory: (directory: string | null) =>
+    invoke<{
+      logsDir: string;
+      currentLogFile: string;
+      totalFiles: number;
+      recentLines: string[];
+    }>("set_logs_directory", { directory }),
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
+  clearOldLogs: () => invoke<number>("clear_old_logs"),
+
+  // Offline LAN Remote Control Server
+  startRemoteServer: (port?: number, pin?: string | null) =>
+    invoke<{
+      running: boolean;
+      port: number;
+      url: string | null;
+      stageUrl: string | null;
+      pinEnabled: boolean;
+    }>("start_remote_server", {
+      port: port ?? null,
+      pin: pin?.trim() ? pin.trim() : null,
+    }),
+  stopRemoteServer: () =>
+    invoke<{
+      running: boolean;
+      port: number;
+      url: string | null;
+      stageUrl: string | null;
+      pinEnabled: boolean;
+    }>("stop_remote_server"),
+  getRemoteServerStatus: () =>
+    invoke<{
+      running: boolean;
+      port: number;
+      url: string | null;
+      stageUrl: string | null;
+      pinEnabled: boolean;
+    }>("get_remote_server_status"),
+  listenRemoteControlAction: (handler: (action: string) => void): Promise<UnlistenFn> =>
+    listen<string>("remote:control-action", (event) => handler(event.payload)),
 
   // Multi-Window & Events
   listMonitors: () => invoke<MonitorDescriptor[]>("list_monitors"),

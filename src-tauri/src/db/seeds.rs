@@ -177,6 +177,15 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             None,
         ),
         (
+            "reproducir_media_todos_visores",
+            "Proyección",
+            "Reproducir video/YouTube en todos los visores a la vez",
+            "Si está desactivado (recomendado por rendimiento), cuando el visor externo está abierto el video o YouTube se reproduce solo en los visores externos y no en el visor interno.",
+            "boolean",
+            "false",
+            None,
+        ),
+        (
             "prefijo_codigo_cancion_defecto",
             "Catálogo",
             "Prefijo de código por defecto",
@@ -195,12 +204,30 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             None,
         ),
         (
+            "carpeta_logs",
+            "Respaldos",
+            "Carpeta de registros del sistema (Logs)",
+            "Ruta local donde se guardan los archivos diarios de registro (.log). Si está vacía usa Documentos/HimnarioLogs.",
+            "string",
+            "",
+            None,
+        ),
+        (
             "autobloqueo_minutos_defecto",
             "Seguridad",
             "Auto-bloqueo por inactividad por defecto (minutos)",
             "Minutos de inactividad para perfiles nuevos (0 desactiva el bloqueo automático).",
             "number",
             "0",
+            None,
+        ),
+        (
+            "barra_menu_con_fondo",
+            "Interfaz",
+            "Barra superior y menú lateral con fondo sólido",
+            "Si está activado, mantiene la barra superior y el menú lateral con su fondo sólido actual; si está desactivado, quedan transparentes integrados al fondo de la ventana.",
+            "boolean",
+            "true",
             None,
         ),
         (
@@ -233,6 +260,11 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             params![key, category, name, description, value_type, default_val, options, now],
         )?;
     }
+
+    let _ = conn.execute(
+        "DELETE FROM parametros_sistema WHERE clave = 'interfaz_efecto_glass'",
+        [],
+    );
 
     Ok(())
 }

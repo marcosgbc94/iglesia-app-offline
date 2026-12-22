@@ -5,52 +5,83 @@ export interface LiveBarStyle {
   label: string;
   swatchClass: string;
   barClass: string;
+  solidBarClass: string;
 }
 
 export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   {
     id: "blue_glass",
-    label: "Azul Espejo",
+    label: "Azul",
     swatchClass: "bg-gradient-to-r from-sky-600 to-blue-700",
     barClass:
-      "bg-gradient-to-r from-sky-700/90 via-blue-700/90 to-indigo-800/90 backdrop-blur-xl border-t border-white/25 text-white shadow-[0_-6px_28px_rgba(3,105,161,0.28)]",
+      "bg-gradient-to-r from-sky-700/75 via-blue-700/75 to-indigo-800/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(3,105,161,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+    solidBarClass:
+      "bg-gradient-to-r from-sky-700 via-blue-700 to-indigo-800 border-t border-sky-500/30 text-white shadow-sm",
   },
   {
     id: "dark_glass",
-    label: "Obsidiana Espejo",
+    label: "Obsidiana",
     swatchClass: "bg-gradient-to-r from-slate-800 to-slate-950",
     barClass:
-      "bg-slate-950/90 backdrop-blur-xl border-t border-white/15 text-white shadow-[0_-6px_28px_rgba(0,0,0,0.45)]",
+      "bg-slate-950/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/20 text-white shadow-[0_-8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)]",
+    solidBarClass:
+      "bg-slate-950 border-t border-slate-800 text-white shadow-sm",
   },
   {
     id: "violet_glass",
-    label: "Violeta Espejo",
+    label: "Violeta",
     swatchClass: "bg-gradient-to-r from-violet-600 to-indigo-700",
     barClass:
-      "bg-gradient-to-r from-violet-700/90 via-purple-700/90 to-indigo-800/90 backdrop-blur-xl border-t border-white/25 text-white shadow-[0_-6px_28px_rgba(109,40,217,0.28)]",
+      "bg-gradient-to-r from-violet-700/75 via-purple-700/75 to-indigo-800/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(109,40,217,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+    solidBarClass:
+      "bg-gradient-to-r from-violet-700 via-purple-700 to-indigo-800 border-t border-violet-500/30 text-white shadow-sm",
   },
   {
     id: "emerald_glass",
-    label: "Esmeralda Espejo",
+    label: "Esmeralda",
     swatchClass: "bg-gradient-to-r from-emerald-600 to-teal-700",
     barClass:
-      "bg-gradient-to-r from-emerald-700/90 via-teal-700/90 to-cyan-800/90 backdrop-blur-xl border-t border-white/25 text-white shadow-[0_-6px_28px_rgba(4,120,87,0.28)]",
+      "bg-gradient-to-r from-emerald-700/75 via-teal-700/75 to-cyan-800/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(4,120,87,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+    solidBarClass:
+      "bg-gradient-to-r from-emerald-700 via-teal-700 to-cyan-800 border-t border-emerald-500/30 text-white shadow-sm",
   },
   {
     id: "amber_glass",
-    label: "Ámbar Espejo",
+    label: "Ámbar",
     swatchClass: "bg-gradient-to-r from-amber-500 to-orange-600",
     barClass:
-      "bg-gradient-to-r from-amber-600/90 via-orange-600/90 to-amber-700/95 backdrop-blur-xl border-t border-white/25 text-white shadow-[0_-6px_28px_rgba(180,83,9,0.28)]",
+      "bg-gradient-to-r from-amber-600/75 via-orange-600/75 to-amber-700/80 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(180,83,9,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+    solidBarClass:
+      "bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 border-t border-amber-400/30 text-white shadow-sm",
   },
   {
     id: "accent_glass",
     label: "Color de Énfasis",
     swatchClass: "bg-primary",
     barClass:
-      "bg-primary/90 backdrop-blur-xl border-t border-white/25 text-white shadow-[0_-6px_24px_rgba(0,0,0,0.22)]",
+      "bg-primary/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-primary-foreground shadow-[0_-8px_30px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.28)]",
+    solidBarClass:
+      "bg-primary border-t border-black/10 text-primary-foreground shadow-sm",
   },
 ];
+
+const LIVE_BAR_GLASS_STORAGE_KEY = "himnario.liveBarGlass";
+
+export function getSavedLiveBarGlass(): boolean {
+  try {
+    const raw = localStorage.getItem(LIVE_BAR_GLASS_STORAGE_KEY);
+    return raw === null ? true : raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function saveLiveBarGlass(enabled: boolean): void {
+  try {
+    localStorage.setItem(LIVE_BAR_GLASS_STORAGE_KEY, String(enabled));
+  } catch {}
+  window.dispatchEvent(new CustomEvent("himnario:live-bar-glass-changed", { detail: enabled }));
+}
 
 export function resolveLiveBarStyle(styleId?: string | null): LiveBarStyle {
   return LIVE_BAR_STYLES.find((s) => s.id === styleId) ?? LIVE_BAR_STYLES[0];
@@ -64,6 +95,8 @@ export interface AccentPalette {
   swatchHex: string;
   lightPrimary: string;
   darkPrimary: string;
+  lightForeground: string;
+  darkForeground: string;
 }
 
 /**
@@ -77,21 +110,27 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: "Azul Himnario",
     swatchHex: "#0070d2",
     lightPrimary: "208 100% 41%",
-    darkPrimary: "208 96% 56%",
+    darkPrimary: "208 92% 52%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
   },
   {
     id: "violet",
     label: "Violeta",
     swatchHex: "#7c3aed",
     lightPrimary: "262 83% 58%",
-    darkPrimary: "263 85% 66%",
+    darkPrimary: "263 82% 62%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
   },
   {
     id: "indigo",
     label: "Índigo",
     swatchHex: "#4f46e5",
     lightPrimary: "239 84% 60%",
-    darkPrimary: "239 88% 68%",
+    darkPrimary: "239 82% 64%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
   },
   {
     id: "emerald",
@@ -99,20 +138,26 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     swatchHex: "#10b981",
     lightPrimary: "160 84% 39%",
     darkPrimary: "160 78% 48%",
+    lightForeground: "222 47% 9%",
+    darkForeground: "222 47% 9%",
   },
   {
     id: "amber",
     label: "Ámbar",
     swatchHex: "#f59e0b",
     lightPrimary: "38 92% 48%",
-    darkPrimary: "38 92% 55%",
+    darkPrimary: "38 95% 55%",
+    lightForeground: "222 47% 9%",
+    darkForeground: "222 47% 9%",
   },
   {
     id: "rose",
     label: "Rosa",
     swatchHex: "#e11d48",
     lightPrimary: "347 77% 50%",
-    darkPrimary: "347 82% 60%",
+    darkPrimary: "347 80% 58%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
   },
 ];
 
@@ -134,6 +179,8 @@ export function applyAccentPalette(id: AccentPaletteId): void {
   root.dataset.accent = palette.id;
   root.style.setProperty("--accent-primary-light", palette.lightPrimary);
   root.style.setProperty("--accent-primary-dark", palette.darkPrimary);
+  root.style.setProperty("--accent-primary-fg-light", palette.lightForeground);
+  root.style.setProperty("--accent-primary-fg-dark", palette.darkForeground);
   try {
     localStorage.setItem(STORAGE_KEY, palette.id);
   } catch {}

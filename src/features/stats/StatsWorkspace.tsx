@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   BarChart3,
+  BookOpen,
+  CalendarDays,
   Clock,
   EyeOff,
   FileEdit,
@@ -24,17 +26,81 @@ import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import type { DashboardStats } from "@/types/models";
+import type { DashboardStats, User } from "@/types/models";
+
+interface DailyActivityData {
+  userUuid: string;
+  userDisplayName: string;
+  totalSongsOpened: number;
+  totalVersesOpened: number;
+  days: { date: string; songsOpened: number; versesOpened: number }[];
+}
+
+interface DailyActivityDetailData {
+  date: string;
+  userUuid: string;
+  songs: {
+    referenceId: string;
+    label: string;
+    count: number;
+    lastOpenedAt: string;
+    extra?: string | null;
+  }[];
+  chapters: {
+    referenceId: string;
+    label: string;
+    count: number;
+    lastOpenedAt: string;
+    extra?: string | null;
+  }[];
+}
 
 export const StatsWorkspace: React.FC = () => {
-  const { setActiveTab, setSelectedSongUuid } = useAppStore();
+  const { activeUser, setActiveTab, setSelectedSongUuid, openBibleReading } = useAppStore();
+  const isAdmin = activeUser?.role === "Administrator";
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [selectedUserUuid, setSelectedUserUuid] = useState<string>(activeUser?.uuid ?? "");
+  const [activityDays, setActivityDays] = useState<number>(14);
+  const [dailyActivity, setDailyActivity] = useState<DailyActivityData | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [dayDetail, setDayDetail] = useState<DailyActivityDetailData | null>(null);
+  const [loadingDayDetail, setLoadingDayDetail] = useState(false);
+
+  useEffect(() => {
+    if (activeUser?.uuid && !selectedUserUuid) {
+      setSelectedUserUuid(activeUser.uuid);
+    }
+  }, [activeUser?.uuid, selectedUserUuid]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    void api
+      .listAllUsers()
+      .then((list) => setAllUsers(list.filter((u) => u.active)))
+      .catch(() => {});
+  }, [isAdmin]);
+
+  const loadDailyActivity = async (targetUuid?: string, days = activityDays) => {
+    try {
+      const effectiveUuid = isAdmin ? targetUuid || activeUser?.uuid || null : null;
+      const res = await api.getUserDailyActivity(effectiveUuid, days);
+      setDailyActivity(res);
+    } catch {
+      // ignore
+    }
+  };
 
   const loadStats = async () => {
     setLoading(true);
     try {
-      setStats(await api.getDashboardStats());
+      const [dashboard] = await Promise.all([
+        api.getDashboardStats(),
+        loadDailyActivity(selectedUserUuid, activityDays),
+      ]);
+      setStats(dashboard);
     } finally {
       setLoading(false);
     }
@@ -43,6 +109,54 @@ export const StatsWorkspace: React.FC = () => {
   useEffect(() => {
     void loadStats();
   }, []);
+
+  useEffect(() => {
+    void loadDailyActivity(selectedUserUuid, activityDays);
+  }, [selectedUserUuid, activityDays, isAdmin]);
+
+  useEffect(() => {
+    if (!selectedDay) {
+      setDayDetail(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingDayDetail(true);
+    const effectiveUuid = isAdmin ? selectedUserUuid || activeUser?.uuid || null : null;
+    void api
+      .getUserDailyActivityDetail(selectedDay, effectiveUuid)
+      .then((res) => {
+        if (!cancelled) setDayDetail(res);
+      })
+      .catch(() => {
+        if (!cancelled) setDayDetail(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDayDetail(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDay, selectedUserUuid, isAdmin, activeUser?.uuid]);
+
+  const openChapterInBible = (chapterRef: string, label: string) => {
+    const parts = chapterRef.split(":");
+    if (parts.length < 3) return;
+    const bibleCode = parts[0];
+    const bookIndex = Number(parts[1]);
+    const chapter = Number(parts[2]);
+    if (!Number.isFinite(bookIndex) || !Number.isFinite(chapter)) return;
+    const cleanBookName = label.replace(/\s*\([^)]+\)\s*$/, "").replace(/\s+\d+$/, "").trim();
+    openBibleReading({
+      id: `stats-${bibleCode}-${bookIndex}-${chapter}`,
+      label: label.replace(/\s*\([^)]+\)\s*$/, "").trim(),
+      bibleCode,
+      bookIndex,
+      bookName: cleanBookName || null,
+      chapter,
+      selectedVerse: 1,
+    });
+    setActiveTab("bible");
+  };
 
   const openSongInHymnal = (songUuid: string) => {
     setSelectedSongUuid(songUuid);
@@ -322,6 +436,291 @@ export const StatsWorkspace: React.FC = () => {
               ))
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Daily User Activity: Songs & Bible Verses Opened */}
+      <section className="rounded-2xl border bg-card shadow-sm flex flex-col overflow-hidden">
+        <div className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <CalendarDays className="h-4 w-4 text-primary shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold truncate">
+                Actividad diaria — Canciones y Versículos abiertos
+              </h2>
+              <p className="text-[11px] text-muted-foreground truncate">
+                {dailyActivity
+                  ? `Usuario: ${dailyActivity.userDisplayName}`
+                  : "Métrica diaria de uso por usuario"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {isAdmin && allUsers.length > 0 && (
+              <select
+                aria-label="Filtrar actividad por usuario"
+                className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
+                value={selectedUserUuid || activeUser?.uuid || ""}
+                onChange={(e) => setSelectedUserUuid(e.target.value)}
+              >
+                {allUsers.map((u) => (
+                  <option key={u.uuid} value={u.uuid}>
+                    {u.displayName} ({u.username})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <div className="inline-flex items-center rounded-lg bg-muted p-0.5 border border-border/60">
+              {[7, 14, 30].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setActivityDays(d)}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold transition-colors ${
+                    activityDays === d
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {d}d
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {dailyActivity ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-4 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-primary" />
+                    <Music className="h-3.5 w-3.5 text-primary" />
+                    <span>{dailyActivity.totalSongsOpened} canciones</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />
+                    <BookOpen className="h-3.5 w-3.5 text-sky-500" />
+                    <span>{dailyActivity.totalVersesOpened} versículos</span>
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  Últimos {activityDays} días
+                </span>
+              </div>
+
+              {(() => {
+                const maxVal = Math.max(
+                  1,
+                  ...dailyActivity.days.map((d) => Math.max(d.songsOpened, d.versesOpened))
+                );
+                return (
+                  <div className="h-44 flex items-end gap-1.5 pt-4 pb-1 border-b border-border/60 overflow-x-auto">
+                    {dailyActivity.days.map((point) => {
+                      const songH = Math.round((point.songsOpened / maxVal) * 100);
+                      const verseH = Math.round((point.versesOpened / maxVal) * 100);
+                      const shortDate = point.date.slice(5); // MM-DD
+                      const isDaySelected = selectedDay === point.date;
+                      return (
+                        <button
+                          key={point.date}
+                          type="button"
+                          onClick={() =>
+                            setSelectedDay((prev) => (prev === point.date ? null : point.date))
+                          }
+                          className={`flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1 rounded-lg px-0.5 py-1 transition-colors ${
+                            isDaySelected
+                              ? "bg-primary/15 ring-1 ring-primary/50"
+                              : "hover:bg-accent/50"
+                          }`}
+                          title={`${point.date}: ${point.songsOpened} canción(es), ${point.versesOpened} versículo(s) — clic para ver detalle`}
+                        >
+                          <div className="flex-1 w-full flex items-end justify-center gap-0.5">
+                            <div
+                              className="w-2.5 rounded-t bg-primary transition-all"
+                              style={{ height: point.songsOpened > 0 ? `${Math.max(8, songH)}%` : "2px", opacity: point.songsOpened > 0 ? 1 : 0.18 }}
+                            />
+                            <div
+                              className="w-2.5 rounded-t bg-sky-500 transition-all"
+                              style={{ height: point.versesOpened > 0 ? `${Math.max(8, verseH)}%` : "2px", opacity: point.versesOpened > 0 ? 1 : 0.18 }}
+                            />
+                          </div>
+                          <span
+                            className={`text-[9.5px] font-mono tabular-nums ${
+                              isDaySelected
+                                ? "text-primary font-bold"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {shortDate}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {/* Compact Daily Breakdown (only days with activity) */}
+              {(() => {
+                const activeDaysList = [...dailyActivity.days]
+                  .reverse()
+                  .filter((d) => d.songsOpened > 0 || d.versesOpened > 0);
+                if (activeDaysList.length === 0) {
+                  return (
+                    <p className="text-xs text-muted-foreground text-center py-2">
+                      Aún no hay canciones ni versículos abiertos registrados en los últimos {activityDays} días.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="rounded-xl border border-border/70 divide-y divide-border/50 max-h-48 overflow-y-auto">
+                    <div className="grid grid-cols-[1fr_110px_110px] px-4 py-1.5 bg-muted/50 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <span>Fecha</span>
+                      <span className="text-right">Canciones</span>
+                      <span className="text-right">Versículos</span>
+                    </div>
+                    {activeDaysList.map((row) => {
+                      const isRowSelected = selectedDay === row.date;
+                      return (
+                        <button
+                          key={row.date}
+                          type="button"
+                          onClick={() =>
+                            setSelectedDay((prev) => (prev === row.date ? null : row.date))
+                          }
+                          className={`w-full grid grid-cols-[1fr_110px_110px] px-4 py-2 text-xs tabular-nums text-left transition-colors ${
+                            isRowSelected
+                              ? "bg-primary/15 font-semibold"
+                              : "hover:bg-accent/40"
+                          }`}
+                        >
+                          <span className="font-mono text-muted-foreground">{row.date}</span>
+                          <span className="text-right font-semibold text-primary">
+                            {row.songsOpened}
+                          </span>
+                          <span className="text-right font-semibold text-sky-500">
+                            {row.versesOpened}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {/* Selected Day Detailed View: Songs Opened & Bible Chapters Opened */}
+              {selectedDay && (
+                <div className="rounded-xl border border-primary/30 bg-muted/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-bold flex items-center gap-2">
+                      <CalendarDays className="h-3.5 w-3.5 text-primary" />
+                      <span>Detalle del día {selectedDay}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-[11px] text-muted-foreground"
+                      onClick={() => setSelectedDay(null)}
+                    >
+                      Cerrar detalle
+                    </Button>
+                  </div>
+
+                  {loadingDayDetail ? (
+                    <div className="py-4 text-center text-xs text-muted-foreground">
+                      Cargando detalle...
+                    </div>
+                  ) : dayDetail ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {/* Songs opened that day */}
+                      <div className="rounded-lg border border-border/70 bg-card overflow-hidden">
+                        <div className="px-3 py-2 border-b bg-muted/40 flex items-center justify-between text-[11px] font-semibold">
+                          <span className="flex items-center gap-1.5">
+                            <Music className="h-3.5 w-3.5 text-primary" />
+                            Canciones abiertas
+                          </span>
+                          <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] tabular-nums">
+                            {dayDetail.songs.length}
+                          </span>
+                        </div>
+                        <div className="divide-y divide-border/50 max-h-44 overflow-y-auto">
+                          {dayDetail.songs.length === 0 ? (
+                            <div className="px-3 py-4 text-center text-[11px] text-muted-foreground">
+                              Sin canciones abiertas este día.
+                            </div>
+                          ) : (
+                            dayDetail.songs.map((s) => (
+                              <button
+                                key={s.referenceId}
+                                type="button"
+                                onClick={() => openSongInHymnal(s.referenceId)}
+                                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-accent/40 transition-colors"
+                              >
+                                <span className="truncate font-medium">{s.label}</span>
+                                <span className="text-[10.5px] text-muted-foreground tabular-nums shrink-0">
+                                  {s.count > 1 ? `${s.count}x` : "1x"}
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Bible chapters opened that day */}
+                      <div className="rounded-lg border border-border/70 bg-card overflow-hidden">
+                        <div className="px-3 py-2 border-b bg-muted/40 flex items-center justify-between text-[11px] font-semibold">
+                          <span className="flex items-center gap-1.5">
+                            <BookOpen className="h-3.5 w-3.5 text-sky-500" />
+                            Capítulos bíblicos abiertos
+                          </span>
+                          <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] tabular-nums">
+                            {dayDetail.chapters.length}
+                          </span>
+                        </div>
+                        <div className="divide-y divide-border/50 max-h-44 overflow-y-auto">
+                          {dayDetail.chapters.length === 0 ? (
+                            <div className="px-3 py-4 text-center text-[11px] text-muted-foreground">
+                              Sin capítulos bíblicos abiertos este día.
+                            </div>
+                          ) : (
+                            dayDetail.chapters.map((ch) => (
+                              <button
+                                key={ch.referenceId}
+                                type="button"
+                                onClick={() => openChapterInBible(ch.referenceId, ch.label)}
+                                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-accent/40 transition-colors"
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate font-medium">{ch.label}</div>
+                                  {ch.extra && (
+                                    <div className="text-[10.5px] text-muted-foreground truncate">
+                                      {ch.extra}
+                                    </div>
+                                  )}
+                                </div>
+                                <span className="text-[10.5px] text-sky-500 font-semibold tabular-nums shrink-0">
+                                  {ch.count} v.
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              Cargando actividad diaria...
+            </div>
+          )}
         </div>
       </section>
     </div>

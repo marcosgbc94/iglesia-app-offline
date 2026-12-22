@@ -8,6 +8,7 @@ import {
   Heart,
   Maximize2,
   Minimize2,
+  Palette,
   Pause,
   Play,
   RotateCcw,
@@ -16,7 +17,9 @@ import {
 } from "lucide-react";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
 import { stripChords } from "@/lib/chordpro";
+import { useAppStore } from "@/stores/useAppStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
+import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import type { LiveProjectionPayload } from "@/types/models";
 
 interface LocalVisorStageProps {
@@ -37,6 +40,7 @@ interface LocalVisorStageProps {
   onToggleFavorite: () => void;
   counterLabel?: string;
   autoplayActive?: boolean;
+  autoplayRemainingSeconds?: number | null;
   onToggleAutoplay?: () => void;
   recordingTimings?: boolean;
   canRecordTimings?: boolean;
@@ -61,6 +65,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   onToggleFavorite,
   counterLabel,
   autoplayActive = false,
+  autoplayRemainingSeconds = null,
   onToggleAutoplay,
   recordingTimings = false,
   canRecordTimings = false,
@@ -303,41 +308,112 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
         </div>
       )}
       {autoplayActive && !recordingTimings && (
-        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-primary/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-semibold text-primary-foreground shadow-md">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-primary/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-semibold text-primary-foreground shadow-md tabular-nums">
           <Play className="h-2.5 w-2.5 fill-current" />
-          AUTO
+          AUTO{autoplayRemainingSeconds != null ? ` • ${autoplayRemainingSeconds}s` : ""}
         </div>
       )}
     </>
   );
 
+  const handleVisorContextMenu = (e: React.MouseEvent) => {
+    const items: ContextMenuEntry[] = [
+      {
+        label: "Diapositiva anterior",
+        icon: <ChevronLeft />,
+        disabled: !canPrev,
+        onSelect: onPrev,
+      },
+      {
+        label: "Diapositiva siguiente",
+        icon: <ChevronRight />,
+        disabled: !canNext,
+        onSelect: onNext,
+      },
+      {
+        label: "Reiniciar al inicio",
+        icon: <RotateCcw />,
+        disabled: !canRestart,
+        onSelect: onRestart,
+      },
+    ];
+    if (onToggleAutoplay) {
+      items.push(
+        { type: "separator" },
+        {
+          label: autoplayActive ? "Pausar modo automático" : "Iniciar modo automático",
+          icon: autoplayActive ? <Pause /> : <Play />,
+          onSelect: onToggleAutoplay,
+        }
+      );
+    }
+    items.push(
+      { type: "separator" },
+      {
+        label: "Copiar texto actual",
+        icon: <Copy />,
+        disabled: !hasCopyableText,
+        onSelect: () => void handleCopySlide(),
+      }
+    );
+    if (mode !== "alerts") {
+      items.push({
+        label: isFavorite ? "Quitar de favoritos" : "Agregar a favoritos",
+        icon: mode === "hymnal" ? <Heart /> : <Star />,
+        disabled: !canFavorite,
+        onSelect: onToggleFavorite,
+      });
+    }
+    items.push(
+      { type: "separator" },
+      {
+        label: expanded ? "Salir de pantalla grande" : "Agrandar visor local",
+        icon: expanded ? <Minimize2 /> : <Maximize2 />,
+        onSelect: () => setExpanded((prev) => !prev),
+      },
+      {
+        label: "Abrir estilos de este visor",
+        icon: <Palette />,
+        onSelect: () => useAppStore.getState().openStylesFor(mode, "internal"),
+      }
+    );
+    openContextMenu(e, items, "Visor local");
+  };
+
   return (
     <>
-      {/* Inline edge-to-edge 16:9 local visor (parent column scrolls vertically on short viewports) */}
-      <div
-        ref={inlineVisorRef}
-        className="group/visor relative w-full aspect-video shrink-0 overflow-hidden border-b bg-black"
-      >
-        <ProjectionCanvas
-          payload={payload}
-          visorTarget="internal"
-          scrollRatio={scrollRatio}
-          onScrollRatioChange={onScrollRatioChange}
-          interactiveScroll={interactiveScroll}
-        />
-        {renderStatusBadges()}
-        {renderControlsBar(false)}
+      {/* Inline padded & rounded 16:9 local visor */}
+      <div className="px-3.5 pt-3.5 shrink-0">
+        <div
+          ref={inlineVisorRef}
+          onContextMenu={handleVisorContextMenu}
+          className="group/visor relative w-full aspect-video overflow-hidden rounded-xl border border-border/70 shadow-sm bg-black"
+        >
+          <ProjectionCanvas
+            payload={payload}
+            visorTarget="internal"
+            scrollRatio={scrollRatio}
+            onScrollRatioChange={onScrollRatioChange}
+            interactiveScroll={interactiveScroll}
+          />
+          {renderStatusBadges()}
+          {renderControlsBar(false)}
+        </div>
       </div>
 
       {/* Expanded full-window local visor overlay */}
       {expanded && (
         <div
+          data-visor-expanded="true"
           className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setExpanded(false);
           }}
         >
-          <div className="group/visor relative w-full h-full max-w-[177.78vh] max-h-[56.25vw] rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-black">
+          <div
+            onContextMenu={handleVisorContextMenu}
+            className="group/visor relative w-full h-full max-w-[177.78vh] max-h-[56.25vw] rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-black"
+          >
             <ProjectionCanvas
               payload={payload}
               visorTarget="internal"

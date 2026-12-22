@@ -41,3 +41,12 @@ pub fn import_backup(state: State<'_, AppState>, input_path: String) -> AppResul
 pub fn get_sync_status(state: State<'_, AppState>) -> AppResult<SyncStatusSummary> {
     state.with_db(|conn| Ok(sync::get_sync_status_summary(conn)))
 }
+
+#[tauri::command]
+pub fn check_database_integrity(state: State<'_, AppState>) -> AppResult<String> {
+    state.with_db(|conn| {
+        let result: String =
+            conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+        Ok(result)
+    })
+}

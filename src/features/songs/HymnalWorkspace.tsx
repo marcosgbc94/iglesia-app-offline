@@ -1,19 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BookMarked,
-  BookOpen,
+  Copy,
+  Download,
   Eye,
   FileEdit,
   FileText,
-  Film,
-  Globe,
-  Hash,
   Heart,
   History,
   Layers,
   Link2,
   LocateFixed,
-  Mic2,
   MoreVertical,
   Music,
   Play,
@@ -21,18 +17,21 @@ import {
   RotateCcw,
   Save,
   Search,
-  Shield,
-  Square,
   SquarePen,
-  Star,
-  StickyNote,
-  Timer,
   Trash2,
   Upload,
   X,
+  Youtube,
 } from "lucide-react";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
+import {
+  formatSongAsChordPro,
+  formatSongAsPlainText,
+  formatSongsBundle,
+  sanitizeSongFileName,
+} from "@/lib/songExporter";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
 import { applySlideLineFormatting, buildSongSlideSequence } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
@@ -41,11 +40,23 @@ import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjec
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
+import { renderAccentedText } from "@/features/projector/ProjectionCanvas";
 import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
+import { SongMediaBar } from "@/features/songs/SongMediaBar";
+import { SongEditorWorkspace } from "@/features/songs/SongEditorWorkspace";
+import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
 import { Button } from "@/components/ui/button";
-import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Badge, Input, Textarea } from "@/components/ui/primitives";
-import { Card, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Badge, Input } from "@/components/ui/primitives";
+import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -80,9 +91,7 @@ import { formatLocalDateTimeEs, formatRelativeTimeEs } from "@/lib/utils";
 import type {
   Language,
   Song,
-  SongSlideInput,
   SongSource,
-  SongSourceLinkInput,
   SongSummary,
   SongType,
   Tag,
@@ -91,12 +100,14 @@ import type {
 
 function extractCodeLetter(code?: string | null): string | null {
   if (!code) return null;
-  const normalized = code.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const trimmed = code.trim();
+  if (trimmed.startsWith("#")) return "#";
+  const normalized = trimmed.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const match = normalized.match(/[A-Za-z]/);
   return match ? match[0].toUpperCase() : null;
 }
 
-type HymnalQuickFilter = "all" | "favorites" | "notes" | "drafts" | `code:${string}`;
+type HymnalQuickFilter = "all" | "favorites" | "drafts" | `code:${string}`;
 
 export const HymnalWorkspace: React.FC = () => {
   const { activeUser, activeTab, church, selectedSongUuid, setSelectedSongUuid } = useAppStore();
@@ -111,9 +122,9 @@ export const HymnalWorkspace: React.FC = () => {
     maxLinesPerSlide,
     transposeSemitones,
     autoplayActive,
+    autoplayRemainingSeconds,
     scrollRatio,
     projectSlides,
-    setTransposeSemitones,
     setAutoplayActive,
     setScrollRatio,
     addToQuickQueue,
@@ -154,27 +165,14 @@ export const HymnalWorkspace: React.FC = () => {
   const recordedTimingsRef = useRef<Map<string, number>>(new Map());
   const lastSlideTimestampRef = useRef<number>(Date.now());
 
-  // Editor state
-  const [editUuid, setEditUuid] = useState<string | undefined>(undefined);
-  const [editCode, setEditCode] = useState("");
-  const [editTitle, setEditTitle] = useState("");
-  const [editNumber, setEditNumber] = useState("");
-  const [editPage, setEditPage] = useState("");
-  const [editTypeUuid, setEditTypeUuid] = useState("");
-  const [editLanguageUuid, setEditLanguageUuid] = useState("");
-  const [editToneId, setEditToneId] = useState<string>("");
-  const [editAuthors, setEditAuthors] = useState("");
-  const [editTagUuids, setEditTagUuids] = useState<string[]>([]);
-  const [editSources, setEditSources] = useState<SongSourceLinkInput[]>([]);
-  const [sourceToAddUuid, setSourceToAddUuid] = useState<string>("");
-  const [editIsMix, setEditIsMix] = useState(false);
-  const [editIsNote, setEditIsNote] = useState(false);
-  const [editIsDraft, setEditIsDraft] = useState(false);
-  const [editPublicDomain, setEditPublicDomain] = useState(false);
-  const [editCopyright, setEditCopyright] = useState("");
-  const [editCcli, setEditCcli] = useState("");
-  const [editRawLyrics, setEditRawLyrics] = useState("");
-  const [editorMessage, setEditorMessage] = useState<string | null>(null);
+  // YouTube URL modal
+  const [youtubeModalOpen, setYoutubeModalOpen] = useState(false);
+  const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [youtubeUrlDraft, setYoutubeUrlDraft] = useState("");
+  const [savingYoutube, setSavingYoutube] = useState(false);
+
+  // Editor target song (null = new song)
+  const [editorTargetSong, setEditorTargetSong] = useState<Song | null>(null);
 
   const refreshCatalogs = async () => {
     const [t, l, tn, tg, src] = await Promise.all([
@@ -241,11 +239,6 @@ export const HymnalWorkspace: React.FC = () => {
     [publishedSongs]
   );
 
-  const notesCount = useMemo(
-    () => publishedSongs.filter((s) => s.isNote).length,
-    [publishedSongs]
-  );
-
   const draftsCount = useMemo(
     () => songs.filter((s) => s.isDraft).length,
     [songs]
@@ -263,7 +256,6 @@ export const HymnalWorkspace: React.FC = () => {
   const filteredSongs = useMemo(() => {
     if (quickFilter === "all") return publishedSongs;
     if (quickFilter === "favorites") return publishedSongs.filter((s) => s.isFavorite);
-    if (quickFilter === "notes") return publishedSongs.filter((s) => s.isNote);
     if (quickFilter === "drafts") return songs.filter((s) => s.isDraft);
     if (quickFilter.startsWith("code:")) {
       const letter = quickFilter.slice(5);
@@ -277,14 +269,27 @@ export const HymnalWorkspace: React.FC = () => {
     return filteredSongs.slice(start, start + songPageSize);
   }, [filteredSongs, songPage]);
 
+  const skipNextSelectionLoadRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!selectedSongUuid) {
       setActiveSong(null);
       return;
     }
+    if (skipNextSelectionLoadRef.current === selectedSongUuid) {
+      skipNextSelectionLoadRef.current = null;
+      return;
+    }
+    let cancelled = false;
     void api.getSong(selectedSongUuid).then((song) => {
+      if (cancelled) return;
       setActiveSong(song);
+      setViewMode((prev) => (prev === "editor" ? "editor" : "presentation"));
+      void api.recordUserActivity("song", song.uuid, song.title);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedSongUuid]);
 
   const hymnalInternalStyle = useMemo(
@@ -320,8 +325,24 @@ export const HymnalWorkspace: React.FC = () => {
     maxLinesPerSlide,
   ]);
 
+  const sectionJumpTargets = useMemo(() => {
+    const seen = new Set<string>();
+    const targets: { label: string; slideIndex: number }[] = [];
+    songSlides.forEach((slide, idx) => {
+      if (slide.kind === "cover" || slide.kind === "end") return;
+      const raw = (slide.section || "").trim();
+      if (!raw) return;
+      const key = raw.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      targets.push({ label: raw, slideIndex: idx });
+    });
+    return targets;
+  }, [songSlides]);
+
   const isThisSongLive =
     livePayload.source === "song" &&
+    livePayload.panicMode !== "screensaver" &&
     songSlides.length > 0 &&
     liveSlides[0]?.id === songSlides[0]?.id;
 
@@ -353,6 +374,28 @@ export const HymnalWorkspace: React.FC = () => {
     maxLinesPerSlide,
   ]);
 
+  useEffect(() => {
+    const onCloseActiveItem = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail;
+      if (tab !== "hymnal" || viewMode === "editor" || !activeSong) return;
+      const projState = useProjectionStore.getState();
+      if (isThisSongLive || projState.mediaOverlay?.songUuid === activeSong.uuid) {
+        projState.clearScreen();
+      }
+      setSelectedSongUuid(null);
+    };
+    window.addEventListener("himnario:close-active-item", onCloseActiveItem);
+    return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
+  }, [activeSong, isThisSongLive, setSelectedSongUuid, viewMode]);
+
+  useEffect(() => {
+    const onToggleAutoplay = () => {
+      handleToggleAutoplay();
+    };
+    window.addEventListener("himnario:toggle-autoplay", onToggleAutoplay);
+    return () => window.removeEventListener("himnario:toggle-autoplay", onToggleAutoplay);
+  }, [activeSong, songSlides, isThisSongLive, autoplayActive]);
+
   const scrollToActiveHymnalSlide = (block: ScrollLogicalPosition = "nearest") => {
     const targetIdx = isThisSongLive ? liveIndex : 0;
     window.requestAnimationFrame(() => {
@@ -364,7 +407,7 @@ export const HymnalWorkspace: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!isThisSongLive || viewMode !== "presentation") return;
+    if (viewMode !== "presentation" || !activeSong) return;
     scrollToActiveHymnalSlide("nearest");
   }, [isThisSongLive, liveIndex, activeSong?.uuid, viewMode]);
 
@@ -405,79 +448,89 @@ export const HymnalWorkspace: React.FC = () => {
     });
   };
 
-  const openEditorForNew = () => {
-    setEditUuid(undefined);
-    setEditCode("");
-    setEditTitle("");
-    setEditNumber("");
-    setEditPage("");
-    setEditTypeUuid(songTypes[0]?.uuid ?? "");
-    setEditLanguageUuid(languages[0]?.uuid ?? "");
-    setEditToneId("");
-    setEditAuthors("");
-    setEditTagUuids([]);
-    setEditSources(
-      availableSources.length > 0
-        ? [{ sourceUuid: availableSources[0].uuid, isPrimary: true, values: {} }]
-        : []
-    );
-    setSourceToAddUuid("");
-    setEditIsMix(false);
-    setEditIsNote(false);
-    setEditIsDraft(false);
-    setEditPublicDomain(false);
-    setEditCopyright("");
-    setEditCcli("");
-    setEditRawLyrics("Estrofa 1:\n[G]Escribe aquí la letra\n\nCoro:\n[C]Coro de la canción");
-    setEditorMessage(null);
-    setViewMode("editor");
+  const handleProjectSlideRef = useRef(handleProjectSlide);
+  handleProjectSlideRef.current = handleProjectSlide;
+
+  // Quick number keys 1..9 jump directly to the corresponding song section during live worship
+  useEffect(() => {
+    if (!activeSong || viewMode !== "presentation" || sectionJumpTargets.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (useAppStore.getState().activeTab !== "hymnal") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      if (/^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        const jump = sectionJumpTargets[idx];
+        if (jump) {
+          e.preventDefault();
+          handleProjectSlideRef.current(jump.slideIndex);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeSong, viewMode, sectionJumpTargets]);
+
+  const handleExportSongs = async (uuids: string[], format: "cho" | "txt") => {
+    if (uuids.length === 0) return;
+    try {
+      const loaded = await Promise.all(uuids.map((id) => api.getSong(id)));
+      const defaultName =
+        loaded.length === 1
+          ? `${sanitizeSongFileName(loaded[0].title)}.${format}`
+          : `himnario-${loaded.length}-canciones.${format}`;
+      const outPath = await saveFileDialog({
+        defaultPath: defaultName,
+        filters: [
+          {
+            name: format === "cho" ? "ChordPro (.cho)" : "Texto plano (.txt)",
+            extensions: [format],
+          },
+        ],
+      });
+      if (typeof outPath !== "string" || !outPath) return;
+      const content =
+        loaded.length === 1
+          ? format === "cho"
+            ? formatSongAsChordPro(loaded[0])
+            : formatSongAsPlainText(loaded[0])
+          : formatSongsBundle(loaded, format);
+      await writeTextFile(outPath, content);
+      notifySuccess(
+        "Exportación completada",
+        `${loaded.length} canción${loaded.length === 1 ? "" : "es"} guardada${loaded.length === 1 ? "" : "s"} en .${format}.`
+      );
+    } catch (err) {
+      showErrorDialog("Error al exportar canciones", err);
+    }
   };
 
-  const populateEditorFromSong = (song: Song) => {
-    setEditUuid(song.uuid);
-    setEditCode(song.code ?? "");
-    setEditTitle(song.title);
-    setEditNumber(song.number ?? "");
-    setEditPage(song.page ?? "");
-    setEditTypeUuid(song.songTypeUuid ?? "");
-    setEditLanguageUuid(song.languageUuid ?? "");
-    setEditToneId(song.toneId ? String(song.toneId) : "");
-    setEditAuthors(song.authors.map((a) => a.name).join(", "));
-    setEditTagUuids(song.tags.map((t) => t.uuid));
-    setEditSources(
-      (song.sources ?? []).map((s) => ({
-        sourceUuid: s.sourceUuid,
-        isPrimary: s.isPrimary,
-        values: { ...s.values },
-      }))
-    );
-    setSourceToAddUuid("");
-    setEditIsMix(song.isMix);
-    setEditIsNote(song.isNote);
-    setEditIsDraft(song.isDraft);
-    setEditPublicDomain(song.publicDomain);
-    setEditCopyright(song.copyright ?? "");
-    setEditCcli(song.ccliSong ?? "");
-    setEditRawLyrics(
-      song.slides
-        .map((s) => `${s.section}:\n${s.chordText || s.text}`)
-        .join("\n\n")
-    );
-    setEditorMessage(null);
+  const openEditorForNew = () => {
+    setEditorTargetSong(null);
     setViewMode("editor");
   };
 
   const openEditorForActive = () => {
     if (!activeSong) return;
-    populateEditorFromSong(activeSong);
+    setEditorTargetSong(activeSong);
+    setViewMode("editor");
   };
 
   const openEditorForSongUuid = async (songUuid: string) => {
     try {
       const full = await api.getSong(songUuid);
+      skipNextSelectionLoadRef.current = full.uuid;
       setActiveSong(full);
       setSelectedSongUuid(full.uuid);
-      populateEditorFromSong(full);
+      setEditorTargetSong(full);
+      setViewMode("editor");
     } catch (err) {
       showErrorDialog("No se pudo abrir la canción", err);
     }
@@ -515,75 +568,6 @@ export const HymnalWorkspace: React.FC = () => {
     }
   };
 
-  const handleSaveSong = async () => {
-    if (!editTitle.trim()) {
-      setEditorMessage("El título es obligatorio.");
-      return;
-    }
-    const ok = await confirmAction({
-      title: editUuid ? "¿Guardar cambios de la canción?" : "¿Crear nueva canción?",
-      description: editUuid
-        ? `Se actualizará "${editTitle.trim()}" en la base de datos local.`
-        : `Se agregará "${editTitle.trim()}" al himnario local.`,
-      confirmLabel: editUuid ? "Guardar cambios" : "Crear canción",
-    });
-    if (!ok) return;
-    try {
-      const parsedSlides: SongSlideInput[] = await api.parseRawLyrics(editRawLyrics);
-      // Keep legacy page/number synced if a source has Página/Número fields
-      let syncedPage = editPage.trim() || null;
-      let syncedNumber = editNumber.trim() || null;
-      for (const link of editSources) {
-        const srcMeta = availableSources.find((s) => s.uuid === link.sourceUuid);
-        if (!srcMeta) continue;
-        for (const f of srcMeta.fields) {
-          const val = (link.values[f.uuid] ?? "").trim();
-          if (!val) continue;
-          const lower = f.name.toLowerCase();
-          if (lower === "página" || lower === "pagina") syncedPage = val;
-          if (lower === "número" || lower === "numero") syncedNumber = val;
-        }
-      }
-      const saved = await api.saveSong({
-        uuid: editUuid,
-        code: editCode.trim() ? editCode.trim().toUpperCase() : null,
-        title: editTitle.trim(),
-        number: syncedNumber,
-        page: syncedPage,
-        songTypeUuid: editTypeUuid || null,
-        languageUuid: editLanguageUuid || null,
-        toneId: editToneId ? Number(editToneId) : null,
-        isMix: editIsMix,
-        isNote: editIsNote,
-        isDraft: editIsDraft,
-        visible: true,
-        editable: true,
-        deletable: true,
-        publicDomain: editPublicDomain,
-        copyright: editCopyright.trim() || null,
-        ccliSong: editCcli.trim() || null,
-        authorNames: editAuthors
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        tagUuids: editTagUuids,
-        slides: parsedSlides,
-        sources: editSources,
-      });
-      setActiveSong(saved);
-      setSelectedSongUuid(saved.uuid);
-      setViewMode("presentation");
-      notifySuccess(
-        editUuid ? "Canción actualizada" : "Canción creada",
-        `"${saved.title}" se guardó en el himnario.`
-      );
-      await refreshSongs();
-    } catch (err) {
-      setEditorMessage(String(err));
-      showErrorDialog("Error al guardar canción", err);
-    }
-  };
-
   const handleToggleFavorite = async (songUuid: string) => {
     await api.toggleSongFavorite(songUuid);
     await refreshSongs();
@@ -593,16 +577,24 @@ export const HymnalWorkspace: React.FC = () => {
     }
   };
 
-  const handleAttachMedia = async (mediaType: "audio" | "video") => {
+  const handleAttachMedia = async () => {
     if (!activeSong) return;
     const selected = await openFileDialog({
       multiple: false,
-      filters:
-        mediaType === "audio"
-          ? [{ name: "Audio (MP3/AAC)", extensions: ["mp3", "aac", "m4a", "wav", "ogg"] }]
-          : [{ name: "Video (MP4 H.264)", extensions: ["mp4", "webm", "mov"] }],
+      filters: [
+        {
+          name: "Audio o Video",
+          extensions: ["mp3", "aac", "m4a", "wav", "ogg", "mp4", "webm", "mov"],
+        },
+        { name: "Audio (MP3/AAC/WAV)", extensions: ["mp3", "aac", "m4a", "wav", "ogg"] },
+        { name: "Video (MP4/WebM/MOV)", extensions: ["mp4", "webm", "mov"] },
+      ],
     });
     if (typeof selected === "string") {
+      const ext = selected.split(".").pop()?.toLowerCase() ?? "";
+      const mediaType: "audio" | "video" = ["mp4", "webm", "mov"].includes(ext)
+        ? "video"
+        : "audio";
       try {
         await api.attachSongMedia(activeSong.uuid, mediaType, selected, false);
         const updated = await api.getSong(activeSong.uuid);
@@ -692,6 +684,30 @@ export const HymnalWorkspace: React.FC = () => {
     }
   };
 
+  if (viewMode === "editor") {
+    return (
+      <div className="page-shell">
+        <SongEditorWorkspace
+          key={editorTargetSong?.uuid ?? "new-song"}
+          initialSong={editorTargetSong}
+          songTypes={songTypes}
+          languages={languages}
+          tones={tones}
+          availableTags={availableTags}
+          availableSources={availableSources}
+          onCatalogsChanged={refreshCatalogs}
+          onSaved={(saved) => {
+            setActiveSong(saved);
+            setSelectedSongUuid(saved.uuid);
+            setViewMode("presentation");
+            void refreshSongs();
+          }}
+          onCancel={() => setViewMode("presentation")}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="page-shell">
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
@@ -722,9 +738,20 @@ export const HymnalWorkspace: React.FC = () => {
               </button>
             )}
             {canEdit && (
-              <Button size="sm" variant="outlinePrimary" title="Nueva canción" onClick={openEditorForNew}>
-                <Plus className="h-3.5 w-3.5" /> Nueva canción
-              </Button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setBatchImportOpen(true)}
+                  title="Importar canciones en lote (.txt, .cho, .xml)"
+                  aria-label="Importar canciones en lote"
+                  className="h-7 w-7 rounded-full flex items-center justify-center shrink-0 bg-transparent text-muted-foreground hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-all duration-150"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                </button>
+                <Button size="sm" variant="outlinePrimary" title="Nueva canción" onClick={openEditorForNew}>
+                  <Plus className="h-3.5 w-3.5" /> Nueva canción
+                </Button>
+              </>
             )}
           </div>
         </CardHeader>
@@ -776,20 +803,6 @@ export const HymnalWorkspace: React.FC = () => {
               <span className="tabular-nums">{favoritesCount}</span>
             </button>
 
-            <button
-              type="button"
-              title="Notas"
-              onClick={() => setQuickFilter(quickFilter === "notes" ? "all" : "notes")}
-              className={`h-6 px-2 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
-                quickFilter === "notes"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <StickyNote className="h-3 w-3" />
-              <span className="tabular-nums">{notesCount}</span>
-            </button>
-
             {canEdit && (
               <button
                 type="button"
@@ -833,6 +846,42 @@ export const HymnalWorkspace: React.FC = () => {
               </>
             )}
           </div>
+
+          {checkedUuids.size > 0 && (
+            <div className="flex items-center justify-between gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-[11px]">
+              <span className="font-semibold text-primary tabular-nums">
+                {checkedUuids.size} sel.
+              </span>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[10.5px]"
+                  onClick={() => void handleExportSongs(Array.from(checkedUuids), "cho")}
+                >
+                  <Download className="h-3 w-3" /> .cho
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 px-2 text-[10.5px]"
+                  onClick={() => void handleExportSongs(Array.from(checkedUuids), "txt")}
+                >
+                  <Download className="h-3 w-3" /> .txt
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setCheckedUuids(new Set())}
+                  title="Limpiar selección"
+                  className="p-1 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
@@ -867,14 +916,92 @@ export const HymnalWorkspace: React.FC = () => {
                   aria-selected={selected}
                   onClick={() => {
                     setSelectedSongUuid(song.uuid);
-                    if (viewMode === "editor") setViewMode("presentation");
+                  }}
+                  onContextMenu={(e) => {
+                    const items: ContextMenuEntry[] = [
+                      {
+                        label: "Abrir en visor",
+                        icon: <Music />,
+                        onSelect: () => setSelectedSongUuid(song.uuid),
+                      },
+                      {
+                        label: "Vista previa rápida",
+                        icon: <Eye />,
+                        onSelect: () => void openPreviewDrawerForSong(song.uuid),
+                      },
+                      {
+                        label: song.isFavorite ? "Quitar de favoritos" : "Agregar a favoritos",
+                        icon: <Heart className={song.isFavorite ? "fill-rose-500 text-rose-500" : ""} />,
+                        onSelect: async () => {
+                          try {
+                            const fav = await api.toggleSongFavorite(song.uuid);
+                            setSongs((prev) =>
+                              prev.map((s) =>
+                                s.uuid === song.uuid ? { ...s, isFavorite: fav } : s
+                              )
+                            );
+                          } catch (err) {
+                            showErrorDialog("Error al actualizar favorito", err);
+                          }
+                        },
+                      },
+                      { type: "separator" },
+                      {
+                        label: "Exportar ChordPro (.cho)",
+                        icon: <Download />,
+                        onSelect: () => void handleExportSongs([song.uuid], "cho"),
+                      },
+                      {
+                        label: "Exportar texto (.txt)",
+                        icon: <FileText />,
+                        onSelect: () => void handleExportSongs([song.uuid], "txt"),
+                      },
+                    ];
+                    if (canEdit) {
+                      items.push(
+                        { type: "separator" },
+                        {
+                          label: "Editar canción",
+                          icon: <SquarePen />,
+                          onSelect: () => void openEditorForSongUuid(song.uuid),
+                        }
+                      );
+                      if (song.active) {
+                        items.push({
+                          label: "Eliminar canción",
+                          icon: <Trash2 />,
+                          destructive: true,
+                          onSelect: () => void handleDeleteSongItem(song),
+                        });
+                      } else if (isAdmin) {
+                        items.push({
+                          label: "Restaurar canción",
+                          icon: <RotateCcw />,
+                          onSelect: async () => {
+                            const ok = await confirmAction({
+                              title: `¿Restaurar "${song.title}"?`,
+                              description: "La canción volverá a estar vigente en el himnario.",
+                              confirmLabel: "Restaurar",
+                            });
+                            if (!ok) return;
+                            try {
+                              await api.restoreSong(song.uuid);
+                              notifySuccess("Canción restaurada", `"${song.title}" vuelve a estar vigente.`);
+                              await refreshSongs();
+                            } catch (err) {
+                              showErrorDialog("Error al restaurar la canción", err);
+                            }
+                          },
+                        });
+                      }
+                    }
+                    openContextMenu(e, items, song.title);
                   }}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedSongUuid(song.uuid);
-                      if (viewMode === "editor") setViewMode("presentation");
                     } else if (e.key === "ArrowDown") {
                       e.preventDefault();
                       (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
@@ -1134,352 +1261,8 @@ export const HymnalWorkspace: React.FC = () => {
         />
       </Card>
 
-      {/* RIGHT AREA: Editor / Empty State / (Center Visor Local + Right Slides) */}
-      {viewMode === "editor" ? (
-      <Card className="h-full flex flex-col">
-            <CardHeader>
-              <div className="flex items-center gap-2 min-w-0">
-                <SquarePen className="h-4 w-4 text-primary shrink-0" />
-                <CardTitle className="truncate">
-                  {editUuid ? "Editar Canción" : "Nueva Canción"}
-                </CardTitle>
-              </div>
-              <Button variant="outlinePrimary" size="sm" onClick={() => setViewMode("presentation")}>
-                Volver al visor
-              </Button>
-            </CardHeader>
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-3.5">
-              {editorMessage && (
-                <div className="rounded-lg bg-destructive/15 text-destructive px-3 py-2 text-xs">
-                  {editorMessage}
-                </div>
-              )}
-              <div className="grid grid-cols-4 gap-2.5">
-                <div className="col-span-3">
-                  <label className="text-[11px] font-medium">Título *</label>
-                  <Input leftIcon={<Music />} value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium">Código</label>
-                  <Input
-                    leftIcon={<Hash />}
-                    value={editCode}
-                    onChange={(e) => setEditCode(e.target.value.toUpperCase())}
-                    placeholder="Auto"
-                  />
-                </div>
-              </div>
-
-              {/* Dynamic Song Sources */}
-              <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5">
-                    <BookMarked className="h-3.5 w-3.5 text-primary" />
-                    <span className="text-xs font-semibold">Fuentes de la canción</span>
-                  </div>
-                  {availableSources.length > 0 && (
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        className="h-7 rounded-md border border-input bg-background px-2 text-[11px]"
-                        value={sourceToAddUuid}
-                        onChange={(e) => setSourceToAddUuid(e.target.value)}
-                      >
-                        <option value="">Seleccionar fuente...</option>
-                        {availableSources
-                          .filter((s) => !editSources.some((es) => es.sourceUuid === s.uuid))
-                          .map((s) => (
-                            <option key={s.uuid} value={s.uuid}>
-                              {s.name} ({s.kind === "virtual" ? "Virtual" : "Física"})
-                            </option>
-                          ))}
-                      </select>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-7 px-2 text-[11px]"
-                        disabled={!sourceToAddUuid}
-                        onClick={() => {
-                          if (!sourceToAddUuid) return;
-                          setEditSources((prev) => [
-                            ...prev,
-                            {
-                              sourceUuid: sourceToAddUuid,
-                              isPrimary: prev.length === 0,
-                              values: {},
-                            },
-                          ]);
-                          setSourceToAddUuid("");
-                        }}
-                      >
-                        <Plus className="h-3 w-3" />
-                        Agregar
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {editSources.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground">
-                    Sin fuentes vinculadas. Agrega una fuente para registrar página, número, URL u otros campos.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {editSources.map((link) => {
-                      const srcMeta = availableSources.find((s) => s.uuid === link.sourceUuid);
-                      if (!srcMeta) return null;
-                      return (
-                        <div
-                          key={link.sourceUuid}
-                          className="rounded-md border border-border/70 bg-background p-2.5 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              {srcMeta.kind === "virtual" ? (
-                                <Globe className="h-3.5 w-3.5 text-sky-500 shrink-0" />
-                              ) : (
-                                <BookOpen className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                              )}
-                              <span className="text-xs font-medium truncate">{srcMeta.name}</span>
-                              {link.isPrimary && (
-                                <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0.5 text-[10px] font-medium">
-                                  Principal
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              {!link.isPrimary && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-6 px-1.5 text-[10px]"
-                                  onClick={() =>
-                                    setEditSources((prev) =>
-                                      prev.map((item) => ({
-                                        ...item,
-                                        isPrimary: item.sourceUuid === link.sourceUuid,
-                                      }))
-                                    )
-                                  }
-                                >
-                                  <Star className="h-3 w-3" />
-                                  Hacer principal
-                                </Button>
-                              )}
-                              <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                className="h-6 w-6 text-destructive hover:text-destructive"
-                                title="Quitar fuente"
-                                onClick={() =>
-                                  setEditSources((prev) => {
-                                    const remaining = prev.filter(
-                                      (item) => item.sourceUuid !== link.sourceUuid
-                                    );
-                                    if (
-                                      remaining.length > 0 &&
-                                      !remaining.some((item) => item.isPrimary)
-                                    ) {
-                                      remaining[0] = { ...remaining[0], isPrimary: true };
-                                    }
-                                    return remaining;
-                                  })
-                                }
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
-                            </div>
-                          </div>
-
-                          {srcMeta.fields.length > 0 && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {srcMeta.fields.map((field) => (
-                                <div key={field.uuid}>
-                                  <label className="text-[10px] font-medium text-muted-foreground flex items-center gap-1">
-                                    <span>{field.name}</span>
-                                    {field.searchable && (
-                                      <span className="text-primary" title="Buscable">
-                                        • buscable
-                                      </span>
-                                    )}
-                                  </label>
-                                  <Input
-                                    type={field.dataType === "url" ? "url" : "text"}
-                                    leftIcon={
-                                      field.dataType === "url" ? (
-                                        <Link2 className="h-3.5 w-3.5" />
-                                      ) : field.dataType === "number" ? (
-                                        <Hash className="h-3.5 w-3.5" />
-                                      ) : (
-                                        <FileText className="h-3.5 w-3.5" />
-                                      )
-                                    }
-                                    value={link.values[field.uuid] ?? ""}
-                                    onChange={(e) => {
-                                      const nextVal = e.target.value;
-                                      setEditSources((prev) =>
-                                        prev.map((item) =>
-                                          item.sourceUuid === link.sourceUuid
-                                            ? {
-                                                ...item,
-                                                values: {
-                                                  ...item.values,
-                                                  [field.uuid]: nextVal,
-                                                },
-                                              }
-                                            : item
-                                        )
-                                      );
-                                    }}
-                                    placeholder={
-                                      field.dataType === "url"
-                                        ? "https://..."
-                                        : field.dataType === "number"
-                                          ? "Ej. 42"
-                                          : `Valor de ${field.name}`
-                                    }
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label className="text-[11px] font-medium">Tipo</label>
-                  <select
-                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                    value={editTypeUuid}
-                    onChange={(e) => setEditTypeUuid(e.target.value)}
-                  >
-                    <option value="">Sin tipo</option>
-                    {songTypes.map((t) => (
-                      <option key={t.uuid} value={t.uuid}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium">Idioma</label>
-                  <select
-                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                    value={editLanguageUuid}
-                    onChange={(e) => setEditLanguageUuid(e.target.value)}
-                  >
-                    <option value="">Sin idioma</option>
-                    {languages.map((l) => (
-                      <option key={l.uuid} value={l.uuid}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium">Tono</label>
-                  <select
-                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                    value={editToneId}
-                    onChange={(e) => setEditToneId(e.target.value)}
-                  >
-                    <option value="">Sin tono</option>
-                    {tones.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-[11px] font-medium">Autores (separados por coma)</label>
-                  <Input leftIcon={<Mic2 />} value={editAuthors} onChange={(e) => setEditAuthors(e.target.value)} placeholder="Marcos Witt, ..." />
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium">CCLI Canción / Copyright</label>
-                  <div className="flex gap-1.5">
-                    <Input leftIcon={<Hash />} value={editCcli} onChange={(e) => setEditCcli(e.target.value)} placeholder="CCLI #" />
-                    <Input leftIcon={<Shield />} value={editCopyright} onChange={(e) => setEditCopyright(e.target.value)} placeholder="Copyright" />
-                  </div>
-                </div>
-              </div>
-              {availableTags.length > 0 && (
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium block">Etiquetas</label>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {availableTags.map((tag) => {
-                      const active = editTagUuids.includes(tag.uuid);
-                      const color = tag.color || "#3b82f6";
-                      return (
-                        <button
-                          key={tag.uuid}
-                          type="button"
-                          onClick={() =>
-                            setEditTagUuids((prev) =>
-                              prev.includes(tag.uuid)
-                                ? prev.filter((id) => id !== tag.uuid)
-                                : [...prev, tag.uuid]
-                            )
-                          }
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-all ${
-                            active ? "ring-2 ring-offset-1" : "opacity-60 hover:opacity-100"
-                          }`}
-                          style={{
-                            backgroundColor: active ? `${color}30` : `${color}12`,
-                            borderColor: `${color}66`,
-                            color,
-                          }}
-                        >
-                          #{tag.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              <div className="flex items-center gap-4 text-xs flex-wrap">
-                <label className="inline-flex items-center gap-1.5">
-                  <input type="checkbox" checked={editIsMix} onChange={(e) => setEditIsMix(e.target.checked)} /> Mix
-                </label>
-                <label className="inline-flex items-center gap-1.5">
-                  <input type="checkbox" checked={editIsNote} onChange={(e) => setEditIsNote(e.target.checked)} /> Nota (sin portada/FIN)
-                </label>
-                <label className="inline-flex items-center gap-1.5">
-                  <input type="checkbox" checked={editIsDraft} onChange={(e) => setEditIsDraft(e.target.checked)} /> Borrador
-                </label>
-                <label className="inline-flex items-center gap-1.5">
-                  <input type="checkbox" checked={editPublicDomain} onChange={(e) => setEditPublicDomain(e.target.checked)} /> Dominio Público
-                </label>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium">
-                  Letra y Acordes ChordPro (separa diapositivas con una línea en blanco)
-                </label>
-                <Textarea
-                  value={editRawLyrics}
-                  onChange={(e) => setEditRawLyrics(e.target.value)}
-                  className="min-h-[260px] font-mono text-xs"
-                />
-              </div>
-            </div>
-            <CardFooter>
-              <Button variant="outline" size="sm" onClick={() => setViewMode("presentation")}>
-                Cancelar
-              </Button>
-              <Button size="sm" onClick={handleSaveSong}>
-                <Save className="h-3.5 w-3.5" /> Guardar canción
-              </Button>
-            </CardFooter>
-      </Card>
-      ) : !activeSong ? (
+      {/* RIGHT AREA: Empty State / (Center Visor Local + Right Slides) */}
+      {!activeSong ? (
         <div className="h-full flex items-center justify-center">
           <EmptyState
             icon={<Music className="h-6 w-6" />}
@@ -1563,6 +1346,33 @@ export const HymnalWorkspace: React.FC = () => {
               </Button>
               {canEdit && (
                 <>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        title="Adjuntar audio, video o enlace de YouTube"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => void handleAttachMedia()}>
+                        <Upload className="h-3.5 w-3.5 mr-2" />
+                        Subir audio o video local
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setYoutubeUrlDraft(activeSong.videoUrl ?? "");
+                          setYoutubeModalOpen(true);
+                        }}
+                      >
+                        <Youtube className="h-3.5 w-3.5 mr-2 text-red-500" />
+                        Vincular URL de YouTube
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <Button
                     size="icon"
                     variant="ghost"
@@ -1631,14 +1441,23 @@ export const HymnalWorkspace: React.FC = () => {
                 variant="ghost"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
                 title="Cerrar canción"
-                onClick={() => setSelectedSongUuid(null)}
+                onClick={() => {
+                  const projState = useProjectionStore.getState();
+                  if (
+                    isThisSongLive ||
+                    projState.mediaOverlay?.songUuid === activeSong.uuid
+                  ) {
+                    projState.clearScreen();
+                  }
+                  setSelectedSongUuid(null);
+                }}
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
           </CardHeader>
 
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] divide-x divide-border/70 overflow-hidden">
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
             {/* LEFT PANE: Local Live Projection Preview */}
             <div className="min-h-0 overflow-y-auto text-xs">
               <LocalVisorStage
@@ -1680,67 +1499,29 @@ export const HymnalWorkspace: React.FC = () => {
                     : undefined
                 }
                 autoplayActive={autoplayActive && isThisSongLive}
+                autoplayRemainingSeconds={
+                  autoplayActive && isThisSongLive ? autoplayRemainingSeconds : null
+                }
                 onToggleAutoplay={handleToggleAutoplay}
                 recordingTimings={recordingTimings}
                 canRecordTimings={canEdit}
                 onToggleRecordTimings={() => void handleToggleRecordTimings()}
               />
 
+              <SongMediaBar
+                song={activeSong}
+                canEdit={canEdit}
+                onSongUpdated={setActiveSong}
+              />
+
               <div className="p-3.5">
-                <ProjectionStyleControls
-                  context="hymnal"
-                  extraItems={
-                    activeSong && activeSong.localMedia.length > 0 ? (
-                      <AccordionItem value="local_media">
-                        <AccordionTrigger>
-                          <Film className="h-3.5 w-3.5 text-primary" />
-                          <span>Medios Locales Asociados</span>
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
-                            {activeSong.localMedia.length}
-                          </span>
-                        </AccordionTrigger>
-                        <AccordionContent className="space-y-1.5">
-                          {activeSong.localMedia.map((m) => (
-                            <div
-                              key={m.id}
-                              className="flex items-center justify-between text-[11px]"
-                            >
-                              <span className="truncate">
-                                [{m.mediaType.toUpperCase()}] {m.originalFilename}
-                              </span>
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  className="text-destructive hover:underline ml-2 shrink-0"
-                                  onClick={async () => {
-                                    const ok = await confirmAction({
-                                      title: "¿Quitar archivo multimedia?",
-                                      description: `Se desvinculará "${m.originalFilename}" de esta canción.`,
-                                      confirmLabel: "Quitar",
-                                      variant: "destructive",
-                                    });
-                                    if (!ok) return;
-                                    await api.removeSongMedia(activeSong.uuid, m.mediaType);
-                                    const updated = await api.getSong(activeSong.uuid);
-                                    setActiveSong(updated);
-                                  }}
-                                >
-                                  Quitar
-                                </button>
-                              )}
-                            </div>
-                          ))}
-                        </AccordionContent>
-                      </AccordionItem>
-                    ) : undefined
-                  }
-                />
+                <ProjectionStyleControls context="hymnal" />
               </div>
             </div>
 
             {/* RIGHT PANE: Active Song Slides / Simple ChordPro View */}
-            <div className="min-h-0 flex flex-col overflow-hidden bg-muted/15">
-              <div className="px-3.5 py-2 border-b bg-muted/30 flex items-center justify-between gap-2 shrink-0">
+            <div className="min-h-0 flex flex-col overflow-hidden">
+              <div className="px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
                   <span className="text-xs font-semibold truncate">
@@ -1778,94 +1559,34 @@ export const HymnalWorkspace: React.FC = () => {
           </div>
         ) : (
           <>
-            {/* Song Meta + Transposition + Media Strip */}
-            <div className="px-3.5 py-2 border-b bg-muted/25 space-y-2 text-xs shrink-0">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-muted-foreground truncate">
-                  {activeSong.authors.map((a) => a.name).join(", ") || "Autor desconocido"}
-                </span>
-                {activeSong.toneName && (
-                  <Badge>{transposeChord(activeSong.toneName, transposeSemitones)}</Badge>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-6 px-1.5 text-[11px]"
-                    onClick={() => setTransposeSemitones(transposeSemitones - 1)}
-                  >
-                    -1
-                  </Button>
-                  <span className="w-7 text-center font-mono text-[11px]">
-                    {transposeSemitones > 0 ? `+${transposeSemitones}` : transposeSemitones}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-6 px-1.5 text-[11px]"
-                    onClick={() => setTransposeSemitones(transposeSemitones + 1)}
-                  >
-                    +1
-                  </Button>
-                  {transposeSemitones !== 0 && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-1"
-                      onClick={() => setTransposeSemitones(0)}
+            {/* Quick Section Jump Pills (click or keys 1..9) */}
+            {viewMode === "presentation" && sectionJumpTargets.length > 1 && (
+              <div className="px-3 pb-2 flex items-center gap-1 flex-wrap shrink-0 border-b border-border/50">
+                {sectionJumpTargets.map((sec, sIdx) => {
+                  const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
+                  const isCurrentSection =
+                    activeSlideObj?.section?.trim().toLowerCase() === sec.label.toLowerCase();
+                  return (
+                    <button
+                      key={`${sec.label}-${sec.slideIndex}`}
+                      type="button"
+                      onClick={() => handleProjectSlide(sec.slideIndex)}
+                      title={`Saltar a ${sec.label}${sIdx < 9 ? ` (tecla ${sIdx + 1})` : ""}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                        isCurrentSection
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "bg-muted/70 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
                     >
-                      <RotateCcw className="h-3 w-3" />
-                    </Button>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant={autoplayActive ? "default" : "outline"}
-                    className="h-6 px-2 text-[11px]"
-                    onClick={() => setAutoplayActive(!autoplayActive)}
-                  >
-                    {autoplayActive ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                    Auto
-                  </Button>
-                  {canEdit && (
-                    <>
-                      <Button
-                        size="icon"
-                        variant={recordingTimings ? "destructive" : "outline"}
-                        className="h-6 w-6"
-                        title={recordingTimings ? "Guardar tiempos" : "Grabar tiempos"}
-                        onClick={handleToggleRecordTimings}
-                      >
-                        <Timer className="h-3 w-3" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        className="h-6 w-6"
-                        title="Adjuntar audio local"
-                        onClick={() => void handleAttachMedia("audio")}
-                      >
-                        <Upload className="h-3 w-3" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        className="h-6 w-6"
-                        title="Adjuntar video local"
-                        onClick={() => void handleAttachMedia("video")}
-                      >
-                        <Film className="h-3 w-3" />
-                      </Button>
-                    </>
-                  )}
-                </div>
+                      {sIdx < 9 && (
+                        <span className="text-[9.5px] font-mono opacity-75">{sIdx + 1}</span>
+                      )}
+                      <span className="truncate max-w-[90px]">{sec.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            )}
 
             {/* Scrollable Slides List / Simple ChordPro View */}
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
@@ -1923,31 +1644,87 @@ export const HymnalWorkspace: React.FC = () => {
               ) : (
                 songSlides.map((slide, idx) => {
                   const isLive =
-                    liveSource === "song" && liveSlides[liveIndex]?.id === slide.id;
+                    isThisSongLive && liveSlides[liveIndex]?.id === slide.id;
+                  const defaultAutoSecs =
+                    preferences.autoplaySeconds > 0 ? preferences.autoplaySeconds : 8;
+                  const hasCustomDuration =
+                    slide.durationSeconds != null && slide.durationSeconds > 0;
+                  const effectiveSecs = hasCustomDuration
+                    ? Math.round(slide.durationSeconds!)
+                    : defaultAutoSecs;
+                  const showCountdown =
+                    isLive && autoplayActive && autoplayRemainingSeconds != null;
                   return (
                     <button
                       key={slide.id}
                       data-hymnal-slide-index={idx}
                       type="button"
                       onClick={() => handleProjectSlide(idx)}
+                      onContextMenu={(e) =>
+                        openContextMenu(
+                          e,
+                          [
+                            {
+                              label: "Proyectar esta diapositiva",
+                              icon: <Play />,
+                              onSelect: () => handleProjectSlide(idx),
+                            },
+                            {
+                              label: "Ir a la primera diapositiva",
+                              icon: <RotateCcw />,
+                              disabled: idx === 0,
+                              onSelect: () => handleProjectSlide(0),
+                            },
+                            { type: "separator" },
+                            {
+                              label: "Copiar texto de la diapositiva",
+                              icon: <Copy />,
+                              onSelect: async () => {
+                                try {
+                                  await navigator.clipboard.writeText(slide.text);
+                                  notifySuccess("Texto copiado", "Letra de la diapositiva copiada.");
+                                } catch {
+                                  // ignore
+                                }
+                              },
+                            },
+                          ],
+                          `${idx + 1}. ${slide.kind === "cover" ? "Portada" : slide.section || "Letra"}`
+                        )
+                      }
                       className={`w-full text-left rounded-xl border p-3 transition-all ${
                         isLive
                           ? "border-primary bg-primary/10 ring-2 ring-primary/35 shadow-sm"
                           : "border-border/80 bg-background/60 hover:border-primary/50 hover:bg-accent/40"
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center justify-between mb-1.5 gap-2">
                         <Badge variant={isLive ? "default" : "secondary"}>
                           {idx + 1}. {slide.kind === "cover" ? "Portada" : slide.section || "Letra"}
                         </Badge>
-                        {slide.durationSeconds && (
-                          <span className="text-[10px] text-muted-foreground font-mono">
-                            {slide.durationSeconds}s
-                          </span>
-                        )}
+                        <span
+                          title={
+                            showCountdown
+                              ? "Tiempo restante en modo automático"
+                              : hasCustomDuration
+                                ? "Tiempo grabado para esta diapositiva"
+                                : "Tiempo por defecto del modo automático"
+                          }
+                          className={`text-[10px] font-mono tabular-nums ${
+                            showCountdown
+                              ? "font-bold text-primary"
+                              : hasCustomDuration
+                                ? "text-foreground/80 font-medium"
+                                : "text-muted-foreground/75"
+                          }`}
+                        >
+                          {showCountdown
+                            ? `${autoplayRemainingSeconds}s / ${effectiveSecs}s`
+                            : `${effectiveSecs}s`}
+                        </span>
                       </div>
                       <div className="text-xs whitespace-pre-line line-clamp-4 leading-relaxed">
-                        {slide.text}
+                        {renderAccentedText(slide.text, hymnalInternalStyle.accentColor)}
                       </div>
                     </button>
                   );
@@ -2125,6 +1902,82 @@ export const HymnalWorkspace: React.FC = () => {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* YouTube / Web Video URL Modal */}
+      <Dialog open={youtubeModalOpen} onOpenChange={setYoutubeModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Youtube className="h-4 w-4 text-red-500" />
+              Vincular URL de YouTube
+            </DialogTitle>
+            <DialogDescription>
+              Pega el enlace de YouTube para reproducirlo en los visores desde esta canción.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!activeSong) return;
+              setSavingYoutube(true);
+              try {
+                const updated = await api.setSongVideoUrl(
+                  activeSong.uuid,
+                  youtubeUrlDraft.trim() || null
+                );
+                setActiveSong(updated);
+                setYoutubeModalOpen(false);
+                notifySuccess(
+                  youtubeUrlDraft.trim() ? "YouTube vinculado" : "Enlace eliminado",
+                  activeSong.title
+                );
+              } catch (err) {
+                showErrorDialog("No se pudo guardar la URL", err);
+              } finally {
+                setSavingYoutube(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium block">URL del video</label>
+              <Input
+                leftIcon={<Link2 />}
+                type="url"
+                value={youtubeUrlDraft}
+                onChange={(e) => setYoutubeUrlDraft(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=..."
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setYoutubeModalOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={savingYoutube}>
+                <Save className="h-4 w-4" />
+                {savingYoutube ? "Guardando..." : "Guardar enlace"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <SongBatchImportDialog
+        open={batchImportOpen}
+        onOpenChange={setBatchImportOpen}
+        existingSongs={songs}
+        languages={languages}
+        tones={tones}
+        onImported={async () => {
+          await refreshSongs();
+          await refreshCatalogs();
+        }}
+      />
     </div>
   );
 };

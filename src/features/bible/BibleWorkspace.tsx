@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, BookOpenText, ExternalLink, Layers, LocateFixed, Plus, Search, Star, Trash2, X } from "lucide-react";
+import { BookOpen, BookOpenText, Copy, ExternalLink, Layers, LocateFixed, Play, Plus, Search, Star, Trash2, X } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { applySlideLineFormatting, buildBibleVerseSlides } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
@@ -33,6 +33,7 @@ import { ShortcutKbd } from "@/components/ui/kbd";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { openContextMenu } from "@/components/ui/context-menu";
 import type { BibleBook, BibleFavorite, BibleVerse, BibleVersion, PresentationSlide } from "@/types/models";
 
 interface ChapterSlideEntry {
@@ -279,6 +280,8 @@ export const BibleWorkspace: React.FC = () => {
 
   const activeEntry = activeChapterSlideIdx >= 0 ? chapterEntries[activeChapterSlideIdx] ?? null : null;
 
+  const lastRecordedVerseKeyRef = useRef<string>("");
+
   const handleProjectChapterSlide = (slideIdx: number) => {
     if (chapterEntries.length === 0) return;
     const clamped = Math.max(0, Math.min(slideIdx, chapterEntries.length - 1));
@@ -286,6 +289,15 @@ export const BibleWorkspace: React.FC = () => {
     if (activeReading) {
       lastRestoredReadingRef.current = `${activeReading.id}:${entry.verse.bibleCode}:${entry.verse.bookIndex}:${entry.verse.chapter}:${entry.verse.verse}`;
       updateBibleReading(activeReading.id, { selectedVerse: entry.verse.verse });
+    }
+    const verseKey = `${entry.verse.bibleCode}:${entry.verse.bookIndex}:${entry.verse.chapter}:${entry.verse.verse}`;
+    if (lastRecordedVerseKeyRef.current !== verseKey) {
+      lastRecordedVerseKeyRef.current = verseKey;
+      void api.recordUserActivity(
+        "verse",
+        verseKey,
+        `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verse.verse} (${entry.verse.bibleCode})`
+      );
     }
     projectSlides("bible", chapterSlides, clamped, {
       songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
@@ -618,6 +630,16 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const onCloseActiveItem = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail;
+      if (tab !== "bible" || !activeReading) return;
+      handleCloseActiveReadingToEmpty();
+    };
+    window.addEventListener("himnario:close-active-item", onCloseActiveItem);
+    return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
+  }, [activeReading, isThisChapterLive]);
+
   const handleCloseActiveReadingToEmpty = () => {
     if (activeReading) {
       closeBibleReading(activeReading.id);
@@ -900,6 +922,30 @@ export const BibleWorkspace: React.FC = () => {
                       setActiveBibleReadingId(reading.id);
                       setSearchResults([]);
                     }}
+                    onContextMenu={(e) =>
+                      openContextMenu(
+                        e,
+                        [
+                          {
+                            label: "Abrir lectura",
+                            icon: <BookOpen />,
+                            onSelect: () => {
+                              lastRestoredReadingRef.current = null;
+                              setActiveBibleReadingId(reading.id);
+                              setSearchResults([]);
+                            },
+                          },
+                          { type: "separator" },
+                          {
+                            label: "Cerrar lectura",
+                            icon: <X />,
+                            destructive: true,
+                            onSelect: () => closeBibleReading(reading.id),
+                          },
+                        ],
+                        title
+                      )
+                    }
                     onKeyDown={(e) => {
                       if (e.target !== e.currentTarget) return;
                       if (e.key === "Enter" || e.key === " ") {
@@ -1025,7 +1071,7 @@ export const BibleWorkspace: React.FC = () => {
               </div>
             </CardHeader>
 
-            <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] divide-x divide-border/70 overflow-hidden">
+            <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
               {/* LEFT PANE: Local Live Projection Preview + Bible Projection Controls */}
               <div className="min-h-0 overflow-y-auto text-xs">
                 <LocalVisorStage
@@ -1109,8 +1155,8 @@ export const BibleWorkspace: React.FC = () => {
               </div>
 
               {/* RIGHT PANE: Verses (Slides) of Active Reading */}
-              <div className="min-h-0 flex flex-col overflow-hidden bg-muted/15">
-                <div className="px-3.5 py-2 border-b bg-muted/30 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-h-0 flex flex-col overflow-hidden">
+                <div className="px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
                     <span className="text-xs font-semibold truncate">Versículos</span>
@@ -1156,6 +1202,44 @@ export const BibleWorkspace: React.FC = () => {
                           tabIndex={0}
                           aria-selected={selected}
                           onClick={() => handleProjectChapterSlide(slideIdx)}
+                          onContextMenu={(e) =>
+                            openContextMenu(
+                              e,
+                              [
+                                {
+                                  label: "Proyectar versículo",
+                                  icon: <Play />,
+                                  onSelect: () => handleProjectChapterSlide(slideIdx),
+                                },
+                                {
+                                  label: isFavorite ? "Quitar de favoritos" : "Guardar en favoritos",
+                                  icon: (
+                                    <Star
+                                      className={
+                                        isFavorite ? "fill-amber-400 text-amber-400" : ""
+                                      }
+                                    />
+                                  ),
+                                  onSelect: () => void handleToggleFavorite(v),
+                                },
+                                { type: "separator" },
+                                {
+                                  label: "Copiar versículo",
+                                  icon: <Copy />,
+                                  onSelect: async () => {
+                                    try {
+                                      const refLabel = `${entry.slide.title || ""} (${v.bibleCode})`.trim();
+                                      await navigator.clipboard.writeText(`${refLabel}\n${v.text}`);
+                                      notifySuccess("Versículo copiado", refLabel);
+                                    } catch {
+                                      // ignore
+                                    }
+                                  },
+                                },
+                              ],
+                              entry.slide.title || `Versículo ${entry.verseLabel}`
+                            )
+                          }
                           onKeyDown={(e) => {
                             if (e.target !== e.currentTarget) return;
                             if (e.key === "Enter" || e.key === " ") {

@@ -336,14 +336,42 @@ export interface BibleFavorite {
   createdAt: string;
 }
 
+export type SetlistItemType = "song" | "bible" | "alert";
+
 export interface SetlistItem {
   uuid: string;
   setlistUuid: string;
   sortOrder: number;
-  songUuid: string;
+  itemType: SetlistItemType;
+  songUuid?: string | null;
   songTitle: string;
+  sourceSubtitle?: string | null;
   toneName?: string | null;
   transposeSemitones: number;
+  bibleCode?: string | null;
+  bibleBookIndex?: number | null;
+  bibleBookName?: string | null;
+  bibleChapter?: number | null;
+  bibleVerseStart?: number | null;
+  bibleVerseEnd?: number | null;
+  alertUuid?: string | null;
+  alertBody?: string | null;
+  notes?: string | null;
+}
+
+export interface SetlistItemInput {
+  itemType: SetlistItemType;
+  songUuid?: string | null;
+  transposeSemitones?: number;
+  bibleCode?: string | null;
+  bibleBookIndex?: number | null;
+  bibleBookName?: string | null;
+  bibleChapter?: number | null;
+  bibleVerseStart?: number | null;
+  bibleVerseEnd?: number | null;
+  alertUuid?: string | null;
+  titleSnapshot?: string | null;
+  bodySnapshot?: string | null;
   notes?: string | null;
 }
 
@@ -537,6 +565,44 @@ export interface PresentationSlide {
 
 export type ProjectionPanicMode = "normal" | "blackout" | "clear_text" | "screensaver";
 
+export interface LiveMediaOverlay {
+  songUuid: string;
+  kind: "video" | "youtube";
+  /** Resolved local asset URL (video) or original YouTube URL (youtube) */
+  url: string;
+  label: string;
+  playing: boolean;
+  muted: boolean;
+  /** Volume from 0.0 to 1.0 */
+  volume: number;
+  currentTime: number;
+  seekVersion: number;
+  playOnAllVisors: boolean;
+  externalProjectorOpen: boolean;
+}
+
+export interface LiveLowerThird {
+  text: string;
+  active: boolean;
+}
+
+export interface LiveCountdown {
+  label: string;
+  targetEpochMs: number;
+  active: boolean;
+}
+
+export interface LiveNextSetlistItem {
+  title: string;
+  tone?: string | null;
+  itemType: "song" | "bible" | "alert";
+}
+
+export interface LiveScreensaverLogo {
+  dataUrl: string;
+  position: "center" | "bottom-right" | "top-left";
+}
+
 export interface LiveProjectionPayload {
   source: "song" | "bible" | "alert" | "none";
   panicMode: ProjectionPanicMode;
@@ -549,5 +615,10 @@ export interface LiveProjectionPayload {
   songTone?: string | null;
   maxCharsPerLine?: number;
   maxLinesPerSlide?: number;
+  mediaOverlay?: LiveMediaOverlay | null;
+  lowerThird?: LiveLowerThird | null;
+  countdown?: LiveCountdown | null;
+  screensaverLogo?: LiveScreensaverLogo | null;
+  nextSetlistItem?: LiveNextSetlistItem | null;
   preferences: ProjectorPreferences;
 }

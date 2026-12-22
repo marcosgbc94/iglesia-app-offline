@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Bell,
+  Copy,
   CopyPlus,
   EyeOff,
   MoreVertical,
   Plus,
-  Radio,
   Save,
   Search,
   Send,
@@ -15,6 +15,7 @@ import {
 import { api } from "@/lib/tauriApi";
 import { applySlideLineFormatting } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
+import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
@@ -28,6 +29,7 @@ import { InputGroupAddon } from "@/components/ui/input-group";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { EmptyState } from "@/components/ui/empty-state";
+import { openContextMenu } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +40,7 @@ import {
 import type { Alert, PresentationSlide } from "@/types/models";
 
 export const AlertsWorkspace: React.FC = () => {
+  const { selectedAlertUuid, setSelectedAlertUuid } = useAppStore();
   const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
   const {
     slides: liveSlides,
@@ -82,6 +85,20 @@ export const AlertsWorkspace: React.FC = () => {
   useEffect(() => {
     void loadAlerts();
   }, []);
+
+  // Sync external navigation to a specific alert (e.g. from Setlists)
+  useEffect(() => {
+    if (!selectedAlertUuid) return;
+    const found = alerts.find((a) => a.uuid === selectedAlertUuid);
+    if (found) {
+      setSelectedUuid(found.uuid);
+      setIsComposingNew(false);
+      setDraftTitle(found.title);
+      setDraftText(found.text);
+      setPreviewSlideIndex(0);
+      setSelectedAlertUuid(null);
+    }
+  }, [selectedAlertUuid, alerts]);
 
   const selectedAlert = useMemo(
     () => alerts.find((a) => a.uuid === selectedUuid) ?? null,
@@ -201,12 +218,32 @@ export const AlertsWorkspace: React.FC = () => {
   };
 
   const handleCloseEditor = () => {
+    const projState = useProjectionStore.getState();
+    const closingIdPrefix = `alert-${selectedUuid ?? "draft"}`;
+    const isProjectedAlert =
+      projState.source === "alert" &&
+      (isThisAlertLive ||
+        projState.slides[0]?.id === closingIdPrefix ||
+        projState.slides[0]?.id?.startsWith(`${closingIdPrefix}::`));
+    if (isProjectedAlert) {
+      projState.clearScreen();
+    }
     setSelectedUuid(null);
     setIsComposingNew(false);
     setDraftTitle("");
     setDraftText("");
     setPreviewSlideIndex(0);
   };
+
+  useEffect(() => {
+    const onCloseActiveItem = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail;
+      if (tab !== "alerts" || !hasActiveEditor) return;
+      handleCloseEditor();
+    };
+    window.addEventListener("himnario:close-active-item", onCloseActiveItem);
+    return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
+  }, [hasActiveEditor]);
 
   const handleProjectNow = async (override?: { id: string; title: string; text: string }) => {
     const targetTitle = override ? override.title : draftTitle;
@@ -402,6 +439,56 @@ export const AlertsWorkspace: React.FC = () => {
                       handleSelectAlert(alert);
                     }
                   }}
+                  onContextMenu={(e) =>
+                    openContextMenu(
+                      e,
+                      [
+                        {
+                          label: "Abrir alerta",
+                          icon: <Bell />,
+                          onSelect: () => handleSelectAlert(alert),
+                        },
+                        {
+                          label: "Proyectar ahora",
+                          icon: <Send />,
+                          onSelect: () => {
+                            handleSelectAlert(alert);
+                            handleProjectNow({
+                              id: alert.uuid,
+                              title: alert.title,
+                              text: alert.text,
+                            });
+                          },
+                        },
+                        { type: "separator" },
+                        {
+                          label: "Duplicar alerta",
+                          icon: <CopyPlus />,
+                          onSelect: () => handleDuplicateAlert(alert),
+                        },
+                        {
+                          label: "Copiar texto",
+                          icon: <Copy />,
+                          onSelect: async () => {
+                            try {
+                              await navigator.clipboard.writeText(`${alert.title}\n${alert.text}`);
+                              notifySuccess("Alerta copiada", `"${alert.title}" copiada al portapapeles.`);
+                            } catch {
+                              // ignore
+                            }
+                          },
+                        },
+                        { type: "separator" },
+                        {
+                          label: "Eliminar alerta",
+                          icon: <Trash2 />,
+                          destructive: true,
+                          onSelect: () => void handleDeleteAlert(alert),
+                        },
+                      ],
+                      alert.title
+                    )
+                  }
                   className={`group rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-start justify-between gap-2 border ${
                     active
                       ? "bg-primary/15 border-primary/35 shadow-sm"
@@ -522,7 +609,7 @@ export const AlertsWorkspace: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {isThisAlertLive ? (
+              {isThisAlertLive && (
                 <Button
                   type="button"
                   size="sm"
@@ -531,16 +618,6 @@ export const AlertsWorkspace: React.FC = () => {
                   onClick={clearScreen}
                 >
                   <EyeOff className="h-3.5 w-3.5" /> Quitar de pantalla
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-7 px-2.5 text-[11px]"
-                  disabled={draftSlides.length === 0}
-                  onClick={() => handleProjectNow()}
-                >
-                  <Radio className="h-3.5 w-3.5" /> Proyectar
                 </Button>
               )}
 
@@ -557,7 +634,7 @@ export const AlertsWorkspace: React.FC = () => {
             </div>
           </CardHeader>
 
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,18vw,350px)] divide-x divide-border/70 overflow-hidden">
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
             {/* LEFT/CENTER: Edge-to-edge Local Visor + Quick Style Controls (identical to Hymnal & Bible) */}
             <div className="min-h-0 overflow-y-auto text-xs">
               <LocalVisorStage
@@ -607,21 +684,19 @@ export const AlertsWorkspace: React.FC = () => {
             </div>
 
             {/* RIGHT: Alert Content Editor */}
-            <div className="min-h-0 flex flex-col overflow-hidden bg-muted/15">
-              <div className="px-4 py-2.5 border-b border-border/60 flex items-center justify-between">
-                <span className="text-xs font-semibold">Contenido de la alerta</span>
-                {isDirty && (
-                  <Badge variant="outline" className="text-[10px]">
-                    Sin guardar
-                  </Badge>
-                )}
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+            <div className="min-h-0 flex flex-col overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-3.5 pb-4 space-y-3.5">
                 <div className="space-y-1.5">
-                  <Label htmlFor="alert-title" className="text-xs">
-                    Título *
-                  </Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="alert-title" className="text-xs">
+                      Título *
+                    </Label>
+                    {isDirty && (
+                      <Badge variant="outline" className="text-[10px]">
+                        Sin guardar
+                      </Badge>
+                    )}
+                  </div>
                   <Input
                     id="alert-title"
                     leftIcon={<Bell />}
@@ -650,7 +725,7 @@ export const AlertsWorkspace: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 border-t border-border/60 bg-background/60 space-y-2 shrink-0">
+              <div className="p-3.5 space-y-2 shrink-0">
                 <Button
                   type="button"
                   size="sm"

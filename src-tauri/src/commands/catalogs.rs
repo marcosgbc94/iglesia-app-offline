@@ -245,3 +245,37 @@ pub fn reset_system_parameters(state: State<'_, AppState>) -> AppResult<Vec<Syst
 pub fn get_dashboard_stats(state: State<'_, AppState>) -> AppResult<DashboardStats> {
     state.with_session(|conn, user| catalog::get_dashboard_stats(conn, user))
 }
+
+#[tauri::command]
+pub fn record_user_activity(
+    state: State<'_, AppState>,
+    kind: String,
+    reference_id: String,
+    label: String,
+) -> AppResult<()> {
+    state.with_session(|conn, user| {
+        catalog::record_user_activity(conn, user, &kind, &reference_id, &label)
+    })
+}
+
+#[tauri::command]
+pub fn get_user_daily_activity(
+    state: State<'_, AppState>,
+    user_uuid: Option<String>,
+    days: Option<i64>,
+) -> AppResult<catalog::UserDailyActivityStats> {
+    state.with_session(|conn, user| {
+        catalog::get_user_daily_activity(conn, user, user_uuid.as_deref(), days.unwrap_or(14))
+    })
+}
+
+#[tauri::command]
+pub fn get_user_daily_activity_detail(
+    state: State<'_, AppState>,
+    user_uuid: Option<String>,
+    date: String,
+) -> AppResult<catalog::DailyActivityDetail> {
+    state.with_session(|conn, user| {
+        catalog::get_user_daily_activity_detail(conn, user, user_uuid.as_deref(), &date)
+    })
+}

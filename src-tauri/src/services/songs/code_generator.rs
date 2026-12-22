@@ -14,7 +14,7 @@ pub fn extract_title_initial_letter(title: &str) -> char {
             return ch.to_ascii_uppercase();
         }
     }
-    'X'
+    '#'
 }
 
 /// Generates the next unique song code for the title's initial letter (e.g. `A0001`, `A0002`).
@@ -81,7 +81,8 @@ mod tests {
     fn extracts_initial_letter_ignoring_symbols_and_accents() {
         assert_eq!(extract_title_initial_letter("¡Ángel de Dios!"), 'A');
         assert_eq!(extract_title_initial_letter("¿Quién como Tú?"), 'Q');
-        assert_eq!(extract_title_initial_letter("12345"), 'X');
+        assert_eq!(extract_title_initial_letter("12345"), '#');
+        assert_eq!(extract_title_initial_letter("!!! ---"), '#');
     }
 
     #[test]
@@ -89,5 +90,7 @@ mod tests {
         let conn = DatabaseManager::in_memory().open_and_migrate().unwrap();
         let code1 = generate_unique_song_code(&conn, "¡Alabad!").unwrap();
         assert_eq!(code1, "A0001");
+        let code_num = generate_unique_song_code(&conn, "12345").unwrap();
+        assert_eq!(code_num, "#0001");
     }
 }

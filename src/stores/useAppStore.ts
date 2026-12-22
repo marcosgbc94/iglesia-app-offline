@@ -33,16 +33,19 @@ interface AppState {
   navHistory: ActiveNavTab[];
   navHistoryIndex: number;
   uiTheme: "light" | "dark" | "system";
-  // Parallel preserved state for Hymnal & Bible
+  // Parallel preserved state for Hymnal, Bible & Alerts
   selectedSongUuid: string | null;
+  selectedAlertUuid: string | null;
   bibleReadings: OpenBibleReading[];
   activeBibleReadingId: string | null;
   stylesInitialModule: "hymnal" | "bible" | "alerts" | "screensaver";
   stylesInitialTarget: "internal" | "projector" | "stage";
+  navigationGuard: ((proceed: () => void) => void) | null;
 
   setSession: (user: User | null, church?: ChurchConfig | null) => void;
   setChurch: (church: ChurchConfig | null) => void;
   setCloudSyncEnabled: (enabled: boolean) => void;
+  setNavigationGuard: (guard: ((proceed: () => void) => void) | null) => void;
   setActiveTab: (tab: ActiveNavTab) => void;
   openStylesFor: (
     module: "hymnal" | "bible" | "alerts" | "screensaver",
@@ -53,13 +56,14 @@ interface AppState {
   resetNavHistory: (initialTab?: ActiveNavTab) => void;
   setUiTheme: (theme: "light" | "dark" | "system") => void;
   setSelectedSongUuid: (uuid: string | null) => void;
+  setSelectedAlertUuid: (uuid: string | null) => void;
   openBibleReading: (reading: OpenBibleReading) => void;
   updateBibleReading: (id: string, patch: Partial<OpenBibleReading>) => void;
   closeBibleReading: (id: string) => void;
   setActiveBibleReadingId: (id: string | null) => void;
 }
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   activeUser: null,
   church: null,
   cloudSyncEnabled: false,
@@ -68,65 +72,132 @@ export const useAppStore = create<AppState>((set) => ({
   navHistoryIndex: 0,
   uiTheme: "dark",
   selectedSongUuid: null,
+  selectedAlertUuid: null,
   bibleReadings: [],
   activeBibleReadingId: null,
   stylesInitialModule: "hymnal",
   stylesInitialTarget: "projector",
+  navigationGuard: null,
 
   setSession: (user, church) =>
-    set((state) => ({
-      activeUser: user,
-      church: church !== undefined ? church : state.church,
-    })),
+    set((state) => {
+      const userChanged = state.activeUser?.uuid !== (user?.uuid ?? undefined);
+      if (!user || userChanged) {
+        return {
+          activeUser: user,
+          church: church !== undefined ? church : state.church,
+          selectedSongUuid: null,
+          selectedAlertUuid: null,
+          bibleReadings: [],
+          activeBibleReadingId: null,
+          activeTab: "hymnal",
+          navHistory: ["hymnal"],
+          navHistoryIndex: 0,
+          navigationGuard: null,
+        };
+      }
+      return {
+        activeUser: user,
+        church: church !== undefined ? church : state.church,
+      };
+    }),
 
   setChurch: (church) => set({ church }),
   setCloudSyncEnabled: (enabled) => set({ cloudSyncEnabled: enabled }),
-  setActiveTab: (tab) =>
-    set((state) => {
-      if (tab === state.activeTab) return state;
-      const truncated = state.navHistory.slice(0, state.navHistoryIndex + 1);
-      const nextHistory = [...truncated, tab].slice(-50);
-      return {
-        activeTab: tab,
-        navHistory: nextHistory,
-        navHistoryIndex: nextHistory.length - 1,
-      };
-    }),
+  setNavigationGuard: (guard) => set({ navigationGuard: guard }),
+  setActiveTab: (tab) => {
+    const state = get();
+    if (tab === state.activeTab) return;
+    const doNavigate = () =>
+      set((s) => {
+        if (tab === s.activeTab) return s;
+        const truncated = s.navHistory.slice(0, s.navHistoryIndex + 1);
+        const nextHistory = [...truncated, tab].slice(-50);
+        return {
+          activeTab: tab,
+          navHistory: nextHistory,
+          navHistoryIndex: nextHistory.length - 1,
+        };
+      });
+    if (state.navigationGuard) {
+      state.navigationGuard(() => {
+        set({ navigationGuard: null });
+        doNavigate();
+      });
+      return;
+    }
+    doNavigate();
+  },
 
-  openStylesFor: (module, target = "internal") =>
-    set((state) => {
-      const nextHistory =
-        state.activeTab === "styles"
-          ? state.navHistory
-          : [...state.navHistory.slice(0, state.navHistoryIndex + 1), "styles" as ActiveNavTab].slice(-50);
-      return {
-        stylesInitialModule: module,
-        stylesInitialTarget: target,
-        activeTab: "styles",
-        navHistory: nextHistory,
-        navHistoryIndex: nextHistory.length - 1,
-      };
-    }),
+  openStylesFor: (module, target = "internal") => {
+    const state = get();
+    const doNavigate = () =>
+      set((s) => {
+        const nextHistory =
+          s.activeTab === "styles"
+            ? s.navHistory
+            : [...s.navHistory.slice(0, s.navHistoryIndex + 1), "styles" as ActiveNavTab].slice(-50);
+        return {
+          stylesInitialModule: module,
+          stylesInitialTarget: target,
+          activeTab: "styles",
+          navHistory: nextHistory,
+          navHistoryIndex: nextHistory.length - 1,
+        };
+      });
+    if (state.navigationGuard && state.activeTab !== "styles") {
+      state.navigationGuard(() => {
+        set({ navigationGuard: null });
+        doNavigate();
+      });
+      return;
+    }
+    doNavigate();
+  },
 
-  goBack: () =>
-    set((state) => {
-      if (state.navHistoryIndex <= 0) return state;
-      const nextIndex = state.navHistoryIndex - 1;
-      return {
-        navHistoryIndex: nextIndex,
-        activeTab: state.navHistory[nextIndex],
-      };
-    }),
+  goBack: () => {
+    const state = get();
+    if (state.navHistoryIndex <= 0) return;
+    const doNavigate = () =>
+      set((s) => {
+        if (s.navHistoryIndex <= 0) return s;
+        const nextIndex = s.navHistoryIndex - 1;
+        return {
+          navHistoryIndex: nextIndex,
+          activeTab: s.navHistory[nextIndex],
+        };
+      });
+    if (state.navigationGuard) {
+      state.navigationGuard(() => {
+        set({ navigationGuard: null });
+        doNavigate();
+      });
+      return;
+    }
+    doNavigate();
+  },
 
-  goForward: () =>
-    set((state) => {
-      if (state.navHistoryIndex >= state.navHistory.length - 1) return state;
-      const nextIndex = state.navHistoryIndex + 1;
-      return {
-        navHistoryIndex: nextIndex,
-        activeTab: state.navHistory[nextIndex],
-      };
-    }),
+  goForward: () => {
+    const state = get();
+    if (state.navHistoryIndex >= state.navHistory.length - 1) return;
+    const doNavigate = () =>
+      set((s) => {
+        if (s.navHistoryIndex >= s.navHistory.length - 1) return s;
+        const nextIndex = s.navHistoryIndex + 1;
+        return {
+          navHistoryIndex: nextIndex,
+          activeTab: s.navHistory[nextIndex],
+        };
+      });
+    if (state.navigationGuard) {
+      state.navigationGuard(() => {
+        set({ navigationGuard: null });
+        doNavigate();
+      });
+      return;
+    }
+    doNavigate();
+  },
 
   resetNavHistory: (initialTab = "hymnal") =>
     set({
@@ -136,12 +207,18 @@ export const useAppStore = create<AppState>((set) => ({
     }),
   setUiTheme: (theme) => set({ uiTheme: theme }),
   setSelectedSongUuid: (uuid) => set({ selectedSongUuid: uuid }),
+  setSelectedAlertUuid: (uuid) => set({ selectedAlertUuid: uuid }),
 
   openBibleReading: (reading) =>
     set((state) => {
       const existing = state.bibleReadings.find((r) => r.id === reading.id);
       if (existing) {
-        return { activeBibleReadingId: existing.id };
+        return {
+          bibleReadings: state.bibleReadings.map((r) =>
+            r.id === reading.id ? { ...r, ...reading } : r
+          ),
+          activeBibleReadingId: existing.id,
+        };
       }
       const next = [...state.bibleReadings, reading];
       return { bibleReadings: next, activeBibleReadingId: reading.id };

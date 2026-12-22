@@ -33,6 +33,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatLocalDateTimeEs, formatRelativeTimeEs } from "@/lib/utils";
@@ -365,7 +366,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         subtitle={meta.pageSubtitle}
       />
 
-      <div className="flex-1 grid grid-cols-[340px_1fr] gap-6 overflow-hidden">
+      <div className="flex-1 grid grid-cols-[clamp(320px,24vw,440px)_minmax(0,1fr)] gap-6 overflow-hidden">
       {/* LEFT: Floating Add-Only Container (shadcn/ui Card) */}
       <aside className="order-1 h-full overflow-y-auto">
         <Card>
@@ -553,6 +554,36 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
               return (
                 <div
                   key={item.uuid}
+                  onContextMenu={(e) => {
+                    const items: ContextMenuEntry[] = showDeleted
+                      ? [
+                          {
+                            label: "Restaurar registro",
+                            icon: <RotateCcw />,
+                            onSelect: () => void handleRestore(item),
+                          },
+                        ]
+                      : [
+                          {
+                            label: "Editar",
+                            icon: <SquarePen />,
+                            onSelect: () => openEditModal(item),
+                          },
+                          {
+                            label: item.active ? "Desactivar" : "Activar",
+                            icon: <History />,
+                            onSelect: () => void handleToggleActive(item, !item.active),
+                          },
+                          { type: "separator" },
+                          {
+                            label: "Eliminar",
+                            icon: <Trash2 />,
+                            destructive: true,
+                            onSelect: () => void handleDelete(item),
+                          },
+                        ];
+                    openContextMenu(e, items, isTag ? `#${item.name}` : item.name);
+                  }}
                   className="grid grid-cols-[1fr_100px_140px_90px] items-center px-5 py-3 hover:bg-accent/40 transition-colors"
                 >
                   {/* NAME */}

@@ -3,6 +3,7 @@ import { api } from "@/lib/tauriApi";
 
 export type ShortcutActionId =
   | "focus_search"
+  | "close_active_item"
   | "next_slide"
   | "prev_slide"
   | "toggle_autoplay"
@@ -34,6 +35,13 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     description: "Activa el campo de búsqueda visible en la pantalla actual",
     category: "Búsqueda y Navegación",
     defaultCombo: "Mod+B",
+  },
+  {
+    id: "close_active_item",
+    label: "Cerrar elemento abierto",
+    description: "Cierra la canción, lectura bíblica o alerta abierta en la pantalla actual",
+    category: "Búsqueda y Navegación",
+    defaultCombo: "Escape",
   },
   {
     id: "nav_hymnal",

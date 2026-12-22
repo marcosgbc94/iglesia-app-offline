@@ -31,13 +31,27 @@ pub fn run() {
                 .document_dir()
                 .unwrap_or_else(|_| app_data_dir.clone())
                 .join("HimnarioBiblioteca");
+            let default_logs_dir = app
+                .path()
+                .document_dir()
+                .unwrap_or_else(|_| app_data_dir.clone())
+                .join("HimnarioLogs");
 
             let manager = DatabaseManager::new(db_path.clone(), backup_dir);
             let conn = manager
                 .open_and_migrate()
                 .expect("Failed to initialize SQLite database");
 
-            app.manage(AppState::new(conn, db_path, bibles_dir, default_media_dir));
+            let state = AppState::new(conn, db_path, bibles_dir, default_media_dir, default_logs_dir);
+            if let Ok(logs_dir) = state.with_db(|c| Ok(state.resolve_logs_dir(c))) {
+                let _ = crate::services::log_service::append_log(
+                    &logs_dir,
+                    "INFO",
+                    "startup",
+                    "Himnario Desktop iniciado y base de datos SQLite lista.",
+                );
+            }
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -67,6 +81,8 @@ pub fn run() {
             commands::remove_song_media,
             commands::get_media_library_usage,
             commands::open_media_library_folder,
+            commands::resolve_song_media_path,
+            commands::set_song_video_url,
             commands::list_bibles,
             commands::list_bible_books,
             commands::get_bible_chapter,
@@ -83,8 +99,11 @@ pub fn run() {
             commands::delete_alert,
             commands::list_setlists,
             commands::save_setlist,
+            commands::duplicate_setlist,
             commands::delete_setlist,
             commands::export_setlist_whatsapp,
+            commands::export_setlist_pdf,
+            commands::print_current_window,
             commands::list_song_types,
             commands::save_song_type,
             commands::delete_song_type,
@@ -118,6 +137,9 @@ pub fn run() {
             commands::save_system_parameters,
             commands::reset_system_parameters,
             commands::get_dashboard_stats,
+            commands::record_user_activity,
+            commands::get_user_daily_activity,
+            commands::get_user_daily_activity_detail,
             commands::export_backup,
             commands::import_backup,
             commands::list_monitors,
@@ -128,6 +150,15 @@ pub fn run() {
             commands::get_display_windows_status,
             commands::broadcast_projection_state,
             commands::broadcast_scroll_sync,
+            commands::start_remote_server,
+            commands::stop_remote_server,
+            commands::get_remote_server_status,
+            commands::check_database_integrity,
+            commands::write_app_log,
+            commands::get_logs_info,
+            commands::set_logs_directory,
+            commands::open_logs_folder,
+            commands::clear_old_logs,
             commands::get_sync_status,
             commands::exit_app,
         ])

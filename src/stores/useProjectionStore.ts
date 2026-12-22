@@ -1,12 +1,26 @@
 import { create } from "zustand";
 import { api } from "@/lib/tauriApi";
 import type {
+  LiveCountdown,
+  LiveLowerThird,
+  LiveMediaOverlay,
+  LiveNextSetlistItem,
   LiveProjectionPayload,
+  LiveScreensaverLogo,
   PresentationSlide,
   ProjectionPanicMode,
   ProjectorPreferences,
   ProjectorStylePreset,
+  SetlistItem,
 } from "@/types/models";
+
+export interface SetlistPlaybackContext {
+  setlistUuid: string;
+  setlistName: string;
+  items: SetlistItem[];
+  activeIndex: number;
+  onNavigateItem: (index: number, startAtEnd?: boolean) => void | Promise<void>;
+}
 
 export const DEFAULT_PREFERENCES: ProjectorPreferences = {
   userUuid: "default",
@@ -48,6 +62,24 @@ export const DEFAULT_PREFERENCES: ProjectorPreferences = {
   updatedAt: new Date().toISOString(),
 };
 
+function loadSavedScreensaverLogo(): LiveScreensaverLogo | null {
+  try {
+    const raw = window.localStorage.getItem("himnario.church.screensaverLogo");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LiveScreensaverLogo>;
+    if (typeof parsed.dataUrl === "string" && parsed.dataUrl.startsWith("data:image/")) {
+      const pos =
+        parsed.position === "bottom-right" || parsed.position === "top-left"
+          ? parsed.position
+          : "center";
+      return { dataUrl: parsed.dataUrl, position: pos };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 interface ProjectionState {
   source: "song" | "bible" | "alert" | "none";
   slides: PresentationSlide[];
@@ -60,23 +92,43 @@ interface ProjectionState {
   projectorOpen: boolean;
   stageOpen: boolean;
   autoplayActive: boolean;
+  autoplayRemainingSeconds: number | null;
   scrollRatio: number;
   quickQueue: { uuid: string; title: string }[];
   customStyles: ProjectorStylePreset[];
   customStylesLoaded: boolean;
   maxCharsPerLine: number;
   maxLinesPerSlide: number;
+  playMediaOnAllVisors: boolean;
+  mediaOverlay: LiveMediaOverlay | null;
+  lowerThird: LiveLowerThird | null;
+  countdown: LiveCountdown | null;
+  screensaverLogo: LiveScreensaverLogo | null;
+  setlistPlayback: SetlistPlaybackContext | null;
 
   setPreferences: (prefs: ProjectorPreferences) => void;
   setSlideLineLimits: (maxCharsPerLine: number, maxLinesPerSlide: number) => void;
+  setPlayMediaOnAllVisors: (enabled: boolean) => void;
+  setMediaOverlay: (overlay: LiveMediaOverlay | null) => void;
+  updateMediaOverlay: (patch: Partial<LiveMediaOverlay>) => void;
+  clearMediaOverlay: () => void;
+  setLowerThird: (lowerThird: LiveLowerThird | null) => void;
+  setCountdown: (countdown: LiveCountdown | null) => void;
+  setScreensaverLogo: (logo: LiveScreensaverLogo | null) => void;
   loadCustomStyles: (force?: boolean) => Promise<void>;
   setCustomStyles: (styles: ProjectorStylePreset[]) => void;
   setDisplayStatus: (projectorOpen: boolean, stageOpen: boolean) => void;
+  setSetlistPlayback: (ctx: SetlistPlaybackContext | null) => void;
   projectSlides: (
     source: "song" | "bible" | "alert",
     slides: PresentationSlide[],
     startIndex?: number,
-    meta?: { songTitle?: string | null; songTone?: string | null; transposeSemitones?: number }
+    meta?: {
+      songTitle?: string | null;
+      songTone?: string | null;
+      transposeSemitones?: number;
+      preserveSetlistPlayback?: boolean;
+    }
   ) => void;
   goToSlide: (index: number) => void;
   nextSlide: () => void;
@@ -86,6 +138,7 @@ interface ProjectionState {
   clearScreen: () => void;
   setTransposeSemitones: (semitones: number) => void;
   setAutoplayActive: (active: boolean) => void;
+  setAutoplayRemainingSeconds: (seconds: number | null) => void;
   setScrollRatio: (ratio: number) => void;
   addToQuickQueue: (song: { uuid: string; title: string }) => void;
   removeFromQuickQueue: (uuid: string) => void;
@@ -106,12 +159,19 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   projectorOpen: false,
   stageOpen: false,
   autoplayActive: false,
+  autoplayRemainingSeconds: null,
   scrollRatio: 0,
   quickQueue: [],
   customStyles: [],
   customStylesLoaded: false,
   maxCharsPerLine: 30,
   maxLinesPerSlide: 5,
+  playMediaOnAllVisors: false,
+  mediaOverlay: null,
+  lowerThird: null,
+  countdown: null,
+  screensaverLogo: loadSavedScreensaverLogo(),
+  setlistPlayback: null,
 
   setPreferences: (prefs) => {
     set({ preferences: prefs });
@@ -123,6 +183,69 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     const lines = Math.max(2, Math.min(20, Math.round(maxLinesPerSlide || 5)));
     if (get().maxCharsPerLine === chars && get().maxLinesPerSlide === lines) return;
     set({ maxCharsPerLine: chars, maxLinesPerSlide: lines });
+    get().broadcastNow();
+  },
+
+  setPlayMediaOnAllVisors: (enabled) => {
+    const prev = get().playMediaOnAllVisors;
+    if (prev === enabled) return;
+    const currentOverlay = get().mediaOverlay;
+    set({
+      playMediaOnAllVisors: enabled,
+      mediaOverlay: currentOverlay ? { ...currentOverlay, playOnAllVisors: enabled } : null,
+    });
+    get().broadcastNow();
+  },
+
+  setMediaOverlay: (overlay) => {
+    const state = get();
+    set({
+      mediaOverlay: overlay
+        ? {
+            ...overlay,
+            playOnAllVisors: state.playMediaOnAllVisors,
+            externalProjectorOpen: state.projectorOpen,
+          }
+        : null,
+      panicMode: overlay ? "normal" : state.panicMode,
+    });
+    get().broadcastNow();
+  },
+
+  updateMediaOverlay: (patch) => {
+    const current = get().mediaOverlay;
+    if (!current) return;
+    set({ mediaOverlay: { ...current, ...patch } });
+    get().broadcastNow();
+  },
+
+  clearMediaOverlay: () => {
+    if (!get().mediaOverlay) return;
+    set({ mediaOverlay: null });
+    get().broadcastNow();
+  },
+
+  setLowerThird: (lowerThird) => {
+    set({ lowerThird });
+    get().broadcastNow();
+  },
+
+  setCountdown: (countdown) => {
+    set({ countdown });
+    get().broadcastNow();
+  },
+
+  setScreensaverLogo: (logo) => {
+    try {
+      if (logo) {
+        window.localStorage.setItem("himnario.church.screensaverLogo", JSON.stringify(logo));
+      } else {
+        window.localStorage.removeItem("himnario.church.screensaverLogo");
+      }
+    } catch {
+      // ignore storage errors
+    }
+    set({ screensaverLogo: logo });
     get().broadcastNow();
   },
 
@@ -138,7 +261,21 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   setCustomStyles: (styles) => set({ customStyles: styles, customStylesLoaded: true }),
 
-  setDisplayStatus: (projectorOpen, stageOpen) => set({ projectorOpen, stageOpen }),
+  setDisplayStatus: (projectorOpen, stageOpen) => {
+    const currentOverlay = get().mediaOverlay;
+    set({
+      projectorOpen,
+      stageOpen,
+      ...(currentOverlay
+        ? { mediaOverlay: { ...currentOverlay, externalProjectorOpen: projectorOpen } }
+        : {}),
+    });
+    if (currentOverlay) {
+      get().broadcastNow();
+    }
+  },
+
+  setSetlistPlayback: (ctx) => set({ setlistPlayback: ctx }),
 
   projectSlides: (source, slides, startIndex = 0, meta) => {
     const clampedIndex = Math.max(0, Math.min(startIndex, Math.max(0, slides.length - 1)));
@@ -151,6 +288,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       songTitle: meta?.songTitle ?? null,
       songTone: meta?.songTone ?? null,
       transposeSemitones: meta?.transposeSemitones ?? get().transposeSemitones,
+      ...(meta?.preserveSetlistPlayback ? {} : { setlistPlayback: null }),
     });
     get().broadcastNow();
   },
@@ -164,11 +302,16 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   },
 
   nextSlide: () => {
-    const { slides, slideIndex, preferences } = get();
+    const { slides, slideIndex, preferences, setlistPlayback } = get();
     if (slides.length === 0) return;
     if (slideIndex + 1 < slides.length) {
       set({ slideIndex: slideIndex + 1, panicMode: "normal", scrollRatio: 0 });
       get().broadcastNow();
+    } else if (
+      setlistPlayback &&
+      setlistPlayback.activeIndex + 1 < setlistPlayback.items.length
+    ) {
+      void setlistPlayback.onNavigateItem(setlistPlayback.activeIndex + 1, false);
     } else if (preferences.loopEnabled) {
       set({ slideIndex: 0, panicMode: "normal", scrollRatio: 0 });
       get().broadcastNow();
@@ -178,11 +321,13 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   },
 
   prevSlide: () => {
-    const { slides, slideIndex } = get();
+    const { slides, slideIndex, setlistPlayback } = get();
     if (slides.length === 0) return;
     if (slideIndex > 0) {
       set({ slideIndex: slideIndex - 1, panicMode: "normal", scrollRatio: 0 });
       get().broadcastNow();
+    } else if (setlistPlayback && setlistPlayback.activeIndex > 0) {
+      void setlistPlayback.onNavigateItem(setlistPlayback.activeIndex - 1, true);
     }
   },
 
@@ -198,7 +343,13 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   },
 
   clearScreen: () => {
-    set({ panicMode: "screensaver", autoplayActive: false });
+    set({
+      panicMode: "screensaver",
+      slideIndex: 0,
+      autoplayActive: false,
+      mediaOverlay: null,
+      setlistPlayback: null,
+    });
     get().broadcastNow();
   },
 
@@ -208,7 +359,13 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     get().broadcastNow();
   },
 
-  setAutoplayActive: (active) => set({ autoplayActive: active }),
+  setAutoplayActive: (active) =>
+    set({
+      autoplayActive: active,
+      ...(active ? {} : { autoplayRemainingSeconds: null }),
+    }),
+
+  setAutoplayRemainingSeconds: (seconds) => set({ autoplayRemainingSeconds: seconds }),
 
   setScrollRatio: (ratio) => {
     const clamped = Math.max(0, Math.min(1, ratio));
@@ -230,6 +387,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   buildPayload: () => {
     const state = get();
+    const nextItem = computeNextSetlistItem(state.setlistPlayback);
     return {
       source: state.source,
       panicMode: state.panicMode,
@@ -242,6 +400,11 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       songTone: state.songTone,
       maxCharsPerLine: state.maxCharsPerLine,
       maxLinesPerSlide: state.maxLinesPerSlide,
+      mediaOverlay: state.mediaOverlay,
+      lowerThird: state.lowerThird,
+      countdown: state.countdown,
+      screensaverLogo: state.screensaverLogo,
+      nextSetlistItem: nextItem,
       preferences: state.preferences,
     };
   },
@@ -251,6 +414,19 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     void api.broadcastProjectionState(payload);
   },
 }));
+
+function computeNextSetlistItem(
+  ctx: SetlistPlaybackContext | null
+): LiveNextSetlistItem | null {
+  if (!ctx) return null;
+  const next = ctx.items[ctx.activeIndex + 1];
+  if (!next) return null;
+  return {
+    title: next.songTitle,
+    tone: next.toneName ?? null,
+    itemType: next.itemType,
+  };
+}
 
 /**
  * Single reactive selector for any internal preview canvas so Operator preview,
@@ -266,6 +442,11 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
   const songTone = useProjectionStore((s) => s.songTone);
   const maxCharsPerLine = useProjectionStore((s) => s.maxCharsPerLine);
   const maxLinesPerSlide = useProjectionStore((s) => s.maxLinesPerSlide);
+  const mediaOverlay = useProjectionStore((s) => s.mediaOverlay);
+  const lowerThird = useProjectionStore((s) => s.lowerThird);
+  const countdown = useProjectionStore((s) => s.countdown);
+  const screensaverLogo = useProjectionStore((s) => s.screensaverLogo);
+  const setlistPlayback = useProjectionStore((s) => s.setlistPlayback);
   const preferences = useProjectionStore((s) => s.preferences);
 
   return {
@@ -280,6 +461,11 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
     songTone,
     maxCharsPerLine,
     maxLinesPerSlide,
+    mediaOverlay,
+    lowerThird,
+    countdown,
+    screensaverLogo,
+    nextSetlistItem: computeNextSetlistItem(setlistPlayback),
     preferences,
   };
 }

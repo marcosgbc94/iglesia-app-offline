@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
+import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
@@ -260,14 +261,32 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                 ) : (
                   <div />
                 )}
-                {!isNonHymnalLive && currentSlide?.licenseRequired && currentSlide.footerCredits && (
-                  <div
-                    className={`truncate ${compact ? "text-[9px]" : "text-xs"}`}
-                    style={{ color: style.textColor, opacity: 0.6 }}
-                  >
-                    {currentSlide.footerCredits}
-                  </div>
-                )}
+                <div className="flex items-center gap-3 min-w-0">
+                  {payload.nextSetlistItem && (
+                    <div
+                      className={`inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 truncate ${
+                        compact ? "text-[9px]" : "text-xs"
+                      }`}
+                      style={{ color: style.accentColor }}
+                    >
+                      <span className="opacity-75 uppercase tracking-wider">Próximo:</span>
+                      <span className="font-semibold truncate">{payload.nextSetlistItem.title}</span>
+                      {payload.nextSetlistItem.tone && (
+                        <span className="font-mono font-bold shrink-0">
+                          ({payload.nextSetlistItem.tone})
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {!isNonHymnalLive && currentSlide?.licenseRequired && currentSlide.footerCredits && (
+                    <div
+                      className={`truncate ${compact ? "text-[9px]" : "text-xs"}`}
+                      style={{ color: style.textColor, opacity: 0.6 }}
+                    >
+                      {currentSlide.footerCredits}
+                    </div>
+                  )}
+                </div>
               </div>
               {style.showStageNextSlide && (
                 <div
@@ -280,6 +299,11 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {/* Local Video / YouTube Media Overlay (always muted on Stage Monitor) */}
+      {payload.mediaOverlay && panicMode === "normal" && (
+        <MediaOverlayPlayer overlay={payload.mediaOverlay} visorTarget="stage" />
       )}
     </div>
   );

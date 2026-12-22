@@ -1,6 +1,304 @@
-use crate::domain::{DashboardStats, RecentSongStat, StatBucket, TopSongStat, User};
+use crate::domain::{DashboardStats, RecentSongStat, StatBucket, TopSongStat, User, UserRole};
 use crate::error::AppResult;
-use rusqlite::Connection;
+use chrono::{Duration, Local, Utc};
+use rusqlite::{params, Connection};
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyActivityPoint {
+    pub date: String,
+    pub songs_opened: i64,
+    pub verses_opened: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyActivityDetailItem {
+    pub reference_id: String,
+    pub label: String,
+    pub count: i64,
+    pub last_opened_at: String,
+    pub extra: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyActivityDetail {
+    pub date: String,
+    pub user_uuid: String,
+    pub songs: Vec<DailyActivityDetailItem>,
+    pub chapters: Vec<DailyActivityDetailItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserDailyActivityStats {
+    pub user_uuid: String,
+    pub user_display_name: String,
+    pub total_songs_opened: i64,
+    pub total_verses_opened: i64,
+    pub days: Vec<DailyActivityPoint>,
+}
+
+pub fn ensure_user_activity_table(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS actividad_diaria_usuario (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            usuario_uuid TEXT NOT NULL,
+            fecha TEXT NOT NULL,
+            tipo TEXT NOT NULL CHECK (tipo IN ('cancion', 'versiculo')),
+            referencia_id TEXT NOT NULL,
+            etiqueta TEXT NOT NULL,
+            creado_en TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_actividad_usuario_fecha
+            ON actividad_diaria_usuario (usuario_uuid, fecha);
+        "#,
+    )?;
+    Ok(())
+}
+
+pub fn record_user_activity(
+    conn: &Connection,
+    actor: &User,
+    kind: &str,
+    reference_id: &str,
+    label: &str,
+) -> AppResult<()> {
+    ensure_user_activity_table(conn)?;
+    let db_kind = match kind.trim().to_ascii_lowercase().as_str() {
+        "verse" | "versiculo" | "bible" => "versiculo",
+        _ => "cancion",
+    };
+    let today = Local::now().format("%Y-%m-%d").to_string();
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        INSERT INTO actividad_diaria_usuario (usuario_uuid, fecha, tipo, referencia_id, etiqueta, creado_en)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        "#,
+        params![actor.uuid, today, db_kind, reference_id, label, now],
+    )?;
+    Ok(())
+}
+
+/// Returns per-day songs & verses opened for a user over the last `days_count` days.
+/// Non-admin users can ONLY query their own activity; administrators can query any user
+/// (defaulting to themselves when `requested_user_uuid` is None).
+pub fn get_user_daily_activity(
+    conn: &Connection,
+    actor: &User,
+    requested_user_uuid: Option<&str>,
+    days_count: i64,
+) -> AppResult<UserDailyActivityStats> {
+    ensure_user_activity_table(conn)?;
+
+    let target_uuid = if actor.role == UserRole::Administrator {
+        requested_user_uuid
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&actor.uuid)
+            .to_string()
+    } else {
+        actor.uuid.clone()
+    };
+
+    let target_name: String = conn
+        .query_row(
+            "SELECT nombre_mostrar FROM usuarios WHERE uuid = ?1",
+            params![target_uuid],
+            |row| row.get(0),
+        )
+        .unwrap_or_else(|_| actor.display_name.clone());
+
+    let clamped_days = days_count.clamp(1, 90);
+    let today = Local::now().date_naive();
+    let start_date = today - Duration::days(clamped_days - 1);
+    let start_str = start_date.format("%Y-%m-%d").to_string();
+
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT fecha,
+               SUM(CASE WHEN tipo = 'cancion' THEN 1 ELSE 0 END) AS canciones,
+               SUM(CASE WHEN tipo = 'versiculo' THEN 1 ELSE 0 END) AS versiculos
+        FROM actividad_diaria_usuario
+        WHERE usuario_uuid = ?1 AND fecha >= ?2
+        GROUP BY fecha
+        ORDER BY fecha ASC
+        "#,
+    )?;
+
+    let mut by_date = std::collections::HashMap::<String, (i64, i64)>::new();
+    let rows = stmt.query_map(params![target_uuid, start_str], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, i64>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (date, songs, verses) = row?;
+        by_date.insert(date, (songs, verses));
+    }
+
+    let mut days = Vec::with_capacity(clamped_days as usize);
+    let mut total_songs_opened = 0i64;
+    let mut total_verses_opened = 0i64;
+
+    for offset in 0..clamped_days {
+        let d = (start_date + Duration::days(offset))
+            .format("%Y-%m-%d")
+            .to_string();
+        let (songs, verses) = by_date.get(&d).copied().unwrap_or((0, 0));
+        total_songs_opened += songs;
+        total_verses_opened += verses;
+        days.push(DailyActivityPoint {
+            date: d,
+            songs_opened: songs,
+            verses_opened: verses,
+        });
+    }
+
+    Ok(UserDailyActivityStats {
+        user_uuid: target_uuid,
+        user_display_name: target_name,
+        total_songs_opened,
+        total_verses_opened,
+        days,
+    })
+}
+
+/// Returns the detailed list of songs opened and Bible chapters opened on a specific `YYYY-MM-DD` date.
+pub fn get_user_daily_activity_detail(
+    conn: &Connection,
+    actor: &User,
+    requested_user_uuid: Option<&str>,
+    date: &str,
+) -> AppResult<DailyActivityDetail> {
+    ensure_user_activity_table(conn)?;
+
+    let target_uuid = if actor.role == UserRole::Administrator {
+        requested_user_uuid
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&actor.uuid)
+            .to_string()
+    } else {
+        actor.uuid.clone()
+    };
+
+    let mut song_stmt = conn.prepare(
+        r#"
+        SELECT referencia_id, MAX(etiqueta) AS etiqueta, COUNT(1) AS cnt, MAX(creado_en) AS last_at
+        FROM actividad_diaria_usuario
+        WHERE usuario_uuid = ?1 AND fecha = ?2 AND tipo = 'cancion'
+        GROUP BY referencia_id
+        ORDER BY last_at DESC
+        "#,
+    )?;
+    let songs = song_stmt
+        .query_map(params![target_uuid, date], |row| {
+            Ok(DailyActivityDetailItem {
+                reference_id: row.get(0)?,
+                label: row.get(1)?,
+                count: row.get(2)?,
+                last_opened_at: row.get(3)?,
+                extra: None,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut verse_stmt = conn.prepare(
+        r#"
+        SELECT referencia_id, etiqueta, creado_en
+        FROM actividad_diaria_usuario
+        WHERE usuario_uuid = ?1 AND fecha = ?2 AND tipo = 'versiculo'
+        ORDER BY creado_en DESC
+        "#,
+    )?;
+    let raw_verses = verse_stmt
+        .query_map(params![target_uuid, date], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // Group opened verses by chapter: reference_id is "BIBLE:BOOK_IDX:CHAPTER:VERSE"
+    let mut chapter_order: Vec<String> = Vec::new();
+    let mut chapter_map: std::collections::HashMap<
+        String,
+        (String, i64, String, Vec<String>),
+    > = std::collections::HashMap::new();
+
+    for (ref_id, label, created_at) in raw_verses {
+        let parts: Vec<&str> = ref_id.split(':').collect();
+        let (chapter_key, chapter_label, verse_num) = if parts.len() >= 4 {
+            let key = format!("{}:{}:{}", parts[0], parts[1], parts[2]);
+            // label looks like "Juan 3:16 (RV1909)" -> strip ":16" to get "Juan 3 (RV1909)"
+            let ch_label = if let Some(colon_pos) = label.rfind(':') {
+                let before = &label[..colon_pos];
+                let after = &label[colon_pos + 1..];
+                let suffix = after
+                    .find(' ')
+                    .map(|sp| &after[sp..])
+                    .unwrap_or("");
+                format!("{before}{suffix}")
+            } else {
+                label.clone()
+            };
+            (key, ch_label, Some(parts[3].to_string()))
+        } else {
+            (ref_id.clone(), label.clone(), None)
+        };
+
+        let entry = chapter_map.entry(chapter_key.clone()).or_insert_with(|| {
+            chapter_order.push(chapter_key.clone());
+            (chapter_label, 0, created_at.clone(), Vec::new())
+        });
+        entry.1 += 1;
+        if created_at > entry.2 {
+            entry.2 = created_at;
+        }
+        if let Some(v) = verse_num {
+            if !entry.3.contains(&v) {
+                entry.3.push(v);
+            }
+        }
+    }
+
+    let chapters = chapter_order
+        .into_iter()
+        .filter_map(|key| {
+            chapter_map.remove(&key).map(|(label, count, last_opened_at, mut verses)| {
+                verses.sort_by_key(|v| v.parse::<u32>().unwrap_or(0));
+                let extra = if verses.is_empty() {
+                    None
+                } else {
+                    Some(format!("v. {}", verses.join(", ")))
+                };
+                DailyActivityDetailItem {
+                    reference_id: key,
+                    label,
+                    count,
+                    last_opened_at,
+                    extra,
+                }
+            })
+        })
+        .collect();
+
+    Ok(DailyActivityDetail {
+        date: date.to_string(),
+        user_uuid: target_uuid,
+        songs,
+        chapters,
+    })
+}
 
 /// Returns scoped stats for Viewer / "Mi Iglesia" and full stats for Editor / Administrator.
 pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<DashboardStats> {
@@ -165,4 +463,56 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         total_local_media_bytes,
         total_users,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::DatabaseManager;
+
+    fn make_user(uuid: &str, role: UserRole) -> User {
+        User {
+            uuid: uuid.to_string(),
+            username: uuid.to_string(),
+            first_name: Some("User".into()),
+            last_name: Some(uuid.to_string()),
+            mother_last_name: None,
+            display_name: format!("User {uuid}"),
+            role,
+            is_church_account: false,
+            has_password: true,
+            active: true,
+            updated_at: "2026-01-01T00:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn records_daily_activity_and_enforces_admin_vs_user_scope() {
+        let conn = DatabaseManager::in_memory().open_and_migrate().unwrap();
+        let admin = make_user("u-admin", UserRole::Administrator);
+        let editor = make_user("u-editor", UserRole::Editor);
+
+        record_user_activity(&conn, &admin, "song", "s-1", "Sublime Gracia").unwrap();
+        record_user_activity(&conn, &admin, "verse", "RV1909:43:3:16", "Juan 3:16").unwrap();
+        record_user_activity(&conn, &editor, "song", "s-2", "Cuán Grande").unwrap();
+
+        // Admin defaults to self
+        let admin_self = get_user_daily_activity(&conn, &admin, None, 7).unwrap();
+        assert_eq!(admin_self.user_uuid, "u-admin");
+        assert_eq!(admin_self.total_songs_opened, 1);
+        assert_eq!(admin_self.total_verses_opened, 1);
+        assert_eq!(admin_self.days.len(), 7);
+
+        // Admin can inspect another user
+        let admin_viewing_editor =
+            get_user_daily_activity(&conn, &admin, Some("u-editor"), 7).unwrap();
+        assert_eq!(admin_viewing_editor.user_uuid, "u-editor");
+        assert_eq!(admin_viewing_editor.total_songs_opened, 1);
+        assert_eq!(admin_viewing_editor.total_verses_opened, 0);
+
+        // Non-admin is always restricted to own activity even if requesting another uuid
+        let editor_forced = get_user_daily_activity(&conn, &editor, Some("u-admin"), 7).unwrap();
+        assert_eq!(editor_forced.user_uuid, "u-editor");
+        assert_eq!(editor_forced.total_songs_opened, 1);
+    }
 }

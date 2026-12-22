@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { computeAutoFitFontSize, wrapTextByMaxChars } from "@/lib/slides";
 import { stripChords } from "@/lib/chordpro";
+import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
@@ -20,20 +21,30 @@ interface ProjectionCanvasProps {
 }
 
 /**
- * Renders lyric text with `/` repetition slashes highlighted in the accent color.
+ * Renders lyric text with inline `[TÍTULO]` markers (without raw brackets) and `/` repetition slashes
+ * highlighted in the user's configured accent color.
  */
-function renderAccentedText(text: string, accentColor: string): React.ReactNode {
+export function renderAccentedText(text: string, accentColor: string): React.ReactNode {
   const clean = stripChords(text);
-  const parts = clean.split(/(\/\/|\/)/g);
-  return parts.map((part, idx) =>
-    part === "/" || part === "//" ? (
-      <span key={idx} style={{ color: accentColor }}>
-        {part}
-      </span>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    )
-  );
+  const parts = clean.split(/(\[[^\]]+\]|\/+)/g);
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (part.startsWith("[") && part.endsWith("]") && part.length > 2) {
+      return (
+        <span key={idx} style={{ color: accentColor }} className="font-bold">
+          {part.slice(1, -1)}
+        </span>
+      );
+    }
+    if (/^\/+$/.test(part)) {
+      return (
+        <span key={idx} style={{ color: accentColor }}>
+          {part}
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
 }
 
 export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
@@ -49,6 +60,15 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   const textRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState({ width: 960, height: 540 });
   const [fittedFontPx, setFittedFontPx] = useState<number | null>(null);
+  const [countdownNow, setCountdownNow] = useState(() => Date.now());
+
+  // Tick every 500ms while countdown overlay is active on screensaver
+  useEffect(() => {
+    if (!payload.countdown?.active) return;
+    setCountdownNow(Date.now());
+    const id = window.setInterval(() => setCountdownNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [payload.countdown?.active, payload.countdown?.targetEpochMs]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -378,7 +398,12 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                       {currentSlide.subtitle}
                     </div>
                   )}
-                <div ref={textRef} style={textStyle}>
+                <div
+                  key={`${currentSlide.id}-${slideIndex}`}
+                  ref={textRef}
+                  style={textStyle}
+                  className="projection-slide-fade"
+                >
                   {renderAccentedText(displaySlideText, style.accentColor)}
                 </div>
               </div>
@@ -400,6 +425,105 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* Screensaver Church Logo */}
+      {panicMode === "screensaver" && payload.screensaverLogo?.dataUrl && (
+        payload.screensaverLogo.position === "center" ? (
+          !payload.countdown?.active && (
+            <img
+              src={payload.screensaverLogo.dataUrl}
+              alt="Logo iglesia"
+              className="relative z-10 max-h-[38%] max-w-[50%] object-contain drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
+            />
+          )
+        ) : (
+          <img
+            src={payload.screensaverLogo.dataUrl}
+            alt="Logo iglesia"
+            className={`absolute z-10 max-h-[16%] max-w-[22%] object-contain opacity-90 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] ${
+              payload.screensaverLogo.position === "top-left"
+                ? "top-[4%] left-[4%]"
+                : "bottom-[4%] right-[4%]"
+            }`}
+          />
+        )
+      )}
+
+      {/* Screensaver Countdown Timer */}
+      {panicMode === "screensaver" && payload.countdown?.active && (() => {
+        const remainingSec = Math.max(
+          0,
+          Math.ceil((payload.countdown.targetEpochMs - countdownNow) / 1000)
+        );
+        const hrs = Math.floor(remainingSec / 3600);
+        const mins = Math.floor((remainingSec % 3600) / 60);
+        const secs = remainingSec % 60;
+        const formatted =
+          hrs > 0
+            ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+            : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        const scale = dims.width / 1280;
+        return (
+          <div className="relative z-10 flex flex-col items-center justify-center text-center px-8 projection-slide-fade">
+            {payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
+              <img
+                src={payload.screensaverLogo.dataUrl}
+                alt="Logo iglesia"
+                className="max-h-[22vh] max-w-[32%] object-contain mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
+              />
+            )}
+            {payload.countdown.label.trim() && (
+              <div
+                style={{
+                  color: style.accentColor,
+                  fontSize: `${Math.max(14, Math.round(36 * scale))}px`,
+                }}
+                className="font-semibold tracking-wide uppercase mb-2 drop-shadow-md"
+              >
+                {payload.countdown.label}
+              </div>
+            )}
+            <div
+              style={{
+                color: style.textColor,
+                fontSize: `${Math.max(28, Math.round(112 * scale))}px`,
+                textShadow: "0 4px 20px rgba(0,0,0,0.65)",
+              }}
+              className="font-bold tabular-nums tracking-wider leading-none"
+            >
+              {formatted}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Lower Third / Non-intrusive Announcement Banner */}
+      {panicMode !== "blackout" &&
+        payload.lowerThird?.active &&
+        payload.lowerThird.text.trim() && (
+          <div
+            className="absolute inset-x-0 bottom-0 z-20 px-[4%] py-[2%] bg-black/80 backdrop-blur-md border-t border-white/15 flex items-center gap-3 projection-slide-fade"
+          >
+            <span
+              className="self-stretch w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: style.accentColor }}
+            />
+            <p
+              style={{
+                color: "#ffffff",
+                fontSize: `${Math.max(11, Math.round(28 * (dims.width / 1280)))}px`,
+              }}
+              className="font-semibold leading-snug truncate"
+            >
+              {payload.lowerThird.text}
+            </p>
+          </div>
+        )}
+
+      {/* Local Video / YouTube Media Overlay */}
+      {payload.mediaOverlay && panicMode === "normal" && (
+        <MediaOverlayPlayer overlay={payload.mediaOverlay} visorTarget={visorTarget} />
       )}
     </div>
   );

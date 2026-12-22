@@ -1,7 +1,9 @@
-use crate::domain::SongLocalMedia;
+use crate::domain::{Song, SongLocalMedia};
 use crate::error::{AppError, AppResult};
 use crate::media;
 use crate::state::AppState;
+use chrono::Utc;
+use rusqlite::params;
 use std::path::PathBuf;
 use tauri::State;
 
@@ -79,4 +81,37 @@ pub fn open_media_library_folder(state: State<'_, AppState>) -> AppResult<String
     }
 
     Ok(library_root.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn resolve_song_media_path(
+    state: State<'_, AppState>,
+    relative_path: String,
+) -> AppResult<String> {
+    state.with_session(|conn, user| {
+        let library_root = state.resolve_media_dir(conn, &user.uuid);
+        let full = media::resolve_safe_library_path(&library_root, &relative_path)?;
+        Ok(full.to_string_lossy().to_string())
+    })
+}
+
+#[tauri::command]
+pub fn set_song_video_url(
+    state: State<'_, AppState>,
+    song_uuid: String,
+    video_url: Option<String>,
+) -> AppResult<Song> {
+    state.with_editor(|conn, user| {
+        let clean = video_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE canciones SET video_url = ?1, modificado_por = ?2, fecha_modificacion = ?3, actualizado_en = ?3, estado_sincronizacion = 'pending' WHERE uuid = ?4",
+            params![clean, &user.uuid, &now, &song_uuid],
+        )?;
+        crate::services::songs::get_song_by_uuid(conn, user, &song_uuid)
+    })
 }

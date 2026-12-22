@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/stores/useAppStore";
+import { useProjectionStore } from "@/stores/useProjectionStore";
 import { SetupWizard } from "@/features/auth/SetupWizard";
 import { LoginScreen } from "@/features/auth/LoginScreen";
 import { OperatorShell } from "@/app/OperatorShell";
@@ -113,6 +114,8 @@ const OperatorEntry: React.FC = () => {
     <OperatorShell
       onLockSession={async () => {
         await api.logoutUser();
+        useProjectionStore.getState().clearScreen();
+        useProjectionStore.getState().clearQuickQueue();
         setSession(null);
         await loadBootStatus();
       }}

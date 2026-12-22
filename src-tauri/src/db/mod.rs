@@ -52,6 +52,14 @@ impl DatabaseManager {
         conn.pragma_update(None, "busy_timeout", 5000)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
 
+        // Fast SQLite integrity check on open
+        let quick_check: String = conn
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .unwrap_or_else(|_| "error".to_string());
+        if quick_check != "ok" {
+            eprintln!("[himnario-db] WARNING: SQLite quick_check reported: {quick_check}");
+        }
+
         let existing_version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if existing_version < CURRENT_SCHEMA_VERSION {
             self.create_rotating_pre_migration_backup()?;
@@ -67,6 +75,8 @@ impl DatabaseManager {
         ensure_system_parameters_table_and_seed(&conn)?;
         crate::services::alert_service::ensure_alerts_table_and_seed(&conn)?;
         crate::services::source_service::ensure_song_sources_tables_and_seed(&conn)?;
+        crate::services::setlist_service::ensure_setlist_mixed_items_schema(&conn)?;
+        crate::services::catalog::ensure_user_activity_table(&conn)?;
 
         Ok(conn)
     }

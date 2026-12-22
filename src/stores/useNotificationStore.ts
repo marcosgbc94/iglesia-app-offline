@@ -70,4 +70,8 @@ export function notifyWarning(title: string, description?: string): void {
 export function showErrorDialog(title: string, err: unknown): void {
   const description = err instanceof Error ? err.message : String(err);
   useNotificationStore.getState().openErrorDialog(title, description);
+  // Silently persist every user-facing error to the daily log file
+  void import("@/lib/tauriApi")
+    .then(({ api }) => api.writeAppLog("ERROR", "ui", `${title}: ${description}`))
+    .catch(() => {});
 }
