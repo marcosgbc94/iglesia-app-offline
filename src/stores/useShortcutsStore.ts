@@ -12,6 +12,7 @@ export type ShortcutActionId =
   | "clear_screen"
   | "toggle_projector"
   | "toggle_stage"
+  | "nav_dashboard"
   | "nav_hymnal"
   | "nav_bible"
   | "nav_alerts"
@@ -42,6 +43,13 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     description: "Cierra la canción, lectura bíblica o alerta abierta en la pantalla actual",
     category: "Búsqueda y Navegación",
     defaultCombo: "Escape",
+  },
+  {
+    id: "nav_dashboard",
+    label: "Ir a Inicio",
+    description: "Abre el panel de inicio / dashboard principal",
+    category: "Búsqueda y Navegación",
+    defaultCombo: "Alt+0",
   },
   {
     id: "nav_hymnal",

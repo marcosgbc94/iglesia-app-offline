@@ -9,7 +9,13 @@ import { ProjectorWindow } from "@/features/projector/ProjectorWindow";
 import { StageWindow } from "@/features/stage/StageWindow";
 import { GlobalConfirmDialog } from "@/components/ui/confirm-dialog";
 import { GlobalNotifications } from "@/components/ui/notifications";
-import { applyAccentPalette, getSavedAccentPalette } from "@/lib/theme";
+import {
+  applyAccentPalette,
+  applyCardGradients,
+  getSavedAccentPalette,
+  getSavedCardGradients,
+} from "@/lib/theme";
+import { initGlobalScrollFades } from "@/lib/scrollFade";
 import type { SetupStatus } from "@/types/models";
 
 export const App: React.FC = () => {
@@ -39,6 +45,8 @@ const OperatorEntry: React.FC = () => {
 
   useEffect(() => {
     applyAccentPalette(getSavedAccentPalette());
+    applyCardGradients(getSavedCardGradients());
+    return initGlobalScrollFades();
   }, []);
 
   // Apply the church account's chosen UI theme while on the Login / Setup screens

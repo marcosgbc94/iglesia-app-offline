@@ -11,6 +11,7 @@
 
     --background: 225 32% 95%;
     --workspace-surface: 225 35% 97%;
+    --side-pane: 240 100% 98.6%;
     --foreground: 224 42% 14%;
     --chrome: 0 0% 100%;
     --card: 0 0% 100%;
@@ -36,6 +37,7 @@
   .dark {
     --background: 228 28% 7%;
     --workspace-surface: 228 25% 9.2%;
+    --side-pane: 228 21% 18.5%;
     --foreground: 215 35% 96%;
     --chrome: 228 24% 11%;
     --card: 228 22% 14.5%;
@@ -116,17 +118,72 @@
     @apply rounded-2xl border bg-card shadow-sm overflow-hidden;
   }
   .surface-card-header {
-    @apply min-h-[60px] px-5 py-3 border-b flex items-center justify-between gap-4 shrink-0;
+    @apply min-h-[56px] px-5 pt-4 pb-2 flex items-center justify-between gap-4 shrink-0;
   }
   .surface-card-footer {
-    @apply px-5 py-3.5 border-t flex items-center justify-end gap-2 shrink-0;
+    @apply px-5 pb-4 pt-2 flex items-center justify-end gap-2 shrink-0;
   }
   .surface-table-header {
-    @apply px-5 py-2.5 border-b bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0;
+    @apply px-5 py-2.5 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0;
+  }
+  .surface-side-pane {
+    background-color: hsl(var(--side-pane));
+  }
+  .bg-shell-gradient {
+    background-image:
+      radial-gradient(ellipse 65% 50% at 0% 0%, hsl(var(--primary) / 0.09), transparent 68%),
+      radial-gradient(ellipse 55% 50% at 100% 100%, hsl(var(--primary) / 0.06), transparent 68%);
+  }
+  .dark .bg-shell-gradient {
+    background-image:
+      radial-gradient(ellipse 70% 55% at 0% 0%, hsl(var(--primary) / 0.13), transparent 68%),
+      radial-gradient(ellipse 60% 50% at 100% 100%, hsl(var(--primary) / 0.08), transparent 68%);
   }
   .icon-pill {
     @apply rounded-xl bg-primary/15 text-primary ring-1 ring-primary/20 flex items-center justify-center shrink-0;
   }
+}
+
+html.no-card-gradients .card-gradient {
+  background-image: none !important;
+  background-color: hsl(var(--card)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+html.no-card-gradients .bg-shell-gradient {
+  background-image: none !important;
+}
+
+html.no-card-gradients .card-glow-orb {
+  display: none !important;
+}
+
+/* Dynamic alpha scroll-fade masks (applied only when content actually overflows) */
+.scroll-fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black 18px, black 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, black 18px, black 100%);
+}
+
+.scroll-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, black 0px, black calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0px, black calc(100% - 22px), transparent 100%);
+}
+
+.scroll-fade-both {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    black 18px,
+    black calc(100% - 22px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    black 18px,
+    black calc(100% - 22px),
+    transparent 100%
+  );
 }
 
 /* Smooth shadcn/ui overlay & drawer animations (no external plugin required) */

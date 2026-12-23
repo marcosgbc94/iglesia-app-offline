@@ -383,7 +383,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   return (
     <>
       {/* Inline padded & rounded 16:9 local visor */}
-      <div className="px-3.5 pt-3.5 shrink-0">
+      <div className="px-3.5 pt-2.5 shrink-0">
         <div
           ref={inlineVisorRef}
           onContextMenu={handleVisorContextMenu}

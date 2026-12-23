@@ -43,7 +43,9 @@ import {
   ACCENT_PALETTES,
   LIVE_BAR_STYLES,
   applyAccentPalette,
+  applyCardGradients,
   getSavedAccentPalette,
+  getSavedCardGradients,
   getSavedLiveBarGlass,
   saveLiveBarGlass,
   type AccentPaletteId,
@@ -153,6 +155,7 @@ export const SettingsWorkspace: React.FC = () => {
   }, [recordingAction, setShortcutRecordingGlobal]);
   const [accentPalette, setAccentPalette] = useState<AccentPaletteId>(() => getSavedAccentPalette());
   const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
+  const [cardGradients, setCardGradients] = useState<boolean>(() => getSavedCardGradients());
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -184,6 +187,9 @@ export const SettingsWorkspace: React.FC = () => {
     recentLines: string[];
   } | null>(null);
   const [showLogViewer, setShowLogViewer] = useState(false);
+  const [licenseBibleDeleteTarget, setLicenseBibleDeleteTarget] = useState<BibleVersion | null>(null);
+  const [licenseBiblePassword, setLicenseBiblePassword] = useState("");
+  const [deletingLicensedBible, setDeletingLicensedBible] = useState(false);
 
   const refreshLogsInfo = async () => {
     try {
@@ -545,6 +551,22 @@ export const SettingsWorkspace: React.FC = () => {
                       onCheckedChange={(checked) => {
                         setLiveBarGlass(checked);
                         saveLiveBarGlass(checked);
+                      }}
+                    />
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
+                    <div>
+                      <div className="text-xs font-medium">Degradados y brillos en tarjetas</div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Aplica fondos degradados suaves y efectos de brillo en las tarjetas del sistema. Desactívalo para ahorrar recursos gráficos.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={cardGradients}
+                      onCheckedChange={(checked) => {
+                        setCardGradients(checked);
+                        applyCardGradients(checked);
                       }}
                     />
                   </div>
@@ -1555,16 +1577,16 @@ export const SettingsWorkspace: React.FC = () => {
                             onClick={async () => {
                               const isLicensed =
                                 !b.isPublicDomain || b.licenseType === "licenciada";
+                              if (isLicensed) {
+                                setLicenseBibleDeleteTarget(b);
+                                setLicenseBiblePassword("");
+                                return;
+                              }
                               const ok = await confirmAction({
-                                title: isLicensed
-                                  ? `¿Eliminar permanentemente la Biblia con licencia "${b.name}"?`
-                                  : `¿Eliminar permanentemente la Biblia "${b.name}"?`,
-                                description: isLicensed
-                                  ? "Esta acción borrará por completo todos los rastros de esta Biblia del equipo: su archivo JSON en bibles/licensed/, todos sus libros y versículos, el índice de búsqueda FTS5 y TODOS los favoritos guardados por los usuarios de esta versión. Esta operación es irreversible y asegura que no queden copias locales sin licencia."
-                                  : "Se eliminarán permanentemente el archivo JSON local, todos sus libros y versículos, el índice de búsqueda FTS5 y los favoritos guardados de esta versión. Esta acción no se puede deshacer.",
-                                confirmLabel: isLicensed
-                                  ? "Eliminar todo permanentemente"
-                                  : "Eliminar permanentemente",
+                                title: `¿Eliminar permanentemente la Biblia "${b.name}"?`,
+                                description:
+                                  "Se eliminarán permanentemente el archivo JSON local, todos sus libros y versículos, el índice de búsqueda FTS5 y los favoritos guardados de esta versión. Esta acción no se puede deshacer.",
+                                confirmLabel: "Eliminar permanentemente",
                                 variant: "destructive",
                               });
                               if (!ok) return;
@@ -2631,6 +2653,88 @@ export const SettingsWorkspace: React.FC = () => {
               </form>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL: Password-Protected Licensed Bible Permanent Deletion */}
+      <Dialog
+        open={Boolean(licenseBibleDeleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deletingLicensedBible) {
+            setLicenseBibleDeleteTarget(null);
+            setLicenseBiblePassword("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">
+              Eliminar definitivamente por licencia
+            </DialogTitle>
+            <DialogDescription>
+              Esta acción borrará irreversiblemente{" "}
+              <strong>
+                {licenseBibleDeleteTarget?.name} ({licenseBibleDeleteTarget?.code})
+              </strong>
+              , su archivo JSON local, todos sus versículos, índice FTS5 y favoritos. Ingresa tu
+              contraseña de Administrador para confirmar.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!licenseBibleDeleteTarget || !licenseBiblePassword.trim()) return;
+              setDeletingLicensedBible(true);
+              try {
+                const target = licenseBibleDeleteTarget;
+                await api.deleteBible(target.code, licenseBiblePassword);
+                const { bibleReadings, closeBibleReading } = useAppStore.getState();
+                for (const r of bibleReadings) {
+                  if (r.bibleCode === target.code) closeBibleReading(r.id);
+                }
+                setLicenseBibleDeleteTarget(null);
+                setLicenseBiblePassword("");
+                notifySuccess(
+                  "Biblia eliminada por licencia",
+                  `${target.name} y todos sus datos fueron eliminados permanentemente.`
+                );
+                await reloadAll();
+              } catch (err) {
+                showErrorDialog("No se pudo eliminar la Biblia", err);
+              } finally {
+                setDeletingLicensedBible(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="space-y-1.5">
+              <Label className="block text-xs">Contraseña de Administrador *</Label>
+              <Input
+                type="password"
+                autoFocus
+                value={licenseBiblePassword}
+                onChange={(e) => setLicenseBiblePassword(e.target.value)}
+                placeholder="Ingresa tu contraseña"
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLicenseBibleDeleteTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={deletingLicensedBible || !licenseBiblePassword.trim()}
+              >
+                {deletingLicensedBible ? "Eliminando..." : "Eliminar definitivamente"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

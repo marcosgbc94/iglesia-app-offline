@@ -16,5 +16,5 @@ pub fn save_alert(state: State<'_, AppState>, input: AlertInput) -> AppResult<Al
 
 #[tauri::command]
 pub fn delete_alert(state: State<'_, AppState>, alert_uuid: String) -> AppResult<()> {
-    state.with_session(|conn, _user| alert_service::delete_alert(conn, &alert_uuid))
+    state.with_session(|conn, user| alert_service::delete_alert(conn, user, &alert_uuid))
 }

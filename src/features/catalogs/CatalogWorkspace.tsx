@@ -366,9 +366,9 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         subtitle={meta.pageSubtitle}
       />
 
-      <div className="flex-1 grid grid-cols-[clamp(320px,24vw,440px)_minmax(0,1fr)] gap-6 overflow-hidden">
-      {/* LEFT: Floating Add-Only Container (shadcn/ui Card) */}
-      <aside className="order-1 h-full overflow-y-auto">
+      <div className="flex-1 grid grid-cols-[minmax(0,1fr)_clamp(320px,24vw,440px)] gap-6 overflow-hidden">
+      {/* RIGHT: Floating Add-Only Container (shadcn/ui Card) */}
+      <aside className="order-2 h-full overflow-y-auto">
         <Card>
           <form onSubmit={handleAddSubmit}>
             <CardHeader>
@@ -456,8 +456,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         </Card>
       </aside>
 
-      {/* RIGHT: Floating Table Card Container (shadcn/ui Card) */}
-      <Card className="order-2 h-full flex flex-col">
+      {/* LEFT: Floating Table Card Container (shadcn/ui Card) */}
+      <Card className="order-1 h-full flex flex-col">
         {/* Card Header: Title + count on left, pill search + Admin history icon on right */}
         <CardHeader>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -506,7 +506,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         </CardHeader>
 
         {/* Table Column Headers */}
-        <div className="grid grid-cols-[1fr_100px_140px_90px] items-center px-5 py-2.5 border-b bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
+        <div className="grid grid-cols-[1fr_100px_140px_90px] items-center px-5 py-2.5 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
           <div>Nombre</div>
           <div className="text-center">Canciones</div>
           <div className="text-center">Estado</div>

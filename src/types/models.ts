@@ -193,9 +193,13 @@ export interface Song {
   ccliSong?: string | null;
   videoUrl?: string | null;
   createdBy?: string | null;
+  createdByName?: string | null;
   createdAt: string;
   modifiedBy?: string | null;
+  modifiedByName?: string | null;
   modifiedAt: string;
+  deletedByName?: string | null;
+  deletedAt?: string | null;
   views: number;
   version: number;
   updatedAt: string;

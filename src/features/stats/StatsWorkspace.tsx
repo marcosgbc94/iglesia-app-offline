@@ -26,6 +26,14 @@ import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { DashboardStats, User } from "@/types/models";
 
 interface DailyActivityData {
@@ -214,70 +222,78 @@ export const StatsWorkspace: React.FC = () => {
           value={stats.totalSongs}
           subtitle="Vigentes y visibles"
           icon={<Music className="h-5 w-5" />}
-          accentClass="bg-primary/12 text-primary"
+          accentClass="bg-primary/20 text-primary ring-1 ring-primary/25"
+          gradientClass="border-primary/25 bg-gradient-to-br from-primary/18 via-card to-card"
+          glowClass="bg-primary/15"
         />
         <StatCard
           label="Tipos de Canción"
           value={stats.totalSongTypes}
           subtitle="Categorías activas"
           icon={<Layers className="h-5 w-5" />}
-          accentClass="bg-violet-500/12 text-violet-600 dark:text-violet-400"
+          accentClass="bg-violet-500/20 text-violet-500 ring-1 ring-violet-500/25"
+          gradientClass="border-violet-500/25 bg-gradient-to-br from-violet-500/18 via-card to-card"
+          glowClass="bg-violet-500/15"
         />
         <StatCard
           label="Autores / Intérpretes"
           value={stats.totalAuthors}
           subtitle="Registrados vigentes"
           icon={<Mic2 className="h-5 w-5" />}
-          accentClass="bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+          accentClass="bg-emerald-500/20 text-emerald-500 ring-1 ring-emerald-500/25"
+          gradientClass="border-emerald-500/25 bg-gradient-to-br from-emerald-500/18 via-card to-card"
+          glowClass="bg-emerald-500/15"
         />
         <StatCard
           label="Etiquetas (Tags)"
           value={stats.totalTags}
           subtitle="Tópicos vigentes"
           icon={<Tags className="h-5 w-5" />}
-          accentClass="bg-amber-500/12 text-amber-600 dark:text-amber-400"
+          accentClass="bg-amber-500/20 text-amber-500 ring-1 ring-amber-500/25"
+          gradientClass="border-amber-500/25 bg-gradient-to-br from-amber-500/18 via-card to-card"
+          glowClass="bg-amber-500/15"
         />
       </section>
 
       {/* Extended Management KPIs (Editor / Administrator only) */}
       {isElevated && (
         <section className="grid grid-cols-6 gap-3">
-          <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="card-gradient rounded-xl border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
             <div>
               <div className="text-[11px] text-muted-foreground">Borradores</div>
               <div className="text-base font-bold tabular-nums">{stats.draftSongs}</div>
             </div>
             <FileEdit className="h-4 w-4 text-amber-500/80" />
           </div>
-          <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="card-gradient rounded-xl border border-border/80 bg-gradient-to-br from-muted/60 via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
             <div>
               <div className="text-[11px] text-muted-foreground">Ocultas</div>
               <div className="text-base font-bold tabular-nums">{stats.hiddenSongs}</div>
             </div>
             <EyeOff className="h-4 w-4 text-muted-foreground" />
           </div>
-          <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="card-gradient rounded-xl border border-destructive/20 bg-gradient-to-br from-destructive/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
             <div>
               <div className="text-[11px] text-muted-foreground">En papelera</div>
               <div className="text-base font-bold tabular-nums">{stats.deletedSongs}</div>
             </div>
             <Trash2 className="h-4 w-4 text-destructive/80" />
           </div>
-          <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="card-gradient rounded-xl border border-primary/20 bg-gradient-to-br from-primary/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
             <div>
               <div className="text-[11px] text-muted-foreground">Listas de culto</div>
               <div className="text-base font-bold tabular-nums">{stats.totalSetlists}</div>
             </div>
             <ListMusic className="h-4 w-4 text-primary/80" />
           </div>
-          <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="card-gradient rounded-xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
             <div>
               <div className="text-[11px] text-muted-foreground">Perfiles</div>
               <div className="text-base font-bold tabular-nums">{stats.totalUsers}</div>
             </div>
             <Users className="h-4 w-4 text-emerald-500/80" />
           </div>
-          <div className="rounded-xl border bg-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="card-gradient rounded-xl border border-sky-500/20 bg-gradient-to-br from-sky-500/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
             <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground truncate">Multimedia</div>
               <div className="text-base font-bold tabular-nums truncate">
@@ -291,8 +307,8 @@ export const StatsWorkspace: React.FC = () => {
 
       {/* Charts Row: Donut Chart (Types) + Horizontal Bar Chart (Tones) */}
       <section className="grid grid-cols-2 gap-5">
-        <div className="rounded-2xl border bg-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 border-b flex items-center justify-between">
+        <div className="card-gradient rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <PieChart className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">Distribución por Tipo de Canción</h2>
@@ -317,8 +333,8 @@ export const StatsWorkspace: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border bg-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 border-b flex items-center justify-between">
+        <div className="card-gradient rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">Tonos Musicales Más Usados</h2>
@@ -345,8 +361,8 @@ export const StatsWorkspace: React.FC = () => {
       {/* Tables Row: Top 10 Projected + Recent Songs (matching CatalogWorkspace table cards) */}
       <section className="grid grid-cols-2 gap-5 pb-2">
         {/* Top 10 Projected */}
-        <div className="rounded-2xl border bg-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 border-b flex items-center justify-between">
+        <div className="card-gradient rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.07] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">Top 10 Más Proyectadas</h2>
@@ -355,7 +371,7 @@ export const StatsWorkspace: React.FC = () => {
               {stats.topSongs.length}
             </span>
           </div>
-          <div className="grid grid-cols-[44px_1fr_90px] px-5 py-2 border-b bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="grid grid-cols-[44px_1fr_90px] px-5 py-2 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             <div>#</div>
             <div>Canción</div>
             <div className="text-right">Vistas</div>
@@ -398,8 +414,8 @@ export const StatsWorkspace: React.FC = () => {
         </div>
 
         {/* Recent Songs */}
-        <div className="rounded-2xl border bg-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 border-b flex items-center justify-between">
+        <div className="card-gradient rounded-2xl border border-sky-500/20 bg-gradient-to-br from-sky-500/[0.07] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">Últimas Canciones Ingresadas</h2>
@@ -408,7 +424,7 @@ export const StatsWorkspace: React.FC = () => {
               {stats.recentSongs.length}
             </span>
           </div>
-          <div className="grid grid-cols-[1fr_110px] px-5 py-2 border-b bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="grid grid-cols-[1fr_110px] px-5 py-2 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             <div>Canción</div>
             <div className="text-right">Fecha</div>
           </div>
@@ -440,8 +456,8 @@ export const StatsWorkspace: React.FC = () => {
       </section>
 
       {/* Daily User Activity: Songs & Bible Verses Opened */}
-      <section className="rounded-2xl border bg-card shadow-sm flex flex-col overflow-hidden">
-        <div className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3">
+      <section className="card-gradient rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.09] via-card to-card shadow-sm flex flex-col overflow-hidden">
+        <div className="px-5 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <CalendarDays className="h-4 w-4 text-primary shrink-0" />
             <div className="min-w-0">
@@ -589,9 +605,7 @@ export const StatsWorkspace: React.FC = () => {
                         <button
                           key={row.date}
                           type="button"
-                          onClick={() =>
-                            setSelectedDay((prev) => (prev === row.date ? null : row.date))
-                          }
+                          onClick={() => setSelectedDay(row.date)}
                           className={`w-full grid grid-cols-[1fr_110px_110px] px-4 py-2 text-xs tabular-nums text-left transition-colors ${
                             isRowSelected
                               ? "bg-primary/15 font-semibold"
@@ -611,110 +625,6 @@ export const StatsWorkspace: React.FC = () => {
                   </div>
                 );
               })()}
-
-              {/* Selected Day Detailed View: Songs Opened & Bible Chapters Opened */}
-              {selectedDay && (
-                <div className="rounded-xl border border-primary/30 bg-muted/20 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-bold flex items-center gap-2">
-                      <CalendarDays className="h-3.5 w-3.5 text-primary" />
-                      <span>Detalle del día {selectedDay}</span>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-[11px] text-muted-foreground"
-                      onClick={() => setSelectedDay(null)}
-                    >
-                      Cerrar detalle
-                    </Button>
-                  </div>
-
-                  {loadingDayDetail ? (
-                    <div className="py-4 text-center text-xs text-muted-foreground">
-                      Cargando detalle...
-                    </div>
-                  ) : dayDetail ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {/* Songs opened that day */}
-                      <div className="rounded-lg border border-border/70 bg-card overflow-hidden">
-                        <div className="px-3 py-2 border-b bg-muted/40 flex items-center justify-between text-[11px] font-semibold">
-                          <span className="flex items-center gap-1.5">
-                            <Music className="h-3.5 w-3.5 text-primary" />
-                            Canciones abiertas
-                          </span>
-                          <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] tabular-nums">
-                            {dayDetail.songs.length}
-                          </span>
-                        </div>
-                        <div className="divide-y divide-border/50 max-h-44 overflow-y-auto">
-                          {dayDetail.songs.length === 0 ? (
-                            <div className="px-3 py-4 text-center text-[11px] text-muted-foreground">
-                              Sin canciones abiertas este día.
-                            </div>
-                          ) : (
-                            dayDetail.songs.map((s) => (
-                              <button
-                                key={s.referenceId}
-                                type="button"
-                                onClick={() => openSongInHymnal(s.referenceId)}
-                                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-accent/40 transition-colors"
-                              >
-                                <span className="truncate font-medium">{s.label}</span>
-                                <span className="text-[10.5px] text-muted-foreground tabular-nums shrink-0">
-                                  {s.count > 1 ? `${s.count}x` : "1x"}
-                                </span>
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Bible chapters opened that day */}
-                      <div className="rounded-lg border border-border/70 bg-card overflow-hidden">
-                        <div className="px-3 py-2 border-b bg-muted/40 flex items-center justify-between text-[11px] font-semibold">
-                          <span className="flex items-center gap-1.5">
-                            <BookOpen className="h-3.5 w-3.5 text-sky-500" />
-                            Capítulos bíblicos abiertos
-                          </span>
-                          <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] tabular-nums">
-                            {dayDetail.chapters.length}
-                          </span>
-                        </div>
-                        <div className="divide-y divide-border/50 max-h-44 overflow-y-auto">
-                          {dayDetail.chapters.length === 0 ? (
-                            <div className="px-3 py-4 text-center text-[11px] text-muted-foreground">
-                              Sin capítulos bíblicos abiertos este día.
-                            </div>
-                          ) : (
-                            dayDetail.chapters.map((ch) => (
-                              <button
-                                key={ch.referenceId}
-                                type="button"
-                                onClick={() => openChapterInBible(ch.referenceId, ch.label)}
-                                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-accent/40 transition-colors"
-                              >
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium">{ch.label}</div>
-                                  {ch.extra && (
-                                    <div className="text-[10.5px] text-muted-foreground truncate">
-                                      {ch.extra}
-                                    </div>
-                                  )}
-                                </div>
-                                <span className="text-[10.5px] text-sky-500 font-semibold tabular-nums shrink-0">
-                                  {ch.count} v.
-                                </span>
-                              </button>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              )}
             </>
           ) : (
             <div className="py-6 text-center text-xs text-muted-foreground">
@@ -723,6 +633,123 @@ export const StatsWorkspace: React.FC = () => {
           )}
         </div>
       </section>
+
+      {/* MODAL: Selected Day Detailed View (Songs & Bible Chapters Opened) */}
+      <Dialog
+        open={Boolean(selectedDay)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedDay(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary" />
+              Detalle del día {selectedDay}
+            </DialogTitle>
+            <DialogDescription>
+              {dailyActivity
+                ? `Canciones y capítulos bíblicos abiertos por ${dailyActivity.userDisplayName}.`
+                : "Canciones y capítulos bíblicos abiertos en la fecha seleccionada."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {loadingDayDetail ? (
+            <div className="py-8 text-center text-xs text-muted-foreground">
+              Cargando detalle...
+            </div>
+          ) : dayDetail ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Songs opened that day */}
+              <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                <div className="px-3 py-2 border-b bg-muted/40 flex items-center justify-between text-[11px] font-semibold">
+                  <span className="flex items-center gap-1.5">
+                    <Music className="h-3.5 w-3.5 text-primary" />
+                    Canciones abiertas
+                  </span>
+                  <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] tabular-nums">
+                    {dayDetail.songs.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-border/50 max-h-64 overflow-y-auto">
+                  {dayDetail.songs.length === 0 ? (
+                    <div className="px-3 py-6 text-center text-[11px] text-muted-foreground">
+                      Sin canciones abiertas este día.
+                    </div>
+                  ) : (
+                    dayDetail.songs.map((s) => (
+                      <button
+                        key={s.referenceId}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDay(null);
+                          openSongInHymnal(s.referenceId);
+                        }}
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left text-xs hover:bg-accent/40 transition-colors"
+                      >
+                        <span className="truncate font-medium">{s.label}</span>
+                        <span className="text-[10.5px] text-muted-foreground tabular-nums shrink-0">
+                          {s.count > 1 ? `${s.count}x` : "1x"}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Bible chapters opened that day */}
+              <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                <div className="px-3 py-2 border-b bg-muted/40 flex items-center justify-between text-[11px] font-semibold">
+                  <span className="flex items-center gap-1.5">
+                    <BookOpen className="h-3.5 w-3.5 text-sky-500" />
+                    Capítulos bíblicos abiertos
+                  </span>
+                  <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] tabular-nums">
+                    {dayDetail.chapters.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-border/50 max-h-64 overflow-y-auto">
+                  {dayDetail.chapters.length === 0 ? (
+                    <div className="px-3 py-6 text-center text-[11px] text-muted-foreground">
+                      Sin capítulos bíblicos abiertos este día.
+                    </div>
+                  ) : (
+                    dayDetail.chapters.map((ch) => (
+                      <button
+                        key={ch.referenceId}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDay(null);
+                          openChapterInBible(ch.referenceId, ch.label);
+                        }}
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left text-xs hover:bg-accent/40 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-medium">{ch.label}</div>
+                          {ch.extra && (
+                            <div className="text-[10.5px] text-muted-foreground truncate">
+                              {ch.extra}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-[10.5px] text-sky-500 font-semibold tabular-nums shrink-0">
+                          {ch.count} v.
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSelectedDay(null)}>
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

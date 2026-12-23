@@ -719,7 +719,7 @@ export const SetlistsWorkspace: React.FC = () => {
         }
       />
 
-      <div className="flex-1 min-h-0 grid grid-cols-[clamp(240px,18vw,360px)_minmax(0,1fr)_clamp(270px,20vw,400px)] gap-4 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-[clamp(250px,18vw,360px)_minmax(0,1fr)] gap-5 overflow-hidden">
         {/* LEFT CARD: Saved Setlists + Temporary Quick Queue */}
         <Card className="h-full min-h-0 flex flex-col overflow-hidden">
           <CardHeader className="flex-col items-stretch gap-2.5 py-3">
@@ -752,7 +752,7 @@ export const SetlistsWorkspace: React.FC = () => {
             />
           </CardHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
             {paginatedSetlists.length === 0 ? (
               <EmptyState
                 compact
@@ -830,10 +830,10 @@ export const SetlistsWorkspace: React.FC = () => {
                       }
                       openContextMenu(e, items, list.name);
                     }}
-                    className={`px-3.5 py-2.5 cursor-pointer transition-colors flex items-start justify-between gap-2 ${
+                    className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-start justify-between gap-2 border ${
                       isSelected
-                        ? "bg-primary/15 dark:bg-primary/20"
-                        : "hover:bg-accent/50"
+                        ? "bg-primary/15 border-primary/35 shadow-sm"
+                        : "border-transparent hover:bg-accent/50"
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -1019,12 +1019,13 @@ export const SetlistsWorkspace: React.FC = () => {
           </div>
         </Card>
 
-        {/* CENTER CARD: Active Setlist Order OR Quick Queue when none selected */}
-        <Card className="h-full min-h-0 flex flex-col overflow-hidden">
+        {/* UNIFIED CONTENT CARD: Active Setlist Order / Quick Queue + Full-height Resource Picker */}
+        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(280px,21vw,400px)] overflow-hidden">
+          <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
           {!selected ? (
             quickQueue.length > 0 ? (
               <>
-                <CardHeader className="py-3 gap-3 flex-wrap">
+                <CardHeader className="min-h-[64px] py-3 gap-3 flex-wrap">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h2 className="text-sm font-bold truncate">Cola Rápida Temporal</h2>
@@ -1146,7 +1147,7 @@ export const SetlistsWorkspace: React.FC = () => {
             )
           ) : (
             <>
-              <CardHeader className="py-3 gap-3 flex-wrap">
+              <CardHeader className="min-h-[64px] py-3 gap-3 flex-wrap">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-bold truncate">{selected.name}</h2>
@@ -1676,12 +1677,14 @@ export const SetlistsWorkspace: React.FC = () => {
               </div>
             </>
           )}
-        </Card>
+          </div>
 
-        {/* RIGHT CARD: Resource Picker (Songs | Bible | Alerts) */}
-        <Card className="h-full min-h-0 flex flex-col overflow-hidden">
-          <CardHeader className="flex-col items-stretch gap-2.5 py-3">
+          {/* RIGHT PANE: Full-height contrasting Resource Picker (Songs | Bible | Alerts) */}
+          <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
+          <div className="h-[64px] px-4 flex items-center shrink-0">
             <div className="text-xs font-bold">Agregar al culto</div>
+          </div>
+          <div className="px-4 pt-2 pb-2.5 shrink-0">
             <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
               <button
                 type="button"
@@ -1720,7 +1723,7 @@ export const SetlistsWorkspace: React.FC = () => {
                 Alertas
               </button>
             </div>
-          </CardHeader>
+          </div>
 
           {/* SONGS PICKER */}
           {pickerTab === "songs" && (
@@ -1972,6 +1975,7 @@ export const SetlistsWorkspace: React.FC = () => {
               </div>
             </>
           )}
+          </div>
         </Card>
       </div>
 

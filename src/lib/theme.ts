@@ -66,6 +66,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
 ];
 
 const LIVE_BAR_GLASS_STORAGE_KEY = "himnario.liveBarGlass";
+const CARD_GRADIENTS_STORAGE_KEY = "himnario.cardGradients";
 
 export function getSavedLiveBarGlass(): boolean {
   try {
@@ -81,6 +82,24 @@ export function saveLiveBarGlass(enabled: boolean): void {
     localStorage.setItem(LIVE_BAR_GLASS_STORAGE_KEY, String(enabled));
   } catch {}
   window.dispatchEvent(new CustomEvent("himnario:live-bar-glass-changed", { detail: enabled }));
+}
+
+export function getSavedCardGradients(): boolean {
+  try {
+    const raw = localStorage.getItem(CARD_GRADIENTS_STORAGE_KEY);
+    return raw === null ? true : raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function applyCardGradients(enabled: boolean): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("no-card-gradients", !enabled);
+  }
+  try {
+    localStorage.setItem(CARD_GRADIENTS_STORAGE_KEY, String(enabled));
+  } catch {}
 }
 
 export function resolveLiveBarStyle(styleId?: string | null): LiveBarStyle {

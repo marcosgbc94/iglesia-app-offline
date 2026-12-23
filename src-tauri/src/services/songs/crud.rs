@@ -1,4 +1,6 @@
-use crate::db::text_normalizer::{build_safe_fts_query, normalize_for_search, strip_chords};
+use crate::db::text_normalizer::{
+    build_safe_fts_query, has_chord_tokens, normalize_for_search, strip_chords,
+};
 use crate::domain::{
     Author, Song, SongFilter, SongInput, SongLocalMedia, SongSlide, SongSummary, Tag, User,
 };
@@ -147,7 +149,28 @@ pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResu
     }
 
     rebuild_song_fts(conn, &song_uuid)?;
-    get_song_by_uuid(conn, actor, &song_uuid)
+    let saved = get_song_by_uuid(conn, actor, &song_uuid)?;
+    let is_create = saved.version <= 1 && input.uuid.as_ref().map(|u| u.is_empty()).unwrap_or(true);
+    let _ = record_song_version_snapshot(
+        conn,
+        actor,
+        &saved,
+        if is_create {
+            "Creación inicial"
+        } else {
+            "Actualización de canción"
+        },
+    );
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        if is_create { "crear" } else { "modificar" },
+        "cancion",
+        &saved.uuid,
+        &saved.title,
+        Some(&format!("Versión {}", saved.version)),
+    );
+    Ok(saved)
 }
 
 fn sync_song_authors(
@@ -230,8 +253,8 @@ fn replace_song_slides(
         let has_chords = slide
             .chord_text
             .as_deref()
-            .map(|c| c.contains('[') && c.contains(']'))
-            .unwrap_or_else(|| slide.text.contains('[') && slide.text.contains(']'));
+            .map(has_chord_tokens)
+            .unwrap_or_else(|| has_chord_tokens(&slide.text));
         let chord_text = if slide.chord_text.is_some() {
             slide.chord_text.clone()
         } else if has_chords {
@@ -473,6 +496,7 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
 }
 
 pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> AppResult<Song> {
+    let include_audit = actor.role.is_admin();
     let mut song: Song = conn
         .query_row(
             r#"
@@ -483,15 +507,23 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
                 c.dominio_publico, c.copyright, c.ccli_cancion, c.video_url,
                 c.creado_por, c.fecha_creacion, c.modificado_por, c.fecha_modificacion,
                 c.vistas, c.version, c.actualizado_en, c.estado_sincronizacion,
-                EXISTS(SELECT 1 FROM cancion_favoritos cf WHERE cf.cancion_uuid = c.uuid AND cf.usuario_uuid = ?2)
+                EXISTS(SELECT 1 FROM cancion_favoritos cf WHERE cf.cancion_uuid = c.uuid AND cf.usuario_uuid = ?2),
+                uc.nombre_visible, um.nombre_visible, ud.nombre_visible, c.eliminado_en
             FROM canciones c
             LEFT JOIN tipos_cancion tc ON tc.uuid = c.tipo_cancion_uuid
             LEFT JOIN idiomas i ON i.uuid = c.idioma_uuid
             LEFT JOIN tonos t ON t.id = c.tono_id
+            LEFT JOIN usuarios uc ON uc.uuid = c.creado_por
+            LEFT JOIN usuarios um ON um.uuid = c.modificado_por
+            LEFT JOIN usuarios ud ON ud.uuid = c.eliminado_por
             WHERE c.uuid = ?1
             "#,
             params![song_uuid, &actor.uuid],
             |row| {
+                let created_by_name: Option<String> = row.get(32)?;
+                let modified_by_name: Option<String> = row.get(33)?;
+                let deleted_by_name: Option<String> = row.get(34)?;
+                let deleted_at: Option<String> = row.get(35)?;
                 Ok(Song {
                     uuid: row.get(0)?,
                     code: row.get(1)?,
@@ -516,10 +548,14 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
                     copyright: row.get(20)?,
                     ccli_song: row.get(21)?,
                     video_url: row.get(22)?,
-                    created_by: row.get(23)?,
+                    created_by: if include_audit { row.get(23)? } else { None },
+                    created_by_name: if include_audit { created_by_name } else { None },
                     created_at: row.get(24)?,
-                    modified_by: row.get(25)?,
+                    modified_by: if include_audit { row.get(25)? } else { None },
+                    modified_by_name: if include_audit { modified_by_name } else { None },
                     modified_at: row.get(26)?,
+                    deleted_by_name: if include_audit { deleted_by_name } else { None },
+                    deleted_at: if include_audit { deleted_at } else { None },
                     views: row.get(27)?,
                     version: row.get(28)?,
                     updated_at: row.get(29)?,
@@ -657,11 +693,27 @@ pub fn soft_delete_song(conn: &Connection, actor: &User, song_uuid: &str) -> App
             "This song cannot be deleted by your role.".into(),
         ));
     }
+    let title: String = conn
+        .query_row(
+            "SELECT titulo FROM canciones WHERE uuid = ?1",
+            params![song_uuid],
+            |row| row.get(0),
+        )
+        .unwrap_or_else(|_| song_uuid.to_string());
     let now = Utc::now().to_rfc3339();
     conn.execute(
-        "UPDATE canciones SET vigencia = 0, eliminado_en = ?2, eliminado_por = ?3, actualizado_en = ?2, estado_sincronizacion = 'pending' WHERE uuid = ?1",
+        "UPDATE canciones SET vigencia = 0, eliminado_en = ?2, eliminado_por = ?3, modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2, estado_sincronizacion = 'pending' WHERE uuid = ?1",
         params![song_uuid, now, &actor.uuid],
     )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "eliminar_logico",
+        "cancion",
+        song_uuid,
+        &title,
+        None,
+    );
     Ok(())
 }
 
@@ -671,11 +723,301 @@ pub fn restore_song(conn: &Connection, actor: &User, song_uuid: &str) -> AppResu
             "Only Administrators can restore songs from trash.".into(),
         ));
     }
+    let title: String = conn
+        .query_row(
+            "SELECT titulo FROM canciones WHERE uuid = ?1",
+            params![song_uuid],
+            |row| row.get(0),
+        )
+        .unwrap_or_else(|_| song_uuid.to_string());
     let now = Utc::now().to_rfc3339();
     conn.execute(
-        "UPDATE canciones SET vigencia = 1, eliminado_en = NULL, eliminado_por = NULL, actualizado_en = ?2, estado_sincronizacion = 'pending' WHERE uuid = ?1",
-        params![song_uuid, now],
+        "UPDATE canciones SET vigencia = 1, eliminado_en = NULL, eliminado_por = NULL, modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2, estado_sincronizacion = 'pending' WHERE uuid = ?1",
+        params![song_uuid, now, &actor.uuid],
     )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "restaurar",
+        "cancion",
+        song_uuid,
+        &title,
+        None,
+    );
+    Ok(())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongVersionSummary {
+    pub uuid: String,
+    pub song_uuid: String,
+    pub version: i64,
+    pub title: String,
+    pub code: Option<String>,
+    pub summary: Option<String>,
+    pub user_uuid: Option<String>,
+    pub user_display_name: String,
+    pub created_at: String,
+}
+
+fn record_song_version_snapshot(
+    conn: &Connection,
+    actor: &User,
+    song: &Song,
+    summary: &str,
+) -> AppResult<()> {
+    let snapshot_json = serde_json::to_string(song)
+        .map_err(|e| AppError::Internal(format!("No se pudo serializar versión de canción: {e}")))?;
+    let version_uuid = Uuid::new_v4().to_string();
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        INSERT INTO cancion_versiones (
+            uuid, cancion_uuid, version, titulo, codigo, snapshot_json,
+            resumen_cambio, usuario_uuid, usuario_nombre, creado_en
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        "#,
+        params![
+            version_uuid,
+            song.uuid,
+            song.version,
+            song.title,
+            song.code,
+            snapshot_json,
+            summary,
+            actor.uuid,
+            actor.display_name,
+            now
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn list_song_versions(conn: &Connection, song_uuid: &str) -> AppResult<Vec<SongVersionSummary>> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT uuid, cancion_uuid, version, titulo, codigo, resumen_cambio,
+               usuario_uuid, usuario_nombre, creado_en
+        FROM cancion_versiones
+        WHERE cancion_uuid = ?1
+        ORDER BY version DESC, creado_en DESC
+        LIMIT 50
+        "#,
+    )?;
+    let rows = stmt
+        .query_map(params![song_uuid], |row| {
+            Ok(SongVersionSummary {
+                uuid: row.get(0)?,
+                song_uuid: row.get(1)?,
+                version: row.get(2)?,
+                title: row.get(3)?,
+                code: row.get(4)?,
+                summary: row.get(5)?,
+                user_uuid: row.get(6)?,
+                user_display_name: row.get(7)?,
+                created_at: row.get(8)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn get_song_version_snapshot(
+    conn: &Connection,
+    song_uuid: &str,
+    version_uuid: &str,
+) -> AppResult<Song> {
+    let snapshot_json: String = conn
+        .query_row(
+            "SELECT snapshot_json FROM cancion_versiones WHERE uuid = ?1 AND cancion_uuid = ?2",
+            params![version_uuid, song_uuid],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Versión de canción no encontrada.".into()))?;
+
+    let snapshot: Song = serde_json::from_str(&snapshot_json)
+        .map_err(|e| AppError::Internal(format!("Snapshot de versión inválido: {e}")))?;
+    Ok(snapshot)
+}
+
+pub fn restore_song_version(
+    conn: &Connection,
+    actor: &User,
+    song_uuid: &str,
+    version_uuid: &str,
+) -> AppResult<Song> {
+    if !actor.role.can_edit_songs() {
+        return Err(AppError::Forbidden(
+            "Solo Editores y Administradores pueden restaurar versiones de canciones.".into(),
+        ));
+    }
+    let (ver_num, snapshot_json): (i64, String) = conn
+        .query_row(
+            "SELECT version, snapshot_json FROM cancion_versiones WHERE uuid = ?1 AND cancion_uuid = ?2",
+            params![version_uuid, song_uuid],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Versión de canción no encontrada.".into()))?;
+
+    let snapshot: Song = serde_json::from_str(&snapshot_json)
+        .map_err(|e| AppError::Internal(format!("Snapshot de versión inválido: {e}")))?;
+
+    let restored_input = SongInput {
+        uuid: Some(song_uuid.to_string()),
+        code: snapshot.code,
+        title: snapshot.title,
+        song_type_uuid: snapshot.song_type_uuid,
+        language_uuid: snapshot.language_uuid,
+        tone_id: snapshot.tone_id,
+        number: snapshot.number,
+        page: snapshot.page,
+        notes: snapshot.notes,
+        is_mix: snapshot.is_mix,
+        is_note: snapshot.is_note,
+        is_draft: snapshot.is_draft,
+        visible: snapshot.visible,
+        editable: snapshot.editable,
+        deletable: snapshot.deletable,
+        public_domain: snapshot.public_domain,
+        copyright: snapshot.copyright,
+        ccli_song: snapshot.ccli_song,
+        video_url: snapshot.video_url,
+        author_names: snapshot.authors.into_iter().map(|a| a.name).collect(),
+        tag_uuids: snapshot.tags.into_iter().map(|t| t.uuid).collect(),
+        slides: snapshot
+            .slides
+            .into_iter()
+            .map(|s| crate::domain::SongSlideInput {
+                uuid: Some(s.uuid),
+                sort_order: s.sort_order,
+                section: s.section,
+                text: s.text,
+                chord_text: s.chord_text,
+                duration_seconds: s.duration_seconds,
+                mix_title: s.mix_title,
+                tone: s.tone,
+            })
+            .collect(),
+        sources: None,
+    };
+
+    let restored = upsert_song(conn, actor, restored_input)?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "restaurar_version",
+        "cancion",
+        &restored.uuid,
+        &restored.title,
+        Some(&format!("Restaurada desde versión v{ver_num} a v{}", restored.version)),
+    );
+    Ok(restored)
+}
+
+/// Password-protected hard delete exclusively for Administrators when a song must be
+/// permanently removed due to licensing / copyright compliance.
+pub fn hard_delete_song_for_license(
+    conn: &Connection,
+    actor: &User,
+    song_uuid: &str,
+    admin_password: &str,
+    reason: &str,
+    media_dir: &std::path::Path,
+    logs_dir: &std::path::Path,
+) -> AppResult<()> {
+    crate::services::audit_service::verify_admin_password(conn, actor, admin_password)?;
+    let clean_reason = reason.trim();
+    if clean_reason.is_empty() {
+        return Err(AppError::Validation(
+            "Debes indicar el motivo de licencia para la eliminación definitiva.".into(),
+        ));
+    }
+
+    let title: String = conn
+        .query_row(
+            "SELECT titulo FROM canciones WHERE uuid = ?1",
+            params![song_uuid],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Canción no encontrada.".into()))?;
+
+    let media_paths: Vec<String> = {
+        let mut stmt = conn.prepare(
+            "SELECT ruta_relativa FROM cancion_medios_locales WHERE cancion_uuid = ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![song_uuid], |row| row.get(0))?
+            .collect::<Result<Vec<String>, _>>()?;
+        rows
+    };
+
+    conn.execute_batch("SAVEPOINT hard_delete_song_tx;")?;
+    let tx_res: AppResult<()> = (|| {
+        conn.execute(
+            "DELETE FROM canciones_fts WHERE cancion_uuid = ?1",
+            params![song_uuid],
+        )?;
+        conn.execute(
+            "DELETE FROM cancion_favoritos WHERE cancion_uuid = ?1",
+            params![song_uuid],
+        )?;
+        conn.execute(
+            "DELETE FROM cancion_medios_locales WHERE cancion_uuid = ?1",
+            params![song_uuid],
+        )?;
+        conn.execute(
+            "DELETE FROM cancion_versiones WHERE cancion_uuid = ?1",
+            params![song_uuid],
+        )?;
+        conn.execute(
+            "DELETE FROM canciones WHERE uuid = ?1",
+            params![song_uuid],
+        )?;
+        Ok(())
+    })();
+
+    match tx_res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT hard_delete_song_tx;")?;
+        }
+        Err(err) => {
+            let _ = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT hard_delete_song_tx; RELEASE SAVEPOINT hard_delete_song_tx;",
+            );
+            return Err(err);
+        }
+    }
+
+    for rel in media_paths {
+        let full = media_dir.join(&rel);
+        if full.exists() {
+            let _ = std::fs::remove_file(&full);
+        }
+    }
+
+    let detail = format!("Eliminación definitiva por licencia. Motivo: {clean_reason}");
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "eliminar_licencia",
+        "cancion",
+        song_uuid,
+        &title,
+        Some(&detail),
+    );
+    let _ = crate::services::log_service::append_log(
+        logs_dir,
+        "AUDIT",
+        "license",
+        &format!(
+            "{} eliminó definitivamente la canción '{}' ({}): {}",
+            actor.display_name, title, song_uuid, clean_reason
+        ),
+    );
     Ok(())
 }
 

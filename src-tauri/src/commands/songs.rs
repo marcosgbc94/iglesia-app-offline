@@ -30,6 +30,73 @@ pub fn restore_song(state: State<'_, AppState>, song_uuid: String) -> AppResult<
 }
 
 #[tauri::command]
+pub fn list_song_versions(
+    state: State<'_, AppState>,
+    song_uuid: String,
+) -> AppResult<Vec<songs::SongVersionSummary>> {
+    state.with_session(|conn, _| songs::list_song_versions(conn, &song_uuid))
+}
+
+#[tauri::command]
+pub fn get_song_version_snapshot(
+    state: State<'_, AppState>,
+    song_uuid: String,
+    version_uuid: String,
+) -> AppResult<Song> {
+    state.with_session(|conn, _| songs::get_song_version_snapshot(conn, &song_uuid, &version_uuid))
+}
+
+#[tauri::command]
+pub fn restore_song_version(
+    state: State<'_, AppState>,
+    song_uuid: String,
+    version_uuid: String,
+) -> AppResult<Song> {
+    state.with_editor(|conn, user| {
+        songs::restore_song_version(conn, user, &song_uuid, &version_uuid)
+    })
+}
+
+#[tauri::command]
+pub fn hard_delete_song_for_license(
+    state: State<'_, AppState>,
+    song_uuid: String,
+    admin_password: String,
+    reason: String,
+) -> AppResult<()> {
+    state.with_admin(|conn, admin| {
+        let media_dir = state.resolve_media_dir(conn, &admin.uuid);
+        let logs_dir = state.resolve_logs_dir(conn);
+        songs::hard_delete_song_for_license(
+            conn,
+            admin,
+            &song_uuid,
+            &admin_password,
+            &reason,
+            &media_dir,
+            &logs_dir,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn list_audit_events(
+    state: State<'_, AppState>,
+    entity: Option<String>,
+    user_uuid: Option<String>,
+    limit: Option<i64>,
+) -> AppResult<Vec<crate::services::audit_service::AuditLogEntry>> {
+    state.with_admin(|conn, _| {
+        crate::services::audit_service::list_audit_events(
+            conn,
+            entity.as_deref(),
+            user_uuid.as_deref(),
+            limit.unwrap_or(100),
+        )
+    })
+}
+
+#[tauri::command]
 pub fn toggle_song_favorite(state: State<'_, AppState>, song_uuid: String) -> AppResult<bool> {
     state.with_session(|conn, user| songs::toggle_song_favorite(conn, user, &song_uuid))
 }

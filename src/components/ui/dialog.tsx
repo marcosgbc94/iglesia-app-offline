@@ -53,7 +53,7 @@ DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("flex flex-col space-y-1 border-b pb-3 pr-7 text-left", className)}
+    className={cn("flex flex-col space-y-1.5 pr-7 text-left", className)}
     {...props}
   />
 );
@@ -61,7 +61,7 @@ DialogHeader.displayName = "DialogHeader";
 
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("flex items-center justify-end gap-2 border-t pt-3", className)}
+    className={cn("flex items-center justify-end gap-2 pt-2", className)}
     {...props}
   />
 );

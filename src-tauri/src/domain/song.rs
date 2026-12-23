@@ -57,9 +57,17 @@ pub struct Song {
     pub ccli_song: Option<String>,
     pub video_url: Option<String>,
     pub created_by: Option<String>,
+    #[serde(default)]
+    pub created_by_name: Option<String>,
     pub created_at: String,
     pub modified_by: Option<String>,
+    #[serde(default)]
+    pub modified_by_name: Option<String>,
     pub modified_at: String,
+    #[serde(default)]
+    pub deleted_by_name: Option<String>,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
     pub views: i64,
     pub version: i64,
     pub updated_at: String,

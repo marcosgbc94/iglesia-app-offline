@@ -22,13 +22,14 @@ import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
 import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, RoundIconButton } from "@/components/ui/button";
 import { Badge, Input, Textarea } from "@/components/ui/primitives";
 import { Label } from "@/components/ui/label";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { openContextMenu } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
@@ -107,6 +108,9 @@ export const AlertsWorkspace: React.FC = () => {
 
   const hasActiveEditor = isComposingNew || selectedAlert !== null;
 
+  const [alertPage, setAlertPage] = useState(1);
+  const alertPageSize = 15;
+
   const filteredAlerts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return alerts;
@@ -114,6 +118,20 @@ export const AlertsWorkspace: React.FC = () => {
       (a) => a.title.toLowerCase().includes(q) || a.text.toLowerCase().includes(q)
     );
   }, [alerts, searchQuery]);
+
+  useEffect(() => {
+    setAlertPage(1);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredAlerts.length / alertPageSize));
+    if (alertPage > totalPages) setAlertPage(totalPages);
+  }, [filteredAlerts.length, alertPage, alertPageSize]);
+
+  const paginatedAlerts = useMemo(() => {
+    const start = (alertPage - 1) * alertPageSize;
+    return filteredAlerts.slice(start, start + alertPageSize);
+  }, [filteredAlerts, alertPage, alertPageSize]);
 
   const alertsInternalStyle = useMemo(
     () => resolveModuleStyle(preferences, "alerts", "internal"),
@@ -235,15 +253,32 @@ export const AlertsWorkspace: React.FC = () => {
     setPreviewSlideIndex(0);
   };
 
+  const requestCloseEditor = async () => {
+    if (!hasActiveEditor) return;
+    const alertLabel = draftTitle.trim() || "Nueva alerta";
+    const ok = await confirmAction({
+      title: "¿Cerrar alerta?",
+      description: `Se cerrará "${alertLabel}"${
+        isThisAlertLive ? " y se quitará del visor externo." : "."
+      }`,
+      confirmLabel: "Cerrar alerta",
+      cancelLabel: "Seguir editando",
+      variant: "destructive",
+    });
+    if (ok) {
+      handleCloseEditor();
+    }
+  };
+
   useEffect(() => {
     const onCloseActiveItem = (e: Event) => {
       const tab = (e as CustomEvent<string>).detail;
       if (tab !== "alerts" || !hasActiveEditor) return;
-      handleCloseEditor();
+      void requestCloseEditor();
     };
     window.addEventListener("himnario:close-active-item", onCloseActiveItem);
     return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
-  }, [hasActiveEditor]);
+  }, [hasActiveEditor, draftTitle, isThisAlertLive, selectedUuid]);
 
   const handleProjectNow = async (override?: { id: string; title: string; text: string }) => {
     const targetTitle = override ? override.title : draftTitle;
@@ -343,7 +378,7 @@ export const AlertsWorkspace: React.FC = () => {
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
       {/* LEFT ISLAND: Saved Alerts List */}
       <Card className="h-full flex flex-col">
-        <CardHeader>
+        <CardHeader className="h-[56px] py-0">
           <div className="flex items-center gap-2 min-w-0">
             <Bell className="h-4 w-4 text-primary shrink-0" />
             <CardTitle className="truncate">Alertas</CardTitle>
@@ -351,18 +386,19 @@ export const AlertsWorkspace: React.FC = () => {
               {alerts.length}
             </Badge>
           </div>
-          <Button
-            type="button"
+          <RoundIconButton
             size="sm"
-            variant="outlinePrimary"
-            className="shrink-0"
+            active
+            tone="primary"
+            title="Nueva alerta"
+            aria-label="Nueva alerta"
             onClick={handleNewAlert}
           >
-            <Plus className="h-3.5 w-3.5" /> Nueva alerta
-          </Button>
+            <Plus className="h-3.5 w-3.5" />
+          </RoundIconButton>
         </CardHeader>
 
-        <div className="px-3 py-2.5 border-b border-border/60 shrink-0">
+        <div className="px-3.5 py-2.5 shrink-0">
           <Input
             data-global-search="true"
             leftIcon={<Search />}
@@ -371,6 +407,7 @@ export const AlertsWorkspace: React.FC = () => {
                 <ShortcutKbd combo={focusSearchShortcut} />
               </InputGroupAddon>
             }
+            groupClassName="w-full rounded-full"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar alertas..."
@@ -416,7 +453,7 @@ export const AlertsWorkspace: React.FC = () => {
               />
             </div>
           ) : (
-            filteredAlerts.map((alert) => {
+            paginatedAlerts.map((alert) => {
               const active = !isComposingNew && selectedUuid === alert.uuid;
               const isLive =
                 projectorOpen &&
@@ -569,6 +606,14 @@ export const AlertsWorkspace: React.FC = () => {
             })
           )}
         </div>
+
+        <TablePagination
+          totalItems={filteredAlerts.length}
+          page={alertPage}
+          pageSize={alertPageSize}
+          onPageChange={setAlertPage}
+          compact
+        />
       </Card>
 
       {/* CENTER/RIGHT UNIFIED ISLAND: Local Visor + Alert Editor */}
@@ -586,8 +631,9 @@ export const AlertsWorkspace: React.FC = () => {
           />
         </div>
       ) : (
-        <Card className="h-full min-h-0 flex flex-col overflow-hidden">
-          <CardHeader>
+        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
+          <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
+          <CardHeader className="h-[56px] py-0">
             <div className="flex items-center gap-2 min-w-0">
               <Bell className="h-4 w-4 text-primary shrink-0" />
               <div className="min-w-0">
@@ -627,16 +673,15 @@ export const AlertsWorkspace: React.FC = () => {
                 variant="ghost"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
                 title="Cerrar alerta"
-                onClick={handleCloseEditor}
+                onClick={() => void requestCloseEditor()}
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
           </CardHeader>
 
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
             {/* LEFT/CENTER: Edge-to-edge Local Visor + Quick Style Controls (identical to Hymnal & Bible) */}
-            <div className="min-h-0 overflow-y-auto text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto text-xs">
               <LocalVisorStage
                 mode="alerts"
                 payload={alertPreviewPayload}
@@ -682,21 +727,22 @@ export const AlertsWorkspace: React.FC = () => {
                 <ProjectionStyleControls context="alerts" />
               </div>
             </div>
+          </div>
 
-            {/* RIGHT: Alert Content Editor */}
-            <div className="min-h-0 flex flex-col overflow-hidden">
-              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-3.5 pb-4 space-y-3.5">
+          {/* RIGHT: Full-height contrasting side pane */}
+          <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
+              <div className="h-[56px] px-3.5 flex items-center justify-end gap-2 shrink-0">
+                {isDirty && (
+                  <Badge variant="outline" className="text-[10px]">
+                    Sin guardar
+                  </Badge>
+                )}
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-4 space-y-3.5">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="alert-title" className="text-xs">
-                      Título *
-                    </Label>
-                    {isDirty && (
-                      <Badge variant="outline" className="text-[10px]">
-                        Sin guardar
-                      </Badge>
-                    )}
-                  </div>
+                  <Label htmlFor="alert-title" className="text-xs">
+                    Título *
+                  </Label>
                   <Input
                     id="alert-title"
                     leftIcon={<Bell />}
@@ -769,7 +815,6 @@ export const AlertsWorkspace: React.FC = () => {
                   )}
                 </div>
               </div>
-            </div>
           </div>
         </Card>
       )}

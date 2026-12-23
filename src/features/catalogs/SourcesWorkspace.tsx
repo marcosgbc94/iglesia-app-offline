@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShortcutKbd } from "@/components/ui/kbd";
@@ -59,6 +60,21 @@ export const SourcesWorkspace: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [showTrash, setShowTrash] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    void api
+      .listSystemParameters()
+      .then((params) => {
+        const p = params.find((x) => x.key === "paginacion_catalogos");
+        const val = Number(p?.value);
+        if (Number.isFinite(val) && val >= 5 && val <= 100) {
+          setPageSize(Math.round(val));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -96,6 +112,15 @@ export const SourcesWorkspace: React.FC = () => {
         s.fields.some((f) => f.name.toLowerCase().includes(q))
     );
   }, [sources, query]);
+
+  const paginatedSources = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredSources.slice(start, start + pageSize);
+  }, [filteredSources, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, showTrash]);
 
   const openCreateModal = () => {
     setEditingUuid(null);
@@ -326,7 +351,7 @@ export const SourcesWorkspace: React.FC = () => {
         </CardHeader>
 
         {/* Table Header */}
-        <div className="grid grid-cols-[minmax(180px,1.2fr)_100px_minmax(220px,1.6fr)_90px_110px_84px] items-center px-5 py-2.5 border-b bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
+        <div className="grid grid-cols-[minmax(180px,1.2fr)_100px_minmax(220px,1.6fr)_90px_110px_84px] items-center px-5 py-2.5 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
           <div>Fuente</div>
           <div>Tipo</div>
           <div>Campos</div>
@@ -372,7 +397,7 @@ export const SourcesWorkspace: React.FC = () => {
               }
             />
           ) : (
-            filteredSources.map((src) => (
+            paginatedSources.map((src) => (
               <div
                 key={src.uuid}
                 onContextMenu={(e) => {
@@ -554,6 +579,17 @@ export const SourcesWorkspace: React.FC = () => {
             ))
           )}
         </div>
+
+        <TablePagination
+          totalItems={filteredSources.length}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          }}
+        />
       </Card>
 
       {/* Create / Edit Source Modal */}

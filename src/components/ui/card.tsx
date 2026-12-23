@@ -20,7 +20,7 @@ const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
     <div
       ref={ref}
       className={cn(
-        "min-h-[60px] px-5 py-3 border-b flex items-center justify-between gap-4 shrink-0",
+        "min-h-[56px] px-5 pt-4 pb-2 flex items-center justify-between gap-4 shrink-0",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
     <div
       ref={ref}
       className={cn(
-        "px-5 py-3.5 border-t flex items-center justify-end gap-2 shrink-0",
+        "px-5 pb-4 pt-2 flex items-center justify-end gap-2 shrink-0",
         className
       )}
       {...props}

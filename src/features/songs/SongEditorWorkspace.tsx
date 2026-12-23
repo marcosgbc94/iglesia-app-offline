@@ -17,6 +17,7 @@ import {
   GripVertical,
   Hash,
   Heading,
+  History,
   Layers,
   Link2,
   Mic2,
@@ -46,6 +47,7 @@ import {
 import { hasChordTokens, stripChords } from "@/lib/chordpro";
 import { buildBackgroundCss, resolveModuleStyle } from "@/lib/visorStyles";
 import { ProjectionCanvas, renderAccentedText } from "@/features/projector/ProjectionCanvas";
+import { SongVersionHistoryDialog } from "@/features/songs/SongVersionHistoryDialog";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
@@ -322,6 +324,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   const [inspectorTab, setInspectorTab] = useState<"general" | "sources">("general");
   const [saving, setSaving] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const pendingLeaveActionRef = useRef<(() => void) | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -1127,6 +1130,18 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
         subtitle={`${title.trim() || "Sin título"} • ${slides.length} ${slides.length === 1 ? "diapositiva" : "diapositivas"}${isMix ? " • Mix" : ""}`}
         action={
           <div className="flex items-center gap-2 shrink-0">
+            {initialSong && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <History className="h-3.5 w-3.5" />
+                Historial
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -2574,6 +2589,20 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {initialSong && (
+        <SongVersionHistoryDialog
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          songUuid={initialSong.uuid}
+          songTitle={title || initialSong.title}
+          canRestore={true}
+          onRestored={(restored) => {
+            clearSavedDraft();
+            onSaved(restored);
+          }}
+        />
+      )}
     </div>
   );
 };

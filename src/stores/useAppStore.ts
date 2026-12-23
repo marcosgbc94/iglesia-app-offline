@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { ChurchConfig, User } from "@/types/models";
 
 export type ActiveNavTab =
+  | "dashboard"
   | "hymnal"
   | "bible"
   | "alerts"
@@ -67,8 +68,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeUser: null,
   church: null,
   cloudSyncEnabled: false,
-  activeTab: "hymnal",
-  navHistory: ["hymnal"],
+  activeTab: "dashboard",
+  navHistory: ["dashboard"],
   navHistoryIndex: 0,
   uiTheme: "dark",
   selectedSongUuid: null,
@@ -90,8 +91,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           selectedAlertUuid: null,
           bibleReadings: [],
           activeBibleReadingId: null,
-          activeTab: "hymnal",
-          navHistory: ["hymnal"],
+          activeTab: "dashboard",
+          navHistory: ["dashboard"],
           navHistoryIndex: 0,
           navigationGuard: null,
         };
@@ -199,7 +200,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     doNavigate();
   },
 
-  resetNavHistory: (initialTab = "hymnal") =>
+  resetNavHistory: (initialTab = "dashboard") =>
     set({
       activeTab: initialTab,
       navHistory: [initialTab],

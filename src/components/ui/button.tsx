@@ -46,4 +46,39 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 );
 Button.displayName = "Button";
 
-export { Button, buttonVariants };
+export interface RoundIconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  size?: "sm" | "md";
+  active?: boolean;
+  tone?: "default" | "primary" | "amber" | "sky" | "destructive";
+}
+
+const ROUND_ICON_TONE_ACTIVE: Record<NonNullable<RoundIconButtonProps["tone"]>, string> = {
+  default: "bg-primary/15 text-primary hover:bg-primary/25",
+  primary: "bg-primary/15 text-primary hover:bg-primary/25",
+  amber: "bg-amber-500/20 text-amber-500 hover:bg-amber-500/30",
+  sky: "bg-sky-500/20 text-sky-500 hover:bg-sky-500/30",
+  destructive: "bg-destructive/15 text-destructive hover:bg-destructive/25",
+};
+
+const RoundIconButton = React.forwardRef<HTMLButtonElement, RoundIconButtonProps>(
+  ({ className, size = "md", active = false, tone = "default", type = "button", ...props }, ref) => {
+    return (
+      <button
+        ref={ref}
+        type={type}
+        className={cn(
+          "relative rounded-full inline-flex items-center justify-center shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30 disabled:pointer-events-none",
+          size === "sm" ? "h-7 w-7" : "h-8 w-8",
+          active
+            ? ROUND_ICON_TONE_ACTIVE[tone]
+            : "bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]",
+          className
+        )}
+        {...props}
+      />
+    );
+  }
+);
+RoundIconButton.displayName = "RoundIconButton";
+
+export { Button, RoundIconButton, buttonVariants };

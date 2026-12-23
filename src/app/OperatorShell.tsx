@@ -11,6 +11,7 @@ import {
   EyeOff,
   Film,
   Globe,
+  Home,
   KeyRound,
   Laptop,
   Layers,
@@ -57,6 +58,7 @@ import {
   resolveLiveBarStyle,
 } from "@/lib/theme";
 import { resolveModuleStyle } from "@/lib/visorStyles";
+import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 import { HymnalWorkspace } from "@/features/songs/HymnalWorkspace";
 import { BibleWorkspace } from "@/features/bible/BibleWorkspace";
 import { AlertsWorkspace } from "@/features/alerts/AlertsWorkspace";
@@ -66,7 +68,7 @@ import { StatsWorkspace } from "@/features/stats/StatsWorkspace";
 import { SettingsWorkspace } from "@/features/settings/SettingsWorkspace";
 import { CatalogWorkspace } from "@/features/catalogs/CatalogWorkspace";
 import { SourcesWorkspace } from "@/features/catalogs/SourcesWorkspace";
-import { Button } from "@/components/ui/button";
+import { Button, RoundIconButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -80,11 +82,12 @@ import {
 } from "@/components/ui/sheet";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover } from "@/components/ui/popover";
 import { GlobalContextMenuHost } from "@/components/ui/context-menu";
 import {
-  CountdownDialog,
+  CountdownPopoverContent,
   GlobalCommandPalette,
-  LowerThirdDialog,
+  LowerThirdPopoverContent,
 } from "@/components/live/LiveToolsOverlay";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
@@ -128,6 +131,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const nextTab = canGoForward ? navHistory[navHistoryIndex + 1] : null;
 
   const TAB_LABELS: Record<ActiveNavTab, string> = {
+    dashboard: "Inicio",
     hymnal: "Himnario",
     bible: "Biblia",
     alerts: "Alertas",
@@ -180,6 +184,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const [accountError, setAccountError] = useState<string | null>(null);
   const [accountSaving, setAccountSaving] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandPaletteSeedQuery, setCommandPaletteSeedQuery] = useState("");
   const [lowerThirdOpen, setLowerThirdOpen] = useState(false);
   const [countdownOpen, setCountdownOpen] = useState(false);
   const [navSolidBackground, setNavSolidBackground] = useState<boolean>(true);
@@ -406,6 +411,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setCommandPaletteSeedQuery("");
         setCommandPaletteOpen((v) => !v);
         return;
       }
@@ -413,17 +419,21 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       if (canTrigger(shortcuts.focus_search)) {
         e.preventDefault();
         focusVisibleSearchInput();
-      } else if (canTrigger(shortcuts.close_active_item)) {
-        // Don't close the underlying song/reading/alert if a modal, dialog, or expanded visor is open
+      } else if (
+        matchesShortcutEvent(e, shortcuts.close_active_item) &&
+        (!isTyping || comboHasModifier(shortcuts.close_active_item) || e.key === "Escape")
+      ) {
+        // Don't close the underlying song/reading/alert if a modal, dialog, menu, or expanded visor is open
         const hasOverlay = Boolean(
           document.querySelector(
-            '[role="dialog"], [role="alertdialog"], [data-visor-expanded="true"]'
+            '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [data-visor-expanded="true"]'
           )
         );
         if (!hasOverlay) {
           e.preventDefault();
+          const currentTab = useAppStore.getState().activeTab;
           window.dispatchEvent(
-            new CustomEvent("himnario:close-active-item", { detail: activeTab })
+            new CustomEvent("himnario:close-active-item", { detail: currentTab })
           );
         }
       } else if ((e.metaKey && e.key === "[") || (e.altKey && e.key === "ArrowLeft")) {
@@ -496,6 +506,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       } else if (canTrigger(shortcuts.toggle_stage)) {
         e.preventDefault();
         void handleToggleStage();
+      } else if (canTrigger(shortcuts.nav_dashboard)) {
+        e.preventDefault();
+        setActiveTab("dashboard");
       } else if (canTrigger(shortcuts.nav_hymnal)) {
         e.preventDefault();
         setActiveTab("hymnal");
@@ -547,6 +560,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     togglePanicMode,
     clearScreen,
     setActiveTab,
+    activeTab,
     projectorOpen,
     stageOpen,
     preferences.projectorMonitor,
@@ -612,10 +626,19 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     icon: React.ReactNode;
     shortcutId?: ShortcutActionId;
   }[] = [
+    { id: "dashboard", label: "Inicio", icon: <Home className="h-4 w-4 shrink-0" />, shortcutId: "nav_dashboard" },
     { id: "hymnal", label: "Himnario", icon: <Music className="h-4 w-4 shrink-0" />, shortcutId: "nav_hymnal" },
     { id: "bible", label: "Biblia", icon: <BookOpen className="h-4 w-4 shrink-0" />, shortcutId: "nav_bible" },
     { id: "alerts", label: "Alertas", icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
     { id: "setlists", label: "Listas de Culto", icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
+  ];
+
+  const utilityNavItems: {
+    id: ActiveNavTab;
+    label: string;
+    icon: React.ReactNode;
+    shortcutId?: ShortcutActionId;
+  }[] = [
     { id: "styles", label: "Estilos", icon: <Palette className="h-4 w-4 shrink-0" />, shortcutId: "nav_styles" },
     { id: "stats", label: "Estadísticas", icon: <BarChart3 className="h-4 w-4 shrink-0" />, shortcutId: "nav_stats" },
   ];
@@ -781,16 +804,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     >
       {/* FIXED TOP HEADER (compact h-12 = 48px, seamlessly unified with left sidebar) */}
       <header
-        className={`h-12 pr-2.5 pl-0 flex items-center justify-between gap-3 shrink-0 transition-colors duration-200 ${
-          navSolidBackground ? "bg-chrome" : "bg-transparent"
-        }`}
+        className="h-12 pr-2.5 pl-0 grid grid-cols-[1fr_minmax(220px,380px)_1fr] items-center gap-3 shrink-0 bg-transparent transition-colors duration-200"
       >
         {/* Left: Clickable app icon + bold uppercase title + separator + Back/Forward history controls */}
         <div className="flex items-center min-w-0">
           <button
             type="button"
-            onClick={() => setActiveTab("hymnal")}
-            title="Ir al Himnario"
+            onClick={() => setActiveTab("dashboard")}
+            title="Ir al Inicio"
             className="flex items-center min-w-0 pr-3 h-12 cursor-pointer hover:opacity-85 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <div className="w-14 h-12 flex items-center justify-center shrink-0">
@@ -810,15 +831,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <div className="flex items-center gap-0.5 pl-1">
             <Tooltip>
               <TooltipTrigger asChild>
-                <button
-                  type="button"
+                <RoundIconButton
                   disabled={!canGoBack}
                   onClick={goBack}
                   aria-label="Página anterior"
-                  className="h-8 w-8 rounded-full flex items-center justify-center bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] disabled:opacity-30 disabled:pointer-events-none transition-all duration-150"
                 >
                   <ChevronLeft className="h-4 w-4" />
-                </button>
+                </RoundIconButton>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
                 <span>{prevTab ? `Atrás: ${TAB_LABELS[prevTab]}` : "Atrás"}</span>
@@ -828,15 +847,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <button
-                  type="button"
+                <RoundIconButton
                   disabled={!canGoForward}
                   onClick={goForward}
                   aria-label="Página siguiente"
-                  className="h-8 w-8 rounded-full flex items-center justify-center bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] disabled:opacity-30 disabled:pointer-events-none transition-all duration-150"
                 >
                   <ChevronRight className="h-4 w-4" />
-                </button>
+                </RoundIconButton>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
                 <span>{nextTab ? `Adelante: ${TAB_LABELS[nextTab]}` : "Adelante"}</span>
@@ -844,79 +861,144 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </TooltipContent>
             </Tooltip>
           </div>
+
+          <div className="h-5 w-px bg-border/80 mx-1.5 shrink-0" />
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <RoundIconButton
+                aria-label="Cambiar tema (Sistema, Claro, Oscuro)"
+                onClick={() => {
+                  const next: "system" | "light" | "dark" =
+                    uiTheme === "system" ? "light" : uiTheme === "light" ? "dark" : "system";
+                  setUiTheme(next);
+                  const updated = { ...preferences, uiTheme: next };
+                  setPreferences(updated);
+                  void api.savePreferences(updated, false).catch(() => {});
+                }}
+              >
+                {uiTheme === "system" ? (
+                  <Laptop className="h-4 w-4" />
+                ) : uiTheme === "dark" ? (
+                  <Moon className="h-4 w-4" />
+                ) : (
+                  <Sun className="h-4 w-4" />
+                )}
+              </RoundIconButton>
+            </TooltipTrigger>
+            <TooltipContent>
+              {uiTheme === "system"
+                ? "Tema: Sistema (clic para Claro)"
+                : uiTheme === "light"
+                  ? "Tema: Claro (clic para Oscuro)"
+                  : "Tema: Oscuro (clic para Sistema)"}
+            </TooltipContent>
+          </Tooltip>
         </div>
 
-        {/* Right: Uniform h-8 w-8 round icon buttons + Concentric Profile pill */}
-        <div className="flex items-center gap-1">
-          {/* Global Command Palette (Cmd/Ctrl+K) */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="Búsqueda rápida global (Cmd+K)"
-                onClick={() => setCommandPaletteOpen(true)}
-                className="h-8 w-8 rounded-full flex items-center justify-center bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-all duration-150"
-              >
-                <Search className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>Búsqueda rápida global</span>
-              <ShortcutKbd combo="Mod+K" />
-            </TooltipContent>
-          </Tooltip>
+        {/* Center: Centered Global Search Bar (opens Command Palette on click or typing) */}
+        <div className="flex items-center justify-center min-w-0">
+          <div
+            onClick={() => {
+              setCommandPaletteSeedQuery("");
+              setCommandPaletteOpen(true);
+            }}
+            className="w-full max-w-[360px] h-8 rounded-full border border-border/75 bg-background/70 hover:bg-background/95 hover:border-border px-3 flex items-center gap-2 cursor-text transition-all shadow-sm"
+          >
+            <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <input
+              type="text"
+              value=""
+              aria-label="Búsqueda rápida global"
+              placeholder="Buscar canciones, versículos, alertas..."
+              onChange={(e) => {
+                const typed = e.target.value;
+                setCommandPaletteSeedQuery(typed);
+                setCommandPaletteOpen(true);
+              }}
+              className="flex-1 min-w-0 bg-transparent text-xs outline-none placeholder:text-muted-foreground cursor-text"
+            />
+            <ShortcutKbd combo="Mod+K" className="shrink-0" />
+          </div>
+        </div>
 
+        {/* Right: Uniform RoundIconButtons + Concentric Profile pill */}
+        <div className="flex items-center justify-end gap-1">
           {/* Lower Third (Non-intrusive Banner) */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="Banner inferior (Lower Third)"
-                onClick={() => setLowerThirdOpen(true)}
-                className={`relative h-8 w-8 rounded-full flex items-center justify-center transition-all duration-150 ${
-                  lowerThird?.active
-                    ? "bg-amber-500/20 text-amber-500"
-                    : "bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
-                }`}
-              >
-                <Megaphone className="h-4 w-4" />
-                {lowerThird?.active && (
-                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-background" />
-                )}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {lowerThird?.active
-                ? "Banner inferior activo (clic para editar/ocultar)"
-                : "Banner inferior (Lower Third)"}
-            </TooltipContent>
-          </Tooltip>
+          <Popover
+            open={lowerThirdOpen}
+            onOpenChange={(open) => {
+              setLowerThirdOpen(open);
+              if (open) setCountdownOpen(false);
+            }}
+            align="end"
+            className="w-[340px]"
+            trigger={
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <RoundIconButton
+                    aria-label="Banner inferior (Lower Third)"
+                    active={Boolean(lowerThird?.active) || lowerThirdOpen}
+                    tone="amber"
+                    onClick={() => {
+                      setCountdownOpen(false);
+                      setLowerThirdOpen((prev) => !prev);
+                    }}
+                  >
+                    <Megaphone className="h-4 w-4" />
+                    {lowerThird?.active && (
+                      <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-background" />
+                    )}
+                  </RoundIconButton>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {lowerThird?.active
+                    ? "Banner inferior activo (clic para editar/ocultar)"
+                    : "Banner inferior (Lower Third)"}
+                </TooltipContent>
+              </Tooltip>
+            }
+          >
+            <LowerThirdPopoverContent onClose={() => setLowerThirdOpen(false)} />
+          </Popover>
 
           {/* Screensaver Countdown Timer */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="Cuenta regresiva"
-                onClick={() => setCountdownOpen(true)}
-                className={`relative h-8 w-8 rounded-full flex items-center justify-center transition-all duration-150 ${
-                  countdown?.active
-                    ? "bg-sky-500/20 text-sky-500"
-                    : "bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
-                }`}
-              >
-                <Timer className="h-4 w-4" />
-                {countdown?.active && (
-                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-sky-500 ring-2 ring-background" />
-                )}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {countdown?.active
-                ? "Cuenta regresiva activa (clic para ajustar/detener)"
-                : "Cuenta regresiva en Salvapantallas"}
-            </TooltipContent>
-          </Tooltip>
+          <Popover
+            open={countdownOpen}
+            onOpenChange={(open) => {
+              setCountdownOpen(open);
+              if (open) setLowerThirdOpen(false);
+            }}
+            align="end"
+            className="w-[320px]"
+            trigger={
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <RoundIconButton
+                    aria-label="Cuenta regresiva"
+                    active={Boolean(countdown?.active) || countdownOpen}
+                    tone="sky"
+                    onClick={() => {
+                      setLowerThirdOpen(false);
+                      setCountdownOpen((prev) => !prev);
+                    }}
+                  >
+                    <Timer className="h-4 w-4" />
+                    {countdown?.active && (
+                      <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-sky-500 ring-2 ring-background" />
+                    )}
+                  </RoundIconButton>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {countdown?.active
+                    ? "Cuenta regresiva activa (clic para ajustar/detener)"
+                    : "Cuenta regresiva en Salvapantallas"}
+                </TooltipContent>
+              </Tooltip>
+            }
+          >
+            <CountdownPopoverContent onClose={() => setCountdownOpen(false)} />
+          </Popover>
 
           {/* Cloud Sync Button — ONLY rendered when compiled with feature flag `cloud-sync` */}
           {cloudSyncEnabled && (
@@ -925,49 +1007,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </Button>
           )}
 
-          <button
-            type="button"
-            title={
-              uiTheme === "system"
-                ? "Tema: Sistema (clic para Claro)"
-                : uiTheme === "light"
-                  ? "Tema: Claro (clic para Oscuro)"
-                  : "Tema: Oscuro (clic para Sistema)"
-            }
-            aria-label="Cambiar tema (Sistema, Claro, Oscuro)"
-            onClick={() => {
-              const next: "system" | "light" | "dark" =
-                uiTheme === "system" ? "light" : uiTheme === "light" ? "dark" : "system";
-              setUiTheme(next);
-              const updated = { ...preferences, uiTheme: next };
-              setPreferences(updated);
-              void api.savePreferences(updated, false).catch(() => {});
-            }}
-            className="h-8 w-8 rounded-full flex items-center justify-center bg-transparent text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-all duration-150"
-          >
-            {uiTheme === "system" ? (
-              <Laptop className="h-4 w-4" />
-            ) : uiTheme === "dark" ? (
-              <Moon className="h-4 w-4" />
-            ) : (
-              <Sun className="h-4 w-4" />
-            )}
-          </button>
+          <div className="h-5 w-px bg-border/80 mx-1 shrink-0" />
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                type="button"
+              <RoundIconButton
                 aria-label="Abrir o cerrar proyector"
+                active={projectorOpen}
+                tone="primary"
                 onClick={handleToggleProjector}
-                className={`h-8 w-8 rounded-full flex items-center justify-center bg-transparent transition-all duration-150 ${
-                  projectorOpen
-                    ? "text-primary hover:bg-primary/15"
-                    : "text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
-                }`}
               >
                 <Monitor className="h-4 w-4" />
-              </button>
+              </RoundIconButton>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
               <span>{projectorOpen ? "Cerrar Proyector Externo" : "Abrir Proyector Externo"}</span>
@@ -977,18 +1028,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                type="button"
+              <RoundIconButton
                 aria-label="Abrir o cerrar retorno"
+                active={stageOpen}
+                tone="primary"
                 onClick={handleToggleStage}
-                className={`h-8 w-8 rounded-full flex items-center justify-center bg-transparent transition-all duration-150 ${
-                  stageOpen
-                    ? "text-primary hover:bg-primary/15"
-                    : "text-foreground/80 hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
-                }`}
               >
                 <Tv className="h-4 w-4" />
-              </button>
+              </RoundIconButton>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
               <span>{stageOpen ? "Cerrar Retorno de Escenario" : "Abrir Retorno de Escenario"}</span>
@@ -1072,17 +1119,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       </header>
 
       {/* BODY: Unified L-shaped Sidebar + Rounded Top-Left Main Workspace */}
-      <div
-        className={`flex-1 min-h-0 flex overflow-hidden transition-colors duration-200 ${
-          navSolidBackground ? "bg-chrome" : "bg-transparent"
-        }`}
-      >
+      <div className="flex-1 min-h-0 flex overflow-hidden bg-transparent transition-colors duration-200">
         <aside
           className={`${
             sidebarOpen ? "w-48" : "w-14"
-          } ${
-            navSolidBackground ? "bg-chrome" : "bg-transparent"
-          } flex flex-col py-2.5 px-2 gap-1.5 shrink-0 transition-[width,background-color] duration-200 overflow-hidden`}
+          } bg-transparent flex flex-col py-2.5 px-2 gap-1.5 shrink-0 transition-[width,background-color] duration-200 overflow-hidden`}
         >
           <nav className="flex flex-col gap-1.5 overflow-y-auto">
             {mainNavItems.map((item) => {
@@ -1161,6 +1202,35 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 })}
               </>
             )}
+
+            <div className="my-1.5 border-t border-border/70" />
+            {utilityNavItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <Tooltip key={item.id}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      className={`relative h-10 rounded-xl flex items-center transition-all duration-200 ease-out ${
+                        sidebarOpen ? "px-3 gap-2.5 justify-start" : "justify-center px-0"
+                      } text-xs ${
+                        active
+                          ? "bg-primary/20 dark:bg-primary/25 text-primary font-semibold shadow-sm"
+                          : "font-medium text-muted-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground"
+                      }`}
+                    >
+                      {item.icon}
+                      {sidebarOpen && <span className="truncate flex-1 text-left">{item.label}</span>}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className="flex items-center gap-2">
+                    <span>{item.label}</span>
+                    {item.shortcutId && <ShortcutKbd combo={shortcuts[item.shortcutId]} />}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            })}
           </nav>
 
           <div className="mt-auto pt-2 border-t border-border/60">
@@ -1180,12 +1250,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         </aside>
 
         <main
-          className={`flex-1 h-full overflow-hidden relative transition-all duration-200 ${
+          className={`flex-1 h-full overflow-hidden relative bg-shell-gradient transition-all duration-200 ${
             navSolidBackground
               ? "bg-background rounded-tl-2xl border-t border-l border-border/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]"
               : "bg-[hsl(var(--workspace-surface))] bg-workspace-surface rounded-tl-3xl border-t border-l border-border/50"
           }`}
         >
+          {activeTab === "dashboard" && (
+            <DashboardWorkspace
+              onToggleProjector={() => void handleToggleProjector()}
+              onToggleStage={() => void handleToggleStage()}
+            />
+          )}
           {/* Hymnal & Bible stay mounted in parallel so state is never lost when switching */}
           <div className={`h-full w-full ${activeTab === "hymnal" ? "block" : "hidden"}`}>
             <HymnalWorkspace />
@@ -1786,12 +1862,20 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       </Sheet>
       <GlobalCommandPalette
         open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        onOpenLowerThird={() => setLowerThirdOpen(true)}
-        onOpenCountdown={() => setCountdownOpen(true)}
+        onOpenChange={(open) => {
+          setCommandPaletteOpen(open);
+          if (!open) setCommandPaletteSeedQuery("");
+        }}
+        initialQuery={commandPaletteSeedQuery}
+        onOpenLowerThird={() => {
+          setCountdownOpen(false);
+          setLowerThirdOpen(true);
+        }}
+        onOpenCountdown={() => {
+          setLowerThirdOpen(false);
+          setCountdownOpen(true);
+        }}
       />
-      <LowerThirdDialog open={lowerThirdOpen} onOpenChange={setLowerThirdOpen} />
-      <CountdownDialog open={countdownOpen} onOpenChange={setCountdownOpen} />
       <GlobalContextMenuHost />
     </div>
   );

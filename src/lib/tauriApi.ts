@@ -93,6 +93,40 @@ export const api = {
   saveSong: (input: SongInput) => invoke<Song>("save_song", { input }),
   deleteSong: (songUuid: string) => invoke<void>("delete_song", { songUuid }),
   restoreSong: (songUuid: string) => invoke<void>("restore_song", { songUuid }),
+  listSongVersions: (songUuid: string) =>
+    invoke<
+      {
+        uuid: string;
+        songUuid: string;
+        version: number;
+        title: string;
+        code?: string | null;
+        summary?: string | null;
+        userUuid?: string | null;
+        userDisplayName: string;
+        createdAt: string;
+      }[]
+    >("list_song_versions", { songUuid }),
+  getSongVersionSnapshot: (songUuid: string, versionUuid: string) =>
+    invoke<Song>("get_song_version_snapshot", { songUuid, versionUuid }),
+  restoreSongVersion: (songUuid: string, versionUuid: string) =>
+    invoke<Song>("restore_song_version", { songUuid, versionUuid }),
+  hardDeleteSongForLicense: (songUuid: string, adminPassword: string, reason: string) =>
+    invoke<void>("hard_delete_song_for_license", { songUuid, adminPassword, reason }),
+  listAuditEvents: (entity?: string | null, userUuid?: string | null, limit = 100) =>
+    invoke<
+      {
+        id: number;
+        userUuid: string;
+        userDisplayName: string;
+        action: string;
+        entity: string;
+        entityId: string;
+        label: string;
+        detail?: string | null;
+        createdAt: string;
+      }[]
+    >("list_audit_events", { entity: entity ?? null, userUuid: userUuid ?? null, limit }),
   toggleSongFavorite: (songUuid: string) => invoke<boolean>("toggle_song_favorite", { songUuid }),
   recordSongView: (songUuid: string) => invoke<void>("record_song_view", { songUuid }),
   saveSlideTimings: (songUuid: string, timings: [string, number][]) =>
@@ -159,7 +193,8 @@ export const api = {
     }),
   setBibleActive: (bibleCode: string, activeFlag: boolean) =>
     invoke<void>("set_bible_active", { bibleCode, activeFlag }),
-  deleteBible: (bibleCode: string) => invoke<void>("delete_bible", { bibleCode }),
+  deleteBible: (bibleCode: string, adminPassword?: string | null) =>
+    invoke<void>("delete_bible", { bibleCode, adminPassword: adminPassword ?? null }),
   listBibleFavorites: () => invoke<BibleFavorite[]>("list_bible_favorites"),
   addBibleFavorite: (
     bibleCode: string,

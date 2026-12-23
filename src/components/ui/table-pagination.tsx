@@ -28,7 +28,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   return (
     <div
-      className={`flex items-center justify-between gap-2 border-t text-xs text-muted-foreground shrink-0 ${
+      className={`flex items-center justify-between gap-2 text-xs text-muted-foreground shrink-0 ${
         compact ? "px-2.5 py-1.5" : "px-4 py-2.5"
       }`}
     >

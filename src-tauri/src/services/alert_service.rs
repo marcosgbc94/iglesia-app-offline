@@ -81,6 +81,7 @@ pub fn list_alerts(conn: &Connection) -> AppResult<Vec<Alert>> {
         r#"
         SELECT uuid, titulo, texto, es_predeterminada, creado_por, actualizado_en
         FROM alertas
+        WHERE vigencia = 1
         ORDER BY es_predeterminada ASC, actualizado_en DESC, titulo COLLATE NOCASE ASC
         "#,
     )?;
@@ -114,15 +115,16 @@ pub fn save_alert(conn: &Connection, actor: &User, input: AlertInput) -> AppResu
     }
 
     let now = Utc::now().to_rfc3339();
+    let is_update = input.uuid.as_ref().map(|u| !u.trim().is_empty()).unwrap_or(false);
     let alert_uuid = match input.uuid.filter(|u| !u.trim().is_empty()) {
         Some(existing_uuid) => {
             let updated = conn.execute(
                 r#"
                 UPDATE alertas
-                SET titulo = ?1, texto = ?2, actualizado_en = ?3
-                WHERE uuid = ?4
+                SET titulo = ?1, texto = ?2, modificado_por = ?3, fecha_modificacion = ?4, actualizado_en = ?4
+                WHERE uuid = ?5 AND vigencia = 1
                 "#,
-                params![clean_title, clean_text, &now, &existing_uuid],
+                params![clean_title, clean_text, &actor.uuid, &now, &existing_uuid],
             )?;
             if updated == 0 {
                 return Err(AppError::NotFound(
@@ -136,14 +138,25 @@ pub fn save_alert(conn: &Connection, actor: &User, input: AlertInput) -> AppResu
             conn.execute(
                 r#"
                 INSERT INTO alertas (
-                    uuid, titulo, texto, es_predeterminada, creado_por, actualizado_en
-                ) VALUES (?1, ?2, ?3, 0, ?4, ?5)
+                    uuid, titulo, texto, es_predeterminada, creado_por, fecha_creacion,
+                    modificado_por, fecha_modificacion, activo, vigencia, actualizado_en
+                ) VALUES (?1, ?2, ?3, 0, ?4, ?5, ?4, ?5, 1, 1, ?5)
                 "#,
                 params![&new_uuid, clean_title, clean_text, &actor.uuid, &now],
             )?;
             new_uuid
         }
     };
+
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        if is_update { "modificar" } else { "crear" },
+        "alerta",
+        &alert_uuid,
+        clean_title,
+        None,
+    );
 
     let alert = conn.query_row(
         r#"
@@ -167,11 +180,36 @@ pub fn save_alert(conn: &Connection, actor: &User, input: AlertInput) -> AppResu
     Ok(alert)
 }
 
-pub fn delete_alert(conn: &Connection, alert_uuid: &str) -> AppResult<()> {
-    let deleted = conn.execute("DELETE FROM alertas WHERE uuid = ?1", params![alert_uuid])?;
-    if deleted == 0 {
+pub fn delete_alert(conn: &Connection, actor: &User, alert_uuid: &str) -> AppResult<()> {
+    let title: Option<String> = conn
+        .query_row(
+            "SELECT titulo FROM alertas WHERE uuid = ?1 AND vigencia = 1",
+            params![alert_uuid],
+            |row| row.get(0),
+        )
+        .ok();
+    let Some(title) = title else {
         return Err(AppError::NotFound("Alerta no encontrada.".to_string()));
-    }
+    };
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        UPDATE alertas
+        SET vigencia = 0, eliminado_en = ?2, eliminado_por = ?3,
+            modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2
+        WHERE uuid = ?1
+        "#,
+        params![alert_uuid, &now, &actor.uuid],
+    )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "eliminar_logico",
+        "alerta",
+        alert_uuid,
+        &title,
+        None,
+    );
     Ok(())
 }
 
@@ -234,7 +272,7 @@ mod tests {
         assert_eq!(updated.uuid, created.uuid);
         assert_eq!(updated.title, "Estacionamiento Urgente");
 
-        delete_alert(&conn, &created.uuid).expect("delete alert");
+        delete_alert(&conn, &user, &created.uuid).expect("delete alert");
         let after = list_alerts(&conn).expect("list after delete");
         assert_eq!(after.len(), seeded.len());
     }

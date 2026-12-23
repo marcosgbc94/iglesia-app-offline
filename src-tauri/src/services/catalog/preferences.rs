@@ -266,7 +266,7 @@ pub fn list_projector_styles(
                borde_activo, borde_color, borde_grosor, fondo_tipo, fondo_ruta,
                fondo_overlay_opacidad, fondo_desenfoque, actualizado_en
         FROM estilos_proyector
-        WHERE usuario_uuid = ?1
+        WHERE usuario_uuid = ?1 AND vigencia = 1
         ORDER BY nombre COLLATE NOCASE ASC
         "#,
     )?;
@@ -358,8 +358,9 @@ pub fn save_projector_style(
                     tamano_base_cancion = ?6, tamano_base_biblia = ?7, negrita = ?8,
                     sombra_activa = ?9, sombra_color = ?10, borde_activo = ?11, borde_color = ?12,
                     borde_grosor = ?13, fondo_tipo = ?14, fondo_ruta = ?15,
-                    fondo_overlay_opacidad = ?16, fondo_desenfoque = ?17, actualizado_en = ?18
-                WHERE uuid = ?19 AND usuario_uuid = ?20
+                    fondo_overlay_opacidad = ?16, fondo_desenfoque = ?17,
+                    modificado_por = ?20, fecha_modificacion = ?18, actualizado_en = ?18
+                WHERE uuid = ?19 AND usuario_uuid = ?20 AND vigencia = 1
                 "#,
                 params![
                     clean_name,
@@ -384,6 +385,15 @@ pub fn save_projector_style(
                     &actor.uuid
                 ],
             )?;
+            let _ = crate::services::audit_service::record_audit_event(
+                conn,
+                actor,
+                "modificar",
+                "estilo_proyector",
+                &edit_id,
+                clean_name,
+                None,
+            );
             edit_id
         }
         (None, None) => {
@@ -394,9 +404,12 @@ pub fn save_projector_style(
                     uuid, usuario_uuid, nombre, color_fondo, color_texto, color_acento, fuente,
                     tamano_base_cancion, tamano_base_biblia, negrita, sombra_activa, sombra_color,
                     borde_activo, borde_color, borde_grosor, fondo_tipo, fondo_ruta,
-                    fondo_overlay_opacidad, fondo_desenfoque, actualizado_en
+                    fondo_overlay_opacidad, fondo_desenfoque,
+                    creado_por, fecha_creacion, modificado_por, fecha_modificacion,
+                    activo, vigencia, actualizado_en
                 ) VALUES (
-                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
+                    ?2, ?20, ?2, ?20, 1, 1, ?20
                 )
                 "#,
                 params![
@@ -422,6 +435,15 @@ pub fn save_projector_style(
                     &now
                 ],
             )?;
+            let _ = crate::services::audit_service::record_audit_event(
+                conn,
+                actor,
+                "crear",
+                "estilo_proyector",
+                &new_id,
+                clean_name,
+                None,
+            );
             new_id
         }
     };
@@ -451,9 +473,31 @@ pub fn save_projector_style(
 }
 
 pub fn delete_projector_style(conn: &Connection, actor: &User, style_uuid: &str) -> AppResult<()> {
+    let name: String = conn
+        .query_row(
+            "SELECT nombre FROM estilos_proyector WHERE uuid = ?1 AND usuario_uuid = ?2 AND vigencia = 1",
+            params![style_uuid, &actor.uuid],
+            |row| row.get(0),
+        )
+        .unwrap_or_else(|_| style_uuid.to_string());
+    let now = Utc::now().to_rfc3339();
     conn.execute(
-        "DELETE FROM estilos_proyector WHERE uuid = ?1 AND usuario_uuid = ?2",
-        params![style_uuid, &actor.uuid],
+        r#"
+        UPDATE estilos_proyector
+        SET vigencia = 0, eliminado_en = ?3, eliminado_por = ?2,
+            modificado_por = ?2, fecha_modificacion = ?3, actualizado_en = ?3
+        WHERE uuid = ?1 AND usuario_uuid = ?2
+        "#,
+        params![style_uuid, &actor.uuid, &now],
     )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "eliminar_logico",
+        "estilo_proyector",
+        style_uuid,
+        &name,
+        None,
+    );
     Ok(())
 }

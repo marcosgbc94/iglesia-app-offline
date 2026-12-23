@@ -524,7 +524,12 @@ pub fn set_bible_active(conn: &Connection, actor: &User, bible_code: &str, activ
     Ok(())
 }
 
-pub fn delete_bible(conn: &Connection, actor: &User, bible_code: &str) -> AppResult<()> {
+pub fn delete_bible(
+    conn: &Connection,
+    actor: &User,
+    bible_code: &str,
+    admin_password: Option<&str>,
+) -> AppResult<()> {
     if !actor.role.is_admin() {
         return Err(AppError::Forbidden(
             "Only Administrators can delete Bible versions.".to_string(),
@@ -536,14 +541,21 @@ pub fn delete_bible(conn: &Connection, actor: &User, bible_code: &str) -> AppRes
         ));
     }
 
-    let local_path: Option<String> = conn
+    let meta: Option<(String, Option<String>, i64)> = conn
         .query_row(
-            "SELECT ruta_json_local FROM biblias WHERE codigo = ?1",
+            "SELECT nombre, ruta_json_local, es_dominio_publico FROM biblias WHERE codigo = ?1",
             params![bible_code],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
-        .optional()?
-        .flatten();
+        .optional()?;
+    let (bible_name, local_path, is_public_domain) =
+        meta.ok_or_else(|| AppError::NotFound("Versión bíblica no encontrada.".to_string()))?;
+
+    // Licensed Bibles require explicit administrator password confirmation for permanent deletion
+    if is_public_domain == 0 {
+        let pwd = admin_password.unwrap_or("");
+        crate::services::audit_service::verify_admin_password(conn, actor, pwd)?;
+    }
 
     conn.execute_batch("SAVEPOINT delete_bible_tx;")?;
     let tx_res: AppResult<()> = (|| {
@@ -578,6 +590,24 @@ pub fn delete_bible(conn: &Connection, actor: &User, bible_code: &str) -> AppRes
             return Err(err);
         }
     }
+
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        if is_public_domain == 0 {
+            "eliminar_licencia"
+        } else {
+            "eliminar_definitivo"
+        },
+        "biblia",
+        bible_code,
+        &bible_name,
+        Some(if is_public_domain == 0 {
+            "Eliminación definitiva de Biblia con licencia"
+        } else {
+            "Eliminación de Biblia de dominio público"
+        }),
+    );
 
     // Remove the physical JSON file from disk (bibles/licensed/ or bibles/public/) so no unlicensed copy remains
     if let Some(path_str) = local_path.filter(|s| !s.trim().is_empty()) {
@@ -774,16 +804,21 @@ mod tests {
         assert!(lic_file.exists());
         assert!(!bibles_dir.join("public").join("LIC1.json").exists());
 
-        // Add a favorite on the licensed Bible, then delete it and verify full purge (DB + favorites + disk file)
+        // Add a favorite on the licensed Bible, then verify password-protected full purge (DB + favorites + disk file)
+        let admin_hash = crate::services::auth::security::hash_secret("Admin123!").unwrap();
         conn.execute(
-            "INSERT INTO usuarios (uuid, usuario, nombre_visible, rol, activo, actualizado_en) VALUES (?1, 'admin', 'Admin', 'Administrador', 1, '2026-01-01T00:00:00Z')",
-            params![&admin.uuid],
+            "INSERT INTO usuarios (uuid, usuario, nombre_visible, rol, hash_contrasena, activo, actualizado_en) VALUES (?1, 'admin', 'Admin', 'Administrador', ?2, 1, '2026-01-01T00:00:00Z')",
+            params![&admin.uuid, &admin_hash],
         )
         .unwrap();
         add_bible_favorite(&conn, &admin, &lic_code, 1, "Génesis", 1, 1, "En el principio").unwrap();
         assert_eq!(list_bible_favorites(&conn, &admin).unwrap().len(), 1);
 
-        delete_bible(&conn, &admin, &lic_code).unwrap();
+        assert!(
+            delete_bible(&conn, &admin, &lic_code, Some("wrong")).is_err(),
+            "deleting a licensed Bible with wrong password must fail"
+        );
+        delete_bible(&conn, &admin, &lic_code, Some("Admin123!")).unwrap();
         assert!(!lic_file.exists(), "licensed JSON file must be removed from disk");
         assert_eq!(
             list_bible_favorites(&conn, &admin).unwrap().len(),

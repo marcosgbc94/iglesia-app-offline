@@ -128,7 +128,7 @@ fn format_bible_reference(
 
 pub fn list_setlists(conn: &Connection) -> AppResult<Vec<Setlist>> {
     let mut stmt = conn.prepare(
-        "SELECT uuid, nombre, fecha_culto, token_publico, creado_por, actualizado_en, estado_sincronizacion FROM listas_culto ORDER BY fecha_culto DESC, actualizado_en DESC",
+        "SELECT uuid, nombre, fecha_culto, token_publico, creado_por, actualizado_en, estado_sincronizacion FROM listas_culto WHERE vigencia = 1 ORDER BY fecha_culto DESC, actualizado_en DESC",
     )?;
     let mut lists = stmt
         .query_map([], |row| {
@@ -338,6 +338,7 @@ pub fn save_setlist(conn: &Connection, actor: &User, input: SetlistInput) -> App
         ));
     }
     let now = Utc::now().to_rfc3339();
+    let is_update = input.uuid.as_ref().map(|u| !u.is_empty()).unwrap_or(false);
     let setlist_uuid = input
         .uuid
         .filter(|u| !u.is_empty())
@@ -345,11 +346,17 @@ pub fn save_setlist(conn: &Connection, actor: &User, input: SetlistInput) -> App
 
     conn.execute(
         r#"
-        INSERT INTO listas_culto (uuid, nombre, fecha_culto, creado_por, actualizado_en, estado_sincronizacion)
-        VALUES (?1, ?2, ?3, ?4, ?5, 'pending')
+        INSERT INTO listas_culto (
+            uuid, nombre, fecha_culto, creado_por, fecha_creacion,
+            modificado_por, fecha_modificacion, activo, vigencia,
+            actualizado_en, estado_sincronizacion
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?4, ?5, 1, 1, ?5, 'pending')
         ON CONFLICT(uuid) DO UPDATE SET
             nombre = excluded.nombre,
             fecha_culto = excluded.fecha_culto,
+            modificado_por = excluded.modificado_por,
+            fecha_modificacion = excluded.fecha_modificacion,
             actualizado_en = excluded.actualizado_en,
             estado_sincronizacion = 'pending'
         "#,
@@ -361,6 +368,16 @@ pub fn save_setlist(conn: &Connection, actor: &User, input: SetlistInput) -> App
             &now
         ],
     )?;
+
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        if is_update { "modificar" } else { "crear" },
+        "lista_culto",
+        &setlist_uuid,
+        input.name.trim(),
+        None,
+    );
 
     conn.execute(
         "DELETE FROM lista_culto_items WHERE lista_culto_uuid = ?1",
@@ -471,7 +488,33 @@ pub fn delete_setlist(conn: &Connection, actor: &User, setlist_uuid: &str) -> Ap
             "Solo Editores y Administradores pueden eliminar listas de culto.".to_string(),
         ));
     }
-    conn.execute("DELETE FROM listas_culto WHERE uuid = ?1", params![setlist_uuid])?;
+    let name: String = conn
+        .query_row(
+            "SELECT nombre FROM listas_culto WHERE uuid = ?1 AND vigencia = 1",
+            params![setlist_uuid],
+            |row| row.get(0),
+        )
+        .unwrap_or_else(|_| setlist_uuid.to_string());
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        UPDATE listas_culto
+        SET vigencia = 0, eliminado_en = ?2, eliminado_por = ?3,
+            modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2,
+            estado_sincronizacion = 'pending'
+        WHERE uuid = ?1
+        "#,
+        params![setlist_uuid, &now, &actor.uuid],
+    )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "eliminar_logico",
+        "lista_culto",
+        setlist_uuid,
+        &name,
+        None,
+    );
     Ok(())
 }
 

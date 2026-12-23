@@ -1,4 +1,5 @@
 pub mod alert_service;
+pub mod audit_service;
 pub mod auth;
 pub mod backup_service;
 pub mod bible_service;

@@ -75,7 +75,7 @@ SheetContent.displayName = DialogPrimitive.Content.displayName;
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col space-y-1 border-b px-5 py-4 pr-10 text-left shrink-0",
+      "flex flex-col space-y-1 px-5 pt-4 pb-2 pr-10 text-left shrink-0",
       className
     )}
     {...props}
@@ -91,7 +91,7 @@ SheetBody.displayName = "SheetBody";
 const SheetFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex items-center justify-end gap-2 border-t px-5 py-3.5 shrink-0",
+      "flex items-center justify-end gap-2 px-5 pb-4 pt-2 shrink-0",
       className
     )}
     {...props}

@@ -121,8 +121,14 @@ pub fn set_bible_active(
 }
 
 #[tauri::command]
-pub fn delete_bible(state: State<'_, AppState>, bible_code: String) -> AppResult<()> {
-    state.with_admin(|conn, admin| bible_service::delete_bible(conn, admin, &bible_code))
+pub fn delete_bible(
+    state: State<'_, AppState>,
+    bible_code: String,
+    admin_password: Option<String>,
+) -> AppResult<()> {
+    state.with_admin(|conn, admin| {
+        bible_service::delete_bible(conn, admin, &bible_code, admin_password.as_deref())
+    })
 }
 
 #[tauri::command]

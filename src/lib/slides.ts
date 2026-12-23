@@ -56,7 +56,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
   }
 
   for (const slide of song.slides) {
-    const cleanText = stripChords(slide.text);
+    const cleanText = stripChords(slide.chordText || slide.text);
     slides.push({
       id: slide.uuid,
       kind: song.isNote ? "note" : "lyric",

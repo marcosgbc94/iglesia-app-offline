@@ -24,10 +24,6 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import type { Alert, BibleVerse, Setlist, SongSummary } from "@/types/models";
 
@@ -43,6 +39,7 @@ interface PaletteItem {
 interface GlobalCommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialQuery?: string;
   onOpenLowerThird: () => void;
   onOpenCountdown: () => void;
 }
@@ -50,6 +47,7 @@ interface GlobalCommandPaletteProps {
 export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   open,
   onOpenChange,
+  initialQuery = "",
   onOpenLowerThird,
   onOpenCountdown,
 }) => {
@@ -68,9 +66,15 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setQuery("");
+    setQuery(initialQuery);
     setSelectedIdx(0);
-    window.requestAnimationFrame(() => inputRef.current?.focus());
+    window.requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    });
     void Promise.all([api.listAlerts(), api.listSetlists(), api.listBibles()])
       .then(([al, sl, bibles]) => {
         setAlerts(al);
@@ -79,7 +83,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         if (firstActive) setDefaultBibleCode(firstActive.code);
       })
       .catch(() => {});
-  }, [open]);
+  }, [open, initialQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -369,9 +373,8 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   );
 };
 
-interface LowerThirdDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+interface PopoverPanelProps {
+  onClose: () => void;
 }
 
 const LOWER_THIRD_PRESETS = [
@@ -381,197 +384,209 @@ const LOWER_THIRD_PRESETS = [
   "Bienvenidos a nuestra reunión de hoy",
 ];
 
-export const LowerThirdDialog: React.FC<LowerThirdDialogProps> = ({ open, onOpenChange }) => {
+export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const lowerThird = useProjectionStore((s) => s.lowerThird);
   const setLowerThird = useProjectionStore((s) => s.setLowerThird);
-  const [text, setText] = useState(lowerThird?.text ?? "");
+  const [bannerText, setBannerText] = useState(lowerThird?.text ?? "");
 
-  useEffect(() => {
-    if (open) setText(lowerThird?.text ?? "");
-  }, [open, lowerThird?.text]);
-
-  const handleShow = (e: React.FormEvent) => {
+  const handleShowBanner = (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = text.trim();
+    const clean = bannerText.trim();
     if (!clean) return;
     setLowerThird({ text: clean, active: true });
     notifySuccess("Banner en vivo", "El aviso se muestra en la parte inferior del visor.");
-    onOpenChange(false);
+    onClose();
   };
 
-  const handleHide = () => {
+  const handleHideBanner = () => {
     setLowerThird(null);
     notifySuccess("Banner ocultado", "Se quitó el aviso superpuesto.");
-    onOpenChange(false);
+    onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Megaphone className="h-4 w-4 text-amber-500" />
-            Banner inferior (Lower Third)
-          </DialogTitle>
-          <DialogDescription>
-            Muestra un aviso discreto en la parte inferior de la proyección sin interrumpir la canción ni la lectura bíblica.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={handleShow} className="space-y-3">
-          <div className="space-y-1.5">
-            <Label className="block text-xs">Mensaje del banner</Label>
-            <Input
-              autoFocus
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Ej. Auto patente XX-1234 con luces encendidas..."
-            />
-          </div>
-          <div className="space-y-1">
-            <span className="text-[11px] font-medium text-muted-foreground">Atajos rápidos</span>
-            <div className="flex flex-wrap gap-1.5">
-              {LOWER_THIRD_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setText(preset)}
-                  className="rounded-full border border-border/80 bg-muted/40 hover:bg-accent px-2.5 py-1 text-[11px] transition-colors"
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
+    <form onSubmit={handleShowBanner} className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+            <Megaphone className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+            <span>Banner inferior</span>
             {lowerThird?.active && (
-              <Button type="button" variant="destructive" onClick={handleHide}>
-                Ocultar banner
-              </Button>
+              <span className="rounded-full bg-amber-500/15 text-amber-500 px-1.5 py-0.5 text-[10px] font-semibold">
+                En vivo
+              </span>
             )}
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" disabled={!text.trim()}>
-              <Play className="h-3.5 w-3.5" />
-              Mostrar en vivo
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Aviso discreto sin interrumpir la proyección.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="block text-[11px]">Mensaje</Label>
+        <Input
+          autoFocus
+          value={bannerText}
+          onChange={(e) => setBannerText(e.target.value)}
+          placeholder="Ej. Auto patente XX-1234 con luces encendidas..."
+          className="h-8 text-xs"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <span className="text-[10px] font-medium text-muted-foreground">Atajos rápidos</span>
+        <div className="flex flex-wrap gap-1">
+          {LOWER_THIRD_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setBannerText(preset)}
+              className="rounded-full border border-border/80 bg-muted/40 hover:bg-accent px-2 py-0.5 text-[10px] text-left transition-colors"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-1.5 pt-1">
+        {lowerThird?.active && (
+          <Button type="button" size="sm" variant="destructive" onClick={handleHideBanner}>
+            Ocultar
+          </Button>
+        )}
+        <Button type="submit" size="sm" disabled={!bannerText.trim()}>
+          <Play className="h-3 w-3" />
+          Mostrar
+        </Button>
+      </div>
+    </form>
   );
 };
 
-interface CountdownDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
-export const CountdownDialog: React.FC<CountdownDialogProps> = ({ open, onOpenChange }) => {
+export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const countdown = useProjectionStore((s) => s.countdown);
   const setCountdown = useProjectionStore((s) => s.setCountdown);
   const setPanicMode = useProjectionStore((s) => s.setPanicMode);
 
-  const [label, setLabel] = useState(countdown?.label ?? "Comenzamos en");
+  const [countdownLabel, setCountdownLabel] = useState(countdown?.label ?? "Comenzamos en");
   const [minutes, setMinutes] = useState("5");
 
-  useEffect(() => {
-    if (open) {
-      setLabel(countdown?.label ?? "Comenzamos en");
-    }
-  }, [open, countdown?.label]);
-
-  const startWithMinutes = (mins: number) => {
+  const startCountdownWithMinutes = (mins: number) => {
     const safeMins = Math.max(1, Math.min(180, Math.round(mins)));
     setCountdown({
-      label: label.trim() || "Comenzamos en",
+      label: countdownLabel.trim() || "Comenzamos en",
       targetEpochMs: Date.now() + safeMins * 60 * 1000,
       active: true,
     });
     setPanicMode("screensaver");
-    notifySuccess(
-      "Cuenta regresiva iniciada",
-      `${safeMins} min en el salvapantallas.`
-    );
-    onOpenChange(false);
+    notifySuccess("Cuenta regresiva iniciada", `${safeMins} min en el salvapantallas.`);
+    onClose();
   };
 
-  const handleStop = () => {
+  const handleStopCountdown = () => {
     setCountdown(null);
     notifySuccess("Cuenta regresiva detenida", "El temporizador fue ocultado.");
-    onOpenChange(false);
+    onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Timer className="h-4 w-4 text-sky-500" />
-            Cuenta regresiva (Salvapantallas)
-          </DialogTitle>
-          <DialogDescription>
-            Muestra un temporizador en vivo sobre el fondo del salvapantallas antes de iniciar el culto.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            startWithMinutes(Number(minutes) || 5);
-          }}
-          className="space-y-3"
-        >
-          <div className="space-y-1.5">
-            <Label className="block text-xs">Título superior</Label>
-            <Input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="Ej. Comenzamos en"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="block text-xs">Duración rápida</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {[3, 5, 10, 15, 20].map((m) => (
-                <Button
-                  key={m}
-                  type="button"
-                  size="sm"
-                  variant={Number(minutes) === m ? "default" : "outline"}
-                  className="h-8 text-xs"
-                  onClick={() => setMinutes(String(m))}
-                >
-                  {m} min
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="block text-xs">Minutos personalizados</Label>
-            <Input
-              type="number"
-              min={1}
-              max={180}
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-            />
-          </div>
-          <DialogFooter className="gap-2">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        startCountdownWithMinutes(Number(minutes) || 5);
+      }}
+      className="space-y-3"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+            <Timer className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+            <span>Cuenta regresiva</span>
             {countdown?.active && (
-              <Button type="button" variant="destructive" onClick={handleStop}>
-                Detener temporizador
-              </Button>
+              <span className="rounded-full bg-sky-500/15 text-sky-500 px-1.5 py-0.5 text-[10px] font-semibold">
+                Activa
+              </span>
             )}
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit">
-              <Timer className="h-3.5 w-3.5" />
-              Iniciar
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Temporizador sobre el salvapantallas antes del culto.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-[1fr_84px] gap-2">
+        <div className="space-y-1">
+          <Label className="block text-[11px]">Título</Label>
+          <Input
+            autoFocus
+            value={countdownLabel}
+            onChange={(e) => setCountdownLabel(e.target.value)}
+            placeholder="Comenzamos en"
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="block text-[11px]">Minutos</Label>
+          <Input
+            type="number"
+            min={1}
+            max={180}
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+            className="h-8 text-xs"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <span className="text-[10px] font-medium text-muted-foreground">Duración rápida</span>
+        <div className="flex flex-wrap gap-1">
+          {[3, 5, 10, 15, 20].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMinutes(String(m))}
+              className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                Number(minutes) === m
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              {m} min
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-1.5 pt-1">
+        {countdown?.active && (
+          <Button type="button" size="sm" variant="destructive" onClick={handleStopCountdown}>
+            Detener
+          </Button>
+        )}
+        <Button type="submit" size="sm">
+          <Timer className="h-3 w-3" />
+          Iniciar
+        </Button>
+      </div>
+    </form>
   );
 };

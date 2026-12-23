@@ -77,6 +77,7 @@ impl DatabaseManager {
         crate::services::source_service::ensure_song_sources_tables_and_seed(&conn)?;
         crate::services::setlist_service::ensure_setlist_mixed_items_schema(&conn)?;
         crate::services::catalog::ensure_user_activity_table(&conn)?;
+        crate::services::audit_service::ensure_audit_and_versioning_schema(&conn)?;
 
         Ok(conn)
     }

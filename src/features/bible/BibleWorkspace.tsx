@@ -9,7 +9,7 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
 import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
-import { Button } from "@/components/ui/button";
+import { Button, RoundIconButton } from "@/components/ui/button";
 import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge, Input } from "@/components/ui/primitives";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,15 +22,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { InputGroupAddon } from "@/components/ui/input-group";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
-import { ShortcutKbd } from "@/components/ui/kbd";
-import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { openContextMenu } from "@/components/ui/context-menu";
@@ -53,7 +50,6 @@ function isReadingComplete(r: OpenBibleReading | null): r is OpenBibleReading & 
 }
 
 export const BibleWorkspace: React.FC = () => {
-  const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
   const {
     activeTab,
     bibleReadings,
@@ -630,17 +626,10 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const onCloseActiveItem = (e: Event) => {
-      const tab = (e as CustomEvent<string>).detail;
-      if (tab !== "bible" || !activeReading) return;
-      handleCloseActiveReadingToEmpty();
-    };
-    window.addEventListener("himnario:close-active-item", onCloseActiveItem);
-    return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
-  }, [activeReading, isThisChapterLive]);
-
   const handleCloseActiveReadingToEmpty = () => {
+    if (isThisChapterLive) {
+      useProjectionStore.getState().clearScreen();
+    }
     if (activeReading) {
       closeBibleReading(activeReading.id);
     }
@@ -649,6 +638,35 @@ export const BibleWorkspace: React.FC = () => {
     setDraftBookIndex(null);
     setDraftChapter(null);
   };
+
+  const requestCloseActiveReading = async () => {
+    if (!activeReading || !isReadingComplete(activeReading)) return;
+    const passageLabel = `${activeReading.bookName} ${activeReading.chapter}${
+      activeReading.selectedVerse ? `:${activeReading.selectedVerse}` : ""
+    }`;
+    const ok = await confirmAction({
+      title: "¿Cerrar lectura bíblica?",
+      description: `Se cerrará "${passageLabel}"${
+        isThisChapterLive ? " y se quitará del visor externo." : "."
+      }`,
+      confirmLabel: "Cerrar lectura",
+      cancelLabel: "Seguir viendo",
+      variant: "destructive",
+    });
+    if (ok) {
+      handleCloseActiveReadingToEmpty();
+    }
+  };
+
+  useEffect(() => {
+    const onCloseActiveItem = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail;
+      if (tab !== "bible" || !activeReading || !isReadingComplete(activeReading)) return;
+      void requestCloseActiveReading();
+    };
+    window.addEventListener("himnario:close-active-item", onCloseActiveItem);
+    return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
+  }, [activeReading, isThisChapterLive]);
 
   const readingReady = isReadingComplete(activeReading);
   const showRightWorkspace = readingReady;
@@ -739,7 +757,7 @@ export const BibleWorkspace: React.FC = () => {
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
         {/* LEFT ISLAND: Search + Bible/Book/Chapter Selectors + Open Readings List */}
         <Card className="h-full flex flex-col">
-          <CardHeader>
+          <CardHeader className="h-[56px] py-0">
             <div className="flex items-center gap-2 min-w-0">
               <BookOpen className="h-4 w-4 text-primary shrink-0" />
               <CardTitle className="truncate">Biblia</CardTitle>
@@ -748,88 +766,51 @@ export const BibleWorkspace: React.FC = () => {
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <Button
-                size="icon"
-                variant={favoritesDrawerOpen ? "default" : "ghost"}
-                className="h-7 w-7 rounded-full"
+              <RoundIconButton
+                size="sm"
+                active={searchDrawerOpen}
+                tone="primary"
+                title="Buscar versículos o texto"
+                aria-label="Buscar versículos o texto"
+                onClick={() => setSearchDrawerOpen(true)}
+              >
+                <Search className="h-3.5 w-3.5" />
+              </RoundIconButton>
+              <RoundIconButton
+                size="sm"
+                active={favoritesDrawerOpen}
+                tone="primary"
                 title={`Favoritos (${favorites.length})`}
+                aria-label={`Favoritos (${favorites.length})`}
                 onClick={() => setFavoritesDrawerOpen(true)}
               >
                 <Star className={`h-3.5 w-3.5 ${favoritesDrawerOpen ? "fill-current" : ""}`} />
-              </Button>
-              <Button
+              </RoundIconButton>
+              <RoundIconButton
                 size="sm"
-                variant="outlinePrimary"
+                active
+                tone="primary"
                 disabled={!canAddMoreReadings}
                 title={
                   canAddMoreReadings
-                    ? "Abrir nueva lectura"
+                    ? "Nueva lectura"
                     : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
                 }
+                aria-label="Nueva lectura"
                 onClick={handleNewReading}
               >
-                <Plus className="h-3.5 w-3.5" /> Nueva lectura
-              </Button>
+                <Plus className="h-3.5 w-3.5" />
+              </RoundIconButton>
             </div>
           </CardHeader>
 
-          {/* Search + Bible / Book / Chapter Selectors */}
-          <div className="px-3.5 py-2.5 space-y-2 shrink-0 text-xs">
-            <form onSubmit={handleSearch} className="flex items-center w-full">
-              {bibles.length > 0 && (
-                <Select
-                  value={effectiveSearchBibleCode}
-                  onValueChange={(code) => setSearchBibleCode(code)}
-                >
-                  <SelectTrigger
-                    className="h-8 w-auto min-w-[72px] max-w-[92px] shrink-0 rounded-l-full rounded-r-none border-r-0 text-[11px] font-semibold px-2.5 gap-1 focus:z-10"
-                    title="Biblia donde buscar"
-                  >
-                    <span className="truncate">{effectiveSearchBibleCode || "Biblia"}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {bibles.map((b) => (
-                      <SelectItem key={b.code} value={b.code} className="text-xs">
-                        {b.code} — {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <Input
-                data-global-search="true"
-                leftIcon={<BookOpenText />}
-                rightAddon={
-                  <>
-                    <InputGroupAddon align="inline-end" className="pr-1">
-                      <ShortcutKbd combo={focusSearchShortcut} />
-                    </InputGroupAddon>
-                    <Button
-                      type="submit"
-                      size="icon"
-                      variant="ghost"
-                      title="Buscar versículos"
-                      aria-label="Buscar versículos"
-                      className="h-7 w-7 rounded-full shrink-0 mr-0.5 text-muted-foreground hover:text-foreground"
-                    >
-                      <Search className="h-3.5 w-3.5" />
-                    </Button>
-                  </>
-                }
-                groupClassName={`flex-1 min-w-0 ${
-                  bibles.length > 0 ? "rounded-l-none rounded-r-full" : "rounded-full"
-                }`}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar versículo o texto (ej. Juan 3:16)..."
-              />
-            </form>
-
-            <div className="grid grid-cols-[minmax(0,96px)_minmax(0,1fr)_74px] gap-1.5 w-full">
+          {/* Bible / Book / Chapter Selectors */}
+          <div className="px-3.5 py-2.5 shrink-0 text-xs">
+            <div className="grid grid-cols-[minmax(0,92px)_minmax(0,1fr)_76px] w-full rounded-full border border-input bg-background shadow-sm overflow-hidden divide-x divide-input focus-within:ring-1 focus-within:ring-ring">
               <select
                 aria-label="Versión bíblica"
                 title={activeBible?.name ?? "Versión bíblica"}
-                className="h-8 min-w-0 w-full rounded-md border border-input bg-background px-1.5 text-[11px] font-medium truncate"
+                className="h-8 min-w-0 w-full bg-transparent pl-3 pr-1.5 text-[11px] font-medium truncate focus:outline-none"
                 value={selectedBibleCode}
                 onChange={(e) => handleSelectBible(e.target.value)}
               >
@@ -844,7 +825,7 @@ export const BibleWorkspace: React.FC = () => {
               <select
                 aria-label="Libro"
                 disabled={!selectedBibleCode}
-                className="h-8 min-w-0 w-full rounded-md border border-input bg-background px-1.5 text-[11px] truncate disabled:opacity-50"
+                className="h-8 min-w-0 w-full bg-transparent px-2 text-[11px] truncate focus:outline-none disabled:opacity-50"
                 value={selectedBookIndex ?? ""}
                 onChange={(e) => handleSelectBook(e.target.value)}
               >
@@ -872,7 +853,7 @@ export const BibleWorkspace: React.FC = () => {
               <select
                 aria-label="Capítulo"
                 disabled={!selectedBookIndex || chapterCount === 0}
-                className="h-8 min-w-0 w-full rounded-md border border-input bg-background px-1.5 text-[11px] truncate disabled:opacity-50"
+                className="h-8 min-w-0 w-full bg-transparent pl-2 pr-2.5 text-[11px] truncate focus:outline-none disabled:opacity-50"
                 value={selectedChapter ?? ""}
                 onChange={(e) => handleSelectChapter(e.target.value)}
               >
@@ -887,7 +868,7 @@ export const BibleWorkspace: React.FC = () => {
           </div>
 
           {/* Open Readings List */}
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
             {bibleReadings.length === 0 ? (
               <EmptyState
                 compact
@@ -961,8 +942,10 @@ export const BibleWorkspace: React.FC = () => {
                         (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
                       }
                     }}
-                    className={`px-3.5 py-2.5 cursor-pointer transition-colors flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-                      isActive ? "bg-primary/15 dark:bg-primary/20" : "hover:bg-accent/50"
+                    className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-center gap-2.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      isActive
+                        ? "bg-primary/15 border-primary/35 shadow-sm"
+                        : "border-transparent hover:bg-accent/50"
                     }`}
                   >
                     <div
@@ -1019,8 +1002,9 @@ export const BibleWorkspace: React.FC = () => {
             />
           </div>
         ) : (
-          <Card className="h-full min-h-0 min-w-0 flex flex-col">
-            <CardHeader>
+          <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
+            <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
+            <CardHeader className="h-[56px] py-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <BookOpen className="h-4 w-4 text-primary shrink-0" />
                 <div className="min-w-0">
@@ -1064,16 +1048,15 @@ export const BibleWorkspace: React.FC = () => {
                   variant="ghost"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
                   title="Cerrar lectura"
-                  onClick={handleCloseActiveReadingToEmpty}
+                  onClick={() => void requestCloseActiveReading()}
                 >
                   <X className="h-4 w-4" />
                 </Button>
               </div>
             </CardHeader>
 
-            <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
               {/* LEFT PANE: Local Live Projection Preview + Bible Projection Controls */}
-              <div className="min-h-0 overflow-y-auto text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto text-xs">
                 <LocalVisorStage
                   mode="bible"
                   payload={biblePreviewPayload}
@@ -1153,10 +1136,11 @@ export const BibleWorkspace: React.FC = () => {
                   />
                 </div>
               </div>
+            </div>
 
-              {/* RIGHT PANE: Verses (Slides) of Active Reading */}
-              <div className="min-h-0 flex flex-col overflow-hidden">
-                <div className="px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
+            {/* RIGHT PANE: Full-height contrasting side pane */}
+            <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
+                <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
                     <span className="text-xs font-semibold truncate">Versículos</span>
@@ -1183,7 +1167,7 @@ export const BibleWorkspace: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
+                <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-3 space-y-2">
                 {chapterEntries.map((entry, slideIdx) => {
                     const v = entry.verse;
                     const selected = slideIdx === activeChapterSlideIdx;
@@ -1291,7 +1275,6 @@ export const BibleWorkspace: React.FC = () => {
                     );
                 })}
                 </div>
-              </div>
             </div>
           </Card>
         )}
@@ -1348,6 +1331,7 @@ export const BibleWorkspace: React.FC = () => {
                 </Select>
               )}
               <Input
+                autoFocus
                 leftIcon={<BookOpenText />}
                 rightAddon={
                   <Button

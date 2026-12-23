@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  CheckSquare,
   Copy,
   Download,
   Eye,
@@ -7,11 +8,13 @@ import {
   FileText,
   Heart,
   History,
+  Info,
   Layers,
   Link2,
   LocateFixed,
   MoreVertical,
   Music,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -32,7 +35,7 @@ import {
   formatSongsBundle,
   sanitizeSongFileName,
 } from "@/lib/songExporter";
-import { parseChordProLine, transposeChord } from "@/lib/chordpro";
+import { hasChordTokens, parseChordProLine, stripChords, transposeChord } from "@/lib/chordpro";
 import { applySlideLineFormatting, buildSongSlideSequence } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore } from "@/stores/useAppStore";
@@ -40,12 +43,13 @@ import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjec
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
-import { renderAccentedText } from "@/features/projector/ProjectionCanvas";
 import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
 import { SongMediaBar } from "@/features/songs/SongMediaBar";
 import { SongEditorWorkspace } from "@/features/songs/SongEditorWorkspace";
 import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
-import { Button } from "@/components/ui/button";
+import { SongVersionHistoryDialog } from "@/features/songs/SongVersionHistoryDialog";
+import { SongPropertiesDialog } from "@/features/songs/SongPropertiesDialog";
+import { Button, RoundIconButton } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -54,7 +58,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Badge, Input } from "@/components/ui/primitives";
+import { Badge, Input, Textarea } from "@/components/ui/primitives";
+import { Label } from "@/components/ui/label";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -141,6 +146,7 @@ export const HymnalWorkspace: React.FC = () => {
 
   const [songs, setSongs] = useState<SongSummary[]>([]);
   const [checkedUuids, setCheckedUuids] = useState<Set<string>>(() => new Set());
+  const [selectionMode, setSelectionMode] = useState(false);
   const [songPage, setSongPage] = useState(1);
   const songPageSize = 20;
   const [songTypes, setSongTypes] = useState<SongType[]>([]);
@@ -168,11 +174,133 @@ export const HymnalWorkspace: React.FC = () => {
   // YouTube URL modal
   const [youtubeModalOpen, setYoutubeModalOpen] = useState(false);
   const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [licenseDeleteSongTarget, setLicenseDeleteSongTarget] = useState<SongSummary | null>(null);
+  const [licenseDeletePassword, setLicenseDeletePassword] = useState("");
+  const [licenseDeleteReason, setLicenseDeleteReason] = useState("");
+  const [licenseDeletingSong, setLicenseDeletingSong] = useState(false);
+  const [versionHistoryTarget, setVersionHistoryTarget] = useState<{
+    uuid: string;
+    title: string;
+  } | null>(null);
+  const [propertiesSongUuid, setPropertiesSongUuid] = useState<string | null>(null);
   const [youtubeUrlDraft, setYoutubeUrlDraft] = useState("");
   const [savingYoutube, setSavingYoutube] = useState(false);
 
+  // Express single-slide edit modal
+  const [expressEditSlide, setExpressEditSlide] = useState<{
+    slideUuid: string;
+    slideNumber: number;
+    section: string;
+    text: string;
+  } | null>(null);
+  const [savingExpressSlide, setSavingExpressSlide] = useState(false);
+
   // Editor target song (null = new song)
   const [editorTargetSong, setEditorTargetSong] = useState<Song | null>(null);
+
+  const openExpressSlideEdit = (slideUuid: string, slideNumber: number) => {
+    if (!activeSong || !canEdit || activeSong.deletedAt) return;
+    const sourceSlide = activeSong.slides.find((s) => s.uuid === slideUuid);
+    if (!sourceSlide) return;
+    setExpressEditSlide({
+      slideUuid: sourceSlide.uuid,
+      slideNumber,
+      section: sourceSlide.section || "",
+      text: sourceSlide.chordText || sourceSlide.text,
+    });
+  };
+
+  const handleSaveExpressSlide = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!activeSong || !expressEditSlide || savingExpressSlide) return;
+    const rawText = expressEditSlide.text.replace(/\r\n/g, "\n").trim();
+    if (!rawText) {
+      showErrorDialog("Diapositiva vacía", "Escribe el texto de la diapositiva antes de guardar.");
+      return;
+    }
+    setSavingExpressSlide(true);
+    try {
+      const updatedSlides = activeSong.slides.map((s, index) => {
+        if (s.uuid !== expressEditSlide.slideUuid) {
+          return {
+            uuid: s.uuid,
+            sortOrder: index + 1,
+            section: s.section,
+            text: s.text,
+            chordText: s.chordText ?? null,
+            durationSeconds: s.durationSeconds ?? null,
+            mixTitle: s.mixTitle ?? null,
+            tone: s.tone ?? null,
+          };
+        }
+        return {
+          uuid: s.uuid,
+          sortOrder: index + 1,
+          section: expressEditSlide.section.trim() || s.section || "Letra",
+          text: stripChords(rawText),
+          chordText: hasChordTokens(rawText) ? rawText : null,
+          durationSeconds: s.durationSeconds ?? null,
+          mixTitle: s.mixTitle ?? null,
+          tone: s.tone ?? null,
+        };
+      });
+
+      const saved = await api.saveSong({
+        uuid: activeSong.uuid,
+        code: activeSong.code ?? null,
+        title: activeSong.title,
+        songTypeUuid: activeSong.songTypeUuid ?? null,
+        languageUuid: activeSong.languageUuid ?? null,
+        toneId: activeSong.toneId ?? null,
+        number: activeSong.number ?? null,
+        page: activeSong.page ?? null,
+        notes: activeSong.notes ?? null,
+        isMix: activeSong.isMix,
+        isNote: activeSong.isNote,
+        isDraft: activeSong.isDraft,
+        visible: activeSong.visible,
+        editable: activeSong.editable,
+        deletable: activeSong.deletable,
+        publicDomain: activeSong.publicDomain,
+        copyright: activeSong.copyright ?? null,
+        ccliSong: activeSong.ccliSong ?? null,
+        videoUrl: activeSong.videoUrl ?? null,
+        authorNames: activeSong.authors.map((a) => a.name),
+        tagUuids: activeSong.tags.map((t) => t.uuid),
+        slides: updatedSlides,
+        sources: (activeSong.sources ?? []).map((src) => ({
+          sourceUuid: src.sourceUuid,
+          isPrimary: src.isPrimary,
+          values: src.values,
+        })),
+      });
+
+      setActiveSong(saved);
+      if (isThisSongLive) {
+        const rebuilt = applySlideLineFormatting(
+          buildSongSlideSequence(saved, church?.ccliNumber),
+          {
+            enforceMaxCharsPerLine: enforceMaxChars,
+            maxCharsPerLine,
+            splitLongSlides,
+            maxLinesPerSlide,
+          }
+        );
+        const safeIdx = Math.min(liveIndex, Math.max(0, rebuilt.length - 1));
+        projectSlides("song", rebuilt, safeIdx, {
+          songTitle: saved.title,
+          songTone: saved.toneName ?? null,
+        });
+      }
+      setExpressEditSlide(null);
+      notifySuccess("Diapositiva actualizada", `Cambios guardados en "${saved.title}".`);
+      void refreshSongs();
+    } catch (err) {
+      showErrorDialog("Error al guardar diapositiva", err);
+    } finally {
+      setSavingExpressSlide(false);
+    }
+  };
 
   const refreshCatalogs = async () => {
     const [t, l, tn, tg, src] = await Promise.all([
@@ -374,15 +502,33 @@ export const HymnalWorkspace: React.FC = () => {
     maxLinesPerSlide,
   ]);
 
+  const requestCloseActiveSong = async () => {
+    if (!activeSong) return;
+    const projState = useProjectionStore.getState();
+    const isProjected =
+      isThisSongLive || projState.mediaOverlay?.songUuid === activeSong.uuid;
+    const ok = await confirmAction({
+      title: "¿Cerrar canción?",
+      description: `Se cerrará "${activeSong.title}"${
+        isProjected ? " y se quitará del visor externo." : "."
+      }`,
+      confirmLabel: "Cerrar canción",
+      cancelLabel: "Seguir viendo",
+      variant: "destructive",
+    });
+    if (!ok) return;
+    const latestProjState = useProjectionStore.getState();
+    if (isThisSongLive || latestProjState.mediaOverlay?.songUuid === activeSong.uuid) {
+      latestProjState.clearScreen();
+    }
+    setSelectedSongUuid(null);
+  };
+
   useEffect(() => {
     const onCloseActiveItem = (e: Event) => {
       const tab = (e as CustomEvent<string>).detail;
       if (tab !== "hymnal" || viewMode === "editor" || !activeSong) return;
-      const projState = useProjectionStore.getState();
-      if (isThisSongLive || projState.mediaOverlay?.songUuid === activeSong.uuid) {
-        projState.clearScreen();
-      }
-      setSelectedSongUuid(null);
+      void requestCloseActiveSong();
     };
     window.addEventListener("himnario:close-active-item", onCloseActiveItem);
     return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
@@ -713,7 +859,7 @@ export const HymnalWorkspace: React.FC = () => {
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
       {/* LEFT ISLAND: Instant FTS5 Search + Song List */}
       <Card className="h-full flex flex-col">
-        <CardHeader>
+        <CardHeader className="h-[56px] py-0">
           <div className="flex items-center gap-2 min-w-0">
             <Music className="h-4 w-4 text-primary shrink-0" />
             <CardTitle className="truncate">Himnario</CardTitle>
@@ -722,36 +868,54 @@ export const HymnalWorkspace: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
+            <RoundIconButton
+              size="sm"
+              active={selectionMode}
+              tone="primary"
+              onClick={() => {
+                setSelectionMode((prev) => {
+                  if (prev) setCheckedUuids(new Set());
+                  return !prev;
+                });
+              }}
+              title={selectionMode ? "Salir de selección múltiple" : "Seleccionar canciones"}
+              aria-label={selectionMode ? "Salir de selección múltiple" : "Seleccionar canciones"}
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+            </RoundIconButton>
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setIncludeDeleted((v) => !v)}
-                title={includeDeleted ? "Volver a canciones vigentes" : "Ver canciones eliminadas"}
-                aria-label={includeDeleted ? "Volver a canciones vigentes" : "Ver canciones eliminadas"}
-                className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 transition-all duration-150 ${
-                  includeDeleted
-                    ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
-                    : "bg-transparent text-muted-foreground hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12]"
-                }`}
-              >
-                <History className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {canEdit && (
               <>
-                <button
-                  type="button"
+                <RoundIconButton
+                  size="sm"
+                  active={includeDeleted}
+                  tone="destructive"
+                  onClick={() => setIncludeDeleted((v) => !v)}
+                  title={includeDeleted ? "Volver a canciones vigentes" : "Ver canciones eliminadas"}
+                  aria-label={includeDeleted ? "Volver a canciones vigentes" : "Ver canciones eliminadas"}
+                >
+                  <History className="h-3.5 w-3.5" />
+                </RoundIconButton>
+                <RoundIconButton
+                  size="sm"
                   onClick={() => setBatchImportOpen(true)}
                   title="Importar canciones en lote (.txt, .cho, .xml)"
                   aria-label="Importar canciones en lote"
-                  className="h-7 w-7 rounded-full flex items-center justify-center shrink-0 bg-transparent text-muted-foreground hover:text-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.12] transition-all duration-150"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                </button>
-                <Button size="sm" variant="outlinePrimary" title="Nueva canción" onClick={openEditorForNew}>
-                  <Plus className="h-3.5 w-3.5" /> Nueva canción
-                </Button>
+                </RoundIconButton>
               </>
+            )}
+            {canEdit && (
+              <RoundIconButton
+                size="sm"
+                active
+                tone="primary"
+                onClick={openEditorForNew}
+                title="Nueva canción"
+                aria-label="Nueva canción"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </RoundIconButton>
             )}
           </div>
         </CardHeader>
@@ -884,7 +1048,7 @@ export const HymnalWorkspace: React.FC = () => {
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
+        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
           {filteredSongs.length === 0 ? (
             <EmptyState
               compact
@@ -928,6 +1092,17 @@ export const HymnalWorkspace: React.FC = () => {
                         label: "Vista previa rápida",
                         icon: <Eye />,
                         onSelect: () => void openPreviewDrawerForSong(song.uuid),
+                      },
+                      {
+                        label: "Historial de cambios",
+                        icon: <History />,
+                        onSelect: () =>
+                          setVersionHistoryTarget({ uuid: song.uuid, title: song.title }),
+                      },
+                      {
+                        label: "Propiedades",
+                        icon: <Info />,
+                        onSelect: () => setPropertiesSongUuid(song.uuid),
                       },
                       {
                         label: song.isFavorite ? "Quitar de favoritos" : "Agregar a favoritos",
@@ -994,6 +1169,18 @@ export const HymnalWorkspace: React.FC = () => {
                           },
                         });
                       }
+                      if (isAdmin) {
+                        items.push({
+                          label: "Eliminar definitivamente por licencia...",
+                          icon: <Trash2 />,
+                          destructive: true,
+                          onSelect: () => {
+                            setLicenseDeleteSongTarget(song);
+                            setLicenseDeletePassword("");
+                            setLicenseDeleteReason("");
+                          },
+                        });
+                      }
                     }
                     openContextMenu(e, items, song.title);
                   }}
@@ -1010,30 +1197,34 @@ export const HymnalWorkspace: React.FC = () => {
                       (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
                     }
                   }}
-                  className={`px-3.5 py-2.5 cursor-pointer transition-colors flex items-start gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-                    selected ? "bg-primary/15 dark:bg-primary/20" : "hover:bg-accent/50"
+                  className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-start gap-2.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    selected
+                      ? "bg-primary/15 border-primary/35 shadow-sm"
+                      : "border-transparent hover:bg-accent/50"
                   }`}
                 >
-                  <div
-                    className="pt-0.5 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Checkbox
-                      checked={isChecked}
-                      aria-label={`Seleccionar ${song.title}`}
-                      onCheckedChange={(checked) => {
-                        setCheckedUuids((prev) => {
-                          const next = new Set(prev);
-                          if (checked === true) {
-                            next.add(song.uuid);
-                          } else {
-                            next.delete(song.uuid);
-                          }
-                          return next;
-                        });
-                      }}
-                    />
-                  </div>
+                  {selectionMode && (
+                    <div
+                      className="pt-0.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Checkbox
+                        checked={isChecked}
+                        aria-label={`Seleccionar ${song.title}`}
+                        onCheckedChange={(checked) => {
+                          setCheckedUuids((prev) => {
+                            const next = new Set(prev);
+                            if (checked === true) {
+                              next.add(song.uuid);
+                            } else {
+                              next.delete(song.uuid);
+                            }
+                            return next;
+                          });
+                        }}
+                      />
+                    </div>
+                  )}
 
                   <div className="flex-1 min-w-0">
                     {/* Title */}
@@ -1130,6 +1321,18 @@ export const HymnalWorkspace: React.FC = () => {
                         >
                           <Eye className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>Vista previa</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setVersionHistoryTarget({ uuid: song.uuid, title: song.title })
+                          }
+                        >
+                          <History className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Historial de cambios</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setPropertiesSongUuid(song.uuid)}>
+                          <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Propiedades</span>
                         </DropdownMenuItem>
                         {canEdit && (
                           <>
@@ -1271,8 +1474,9 @@ export const HymnalWorkspace: React.FC = () => {
           />
         </div>
       ) : (
-        <Card className="h-full min-h-0 min-w-0 flex flex-col">
-          <CardHeader>
+        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
+          <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
+          <CardHeader className="h-[56px] py-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <Music className="h-4 w-4 text-primary shrink-0" />
               <div className="min-w-0">
@@ -1441,25 +1645,15 @@ export const HymnalWorkspace: React.FC = () => {
                 variant="ghost"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
                 title="Cerrar canción"
-                onClick={() => {
-                  const projState = useProjectionStore.getState();
-                  if (
-                    isThisSongLive ||
-                    projState.mediaOverlay?.songUuid === activeSong.uuid
-                  ) {
-                    projState.clearScreen();
-                  }
-                  setSelectedSongUuid(null);
-                }}
+                onClick={() => void requestCloseActiveSong()}
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
           </CardHeader>
 
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
             {/* LEFT PANE: Local Live Projection Preview */}
-            <div className="min-h-0 overflow-y-auto text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto text-xs">
               <LocalVisorStage
                 mode="hymnal"
                 payload={hymnalPreviewPayload}
@@ -1518,10 +1712,11 @@ export const HymnalWorkspace: React.FC = () => {
                 <ProjectionStyleControls context="hymnal" />
               </div>
             </div>
+          </div>
 
-            {/* RIGHT PANE: Active Song Slides / Simple ChordPro View */}
-            <div className="min-h-0 flex flex-col overflow-hidden">
-              <div className="px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
+          {/* RIGHT PANE: Full-height contrasting side pane */}
+          <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
+              <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
                   <span className="text-xs font-semibold truncate">
@@ -1561,7 +1756,7 @@ export const HymnalWorkspace: React.FC = () => {
           <>
             {/* Quick Section Jump Pills (click or keys 1..9) */}
             {viewMode === "presentation" && sectionJumpTargets.length > 1 && (
-              <div className="px-3 pb-2 flex items-center gap-1 flex-wrap shrink-0 border-b border-border/50">
+              <div className="px-3.5 pt-2.5 pb-1 flex items-center gap-1 flex-wrap shrink-0">
                 {sectionJumpTargets.map((sec, sIdx) => {
                   const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
                   const isCurrentSection =
@@ -1589,7 +1784,11 @@ export const HymnalWorkspace: React.FC = () => {
             )}
 
             {/* Scrollable Slides List / Simple ChordPro View */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
+            <div
+              className={`flex-1 min-h-0 overflow-y-auto px-3.5 pb-3 space-y-2 ${
+                viewMode === "presentation" && sectionJumpTargets.length > 1 ? "pt-1.5" : "pt-2.5"
+              }`}
+            >
               {viewMode === "simple" ? (
                 <div className="space-y-3">
                   <div className="flex items-center justify-end gap-1.5">
@@ -1645,6 +1844,12 @@ export const HymnalWorkspace: React.FC = () => {
                 songSlides.map((slide, idx) => {
                   const isLive =
                     isThisSongLive && liveSlides[liveIndex]?.id === slide.id;
+                  const baseSlideUuid = slide.id.split("::")[0];
+                  const canExpressEdit =
+                    canEdit &&
+                    !activeSong.deletedAt &&
+                    (slide.kind === "lyric" || slide.kind === "note") &&
+                    activeSong.slides.some((s) => s.uuid === baseSlideUuid);
                   const defaultAutoSecs =
                     preferences.autoplaySeconds > 0 ? preferences.autoplaySeconds : 8;
                   const hasCustomDuration =
@@ -1655,11 +1860,18 @@ export const HymnalWorkspace: React.FC = () => {
                   const showCountdown =
                     isLive && autoplayActive && autoplayRemainingSeconds != null;
                   return (
-                    <button
+                    <div
                       key={slide.id}
                       data-hymnal-slide-index={idx}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => handleProjectSlide(idx)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleProjectSlide(idx);
+                        }
+                      }}
                       onContextMenu={(e) =>
                         openContextMenu(
                           e,
@@ -1669,6 +1881,15 @@ export const HymnalWorkspace: React.FC = () => {
                               icon: <Play />,
                               onSelect: () => handleProjectSlide(idx),
                             },
+                            ...(canExpressEdit
+                              ? [
+                                  {
+                                    label: "Edición exprés de esta diapositiva",
+                                    icon: <Pencil />,
+                                    onSelect: () => openExpressSlideEdit(baseSlideUuid, idx + 1),
+                                  } as ContextMenuEntry,
+                                ]
+                              : []),
                             {
                               label: "Ir a la primera diapositiva",
                               icon: <RotateCcw />,
@@ -1692,7 +1913,7 @@ export const HymnalWorkspace: React.FC = () => {
                           `${idx + 1}. ${slide.kind === "cover" ? "Portada" : slide.section || "Letra"}`
                         )
                       }
-                      className={`w-full text-left rounded-xl border p-3 transition-all ${
+                      className={`w-full text-left rounded-xl border p-3 transition-all cursor-pointer select-none ${
                         isLive
                           ? "border-primary bg-primary/10 ring-2 ring-primary/35 shadow-sm"
                           : "border-border/80 bg-background/60 hover:border-primary/50 hover:bg-accent/40"
@@ -1702,38 +1923,53 @@ export const HymnalWorkspace: React.FC = () => {
                         <Badge variant={isLive ? "default" : "secondary"}>
                           {idx + 1}. {slide.kind === "cover" ? "Portada" : slide.section || "Letra"}
                         </Badge>
-                        <span
-                          title={
-                            showCountdown
-                              ? "Tiempo restante en modo automático"
-                              : hasCustomDuration
-                                ? "Tiempo grabado para esta diapositiva"
-                                : "Tiempo por defecto del modo automático"
-                          }
-                          className={`text-[10px] font-mono tabular-nums ${
-                            showCountdown
-                              ? "font-bold text-primary"
-                              : hasCustomDuration
-                                ? "text-foreground/80 font-medium"
-                                : "text-muted-foreground/75"
-                          }`}
-                        >
-                          {showCountdown
-                            ? `${autoplayRemainingSeconds}s / ${effectiveSecs}s`
-                            : `${effectiveSecs}s`}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {canExpressEdit && (
+                            <button
+                              type="button"
+                              title="Edición exprés de esta diapositiva"
+                              aria-label={`Editar diapositiva ${idx + 1}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openExpressSlideEdit(baseSlideUuid, idx + 1);
+                              }}
+                              className="h-5 w-5 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/15 transition-colors"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          )}
+                          <span
+                            title={
+                              showCountdown
+                                ? "Tiempo restante en modo automático"
+                                : hasCustomDuration
+                                  ? "Tiempo grabado para esta diapositiva"
+                                  : "Tiempo por defecto del modo automático"
+                            }
+                            className={`text-[10px] font-mono tabular-nums ${
+                              showCountdown
+                                ? "font-bold text-primary"
+                                : hasCustomDuration
+                                  ? "text-foreground/80 font-medium"
+                                  : "text-muted-foreground/75"
+                            }`}
+                          >
+                            {showCountdown
+                              ? `${autoplayRemainingSeconds}s / ${effectiveSecs}s`
+                              : `${effectiveSecs}s`}
+                          </span>
+                        </div>
                       </div>
                       <div className="text-xs whitespace-pre-line line-clamp-4 leading-relaxed">
-                        {renderAccentedText(slide.text, hymnalInternalStyle.accentColor)}
+                        {slide.text.replace(/\[([^\]]+)\]/g, "$1")}
                       </div>
-                    </button>
+                    </div>
                   );
                 })
               )}
             </div>
           </>
         )}
-            </div>
           </div>
         </Card>
       )}
@@ -1967,8 +2203,87 @@ export const HymnalWorkspace: React.FC = () => {
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={Boolean(expressEditSlide)}
+        onOpenChange={(open) => {
+          if (!open && !savingExpressSlide) setExpressEditSlide(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-4 w-4 text-primary" />
+              Edición exprés — Diapositiva #{expressEditSlide?.slideNumber}
+            </DialogTitle>
+            <DialogDescription>
+              {activeSong?.title} · Usa [CORO] para títulos, /texto/ para énfasis o [G] para acordes.
+            </DialogDescription>
+          </DialogHeader>
+          {expressEditSlide && (
+            <form onSubmit={(e) => void handleSaveExpressSlide(e)} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="express-slide-section" className="text-xs">
+                  Sección
+                </Label>
+                <Input
+                  id="express-slide-section"
+                  value={expressEditSlide.section}
+                  onChange={(e) =>
+                    setExpressEditSlide((prev) =>
+                      prev ? { ...prev, section: e.target.value } : prev
+                    )
+                  }
+                  placeholder="Ej. Estrofa 1, Coro, Puente..."
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="express-slide-text" className="text-xs">
+                  Contenido de la diapositiva
+                </Label>
+                <Textarea
+                  id="express-slide-text"
+                  autoFocus
+                  rows={8}
+                  value={expressEditSlide.text}
+                  onChange={(e) =>
+                    setExpressEditSlide((prev) =>
+                      prev ? { ...prev, text: e.target.value } : prev
+                    )
+                  }
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                      e.preventDefault();
+                      void handleSaveExpressSlide();
+                    }
+                  }}
+                  placeholder="Escribe o corrige la letra de esta diapositiva..."
+                  className="font-mono text-xs leading-relaxed resize-y"
+                />
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={savingExpressSlide}
+                  onClick={() => setExpressEditSlide(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={savingExpressSlide || !expressEditSlide.text.trim()}
+                >
+                  <Save className="h-4 w-4" />
+                  {savingExpressSlide ? "Guardando..." : "Guardar cambios"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <SongBatchImportDialog
-        open={batchImportOpen}
+        open={isAdmin && batchImportOpen}
         onOpenChange={setBatchImportOpen}
         existingSongs={songs}
         languages={languages}
@@ -1978,6 +2293,128 @@ export const HymnalWorkspace: React.FC = () => {
           await refreshCatalogs();
         }}
       />
+
+      <SongVersionHistoryDialog
+        open={Boolean(versionHistoryTarget)}
+        onOpenChange={(open) => {
+          if (!open) setVersionHistoryTarget(null);
+        }}
+        songUuid={versionHistoryTarget?.uuid ?? null}
+        songTitle={versionHistoryTarget?.title ?? ""}
+        canRestore={canEdit}
+        onRestored={async (restored) => {
+          if (selectedSongUuid === restored.uuid) {
+            setActiveSong(restored);
+          }
+          await refreshSongs();
+        }}
+      />
+
+      <SongPropertiesDialog
+        open={Boolean(propertiesSongUuid)}
+        onOpenChange={(open) => {
+          if (!open) setPropertiesSongUuid(null);
+        }}
+        songUuid={propertiesSongUuid}
+        isAdmin={isAdmin}
+      />
+
+      {/* MODAL: Admin Password-Protected License Hard Delete for Song */}
+      <Dialog
+        open={Boolean(licenseDeleteSongTarget)}
+        onOpenChange={(open) => {
+          if (!open && !licenseDeletingSong) {
+            setLicenseDeleteSongTarget(null);
+            setLicenseDeletePassword("");
+            setLicenseDeleteReason("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">
+              Eliminación definitiva por licencia
+            </DialogTitle>
+            <DialogDescription>
+              Esta acción eliminará permanentemente{" "}
+              <strong>{licenseDeleteSongTarget?.title}</strong>, sus diapositivas, historial de
+              versiones, favoritos y medios locales del disco. Quedará registrado en la auditoría.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!licenseDeleteSongTarget) return;
+              setLicenseDeletingSong(true);
+              try {
+                const target = licenseDeleteSongTarget;
+                await api.hardDeleteSongForLicense(
+                  target.uuid,
+                  licenseDeletePassword,
+                  licenseDeleteReason
+                );
+                if (selectedSongUuid === target.uuid) {
+                  setSelectedSongUuid(null);
+                }
+                setLicenseDeleteSongTarget(null);
+                setLicenseDeletePassword("");
+                setLicenseDeleteReason("");
+                notifySuccess(
+                  "Canción eliminada definitivamente",
+                  `"${target.title}" fue purgada por cumplimiento de licencia.`
+                );
+                await refreshSongs();
+              } catch (err) {
+                showErrorDialog("No se pudo eliminar definitivamente", err);
+              } finally {
+                setLicenseDeletingSong(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium">Motivo de licencia *</label>
+              <Input
+                autoFocus
+                value={licenseDeleteReason}
+                onChange={(e) => setLicenseDeleteReason(e.target.value)}
+                placeholder="Ej. Sin licencia CCLI vigente / Solicitud de derechos"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium">Contraseña de Administrador *</label>
+              <Input
+                type="password"
+                value={licenseDeletePassword}
+                onChange={(e) => setLicenseDeletePassword(e.target.value)}
+                placeholder="Ingresa tu contraseña de administrador"
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLicenseDeleteSongTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={
+                  licenseDeletingSong ||
+                  !licenseDeleteReason.trim() ||
+                  !licenseDeletePassword.trim()
+                }
+              >
+                {licenseDeletingSong ? "Eliminando..." : "Eliminar definitivamente"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
