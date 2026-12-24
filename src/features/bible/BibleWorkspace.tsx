@@ -13,6 +13,7 @@ import { Button, RoundIconButton } from "@/components/ui/button";
 import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge, Input } from "@/components/ui/primitives";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageContainer } from "@/components/ui/page-container";
 import {
   Sheet,
   SheetBody,
@@ -754,6 +755,7 @@ export const BibleWorkspace: React.FC = () => {
 
   return (
     <div className="page-shell">
+      <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
         {/* LEFT ISLAND: Search + Bible/Book/Chapter Selectors + Open Readings List */}
         <Card className="h-full flex flex-col">
@@ -1571,6 +1573,7 @@ export const BibleWorkspace: React.FC = () => {
           </SheetFooter>
         </SheetContent>
       </Sheet>
+      </PageContainer>
     </div>
   );
 };

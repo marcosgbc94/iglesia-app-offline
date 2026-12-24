@@ -11,12 +11,25 @@ const BUNDLED_RV1909_JSON: &str = include_str!("../../resources/rv1909_bundled.j
 pub fn seed_reference_catalogs(conn: &Connection) -> AppResult<()> {
     let now = Utc::now().to_rfc3339();
 
-    let default_song_types = ["Alabanza", "Adoración", "Himno", "Coro", "Mix"];
-    for name in default_song_types {
+    let default_song_types = [
+        ("Alabanza", "#10b981"),
+        ("Adoración", "#8b5cf6"),
+        ("Himno", "#3b82f6"),
+        ("Coro", "#f59e0b"),
+        ("Mix", "#ec4899"),
+    ];
+    for (name, color) in default_song_types {
         conn.execute(
-            "INSERT OR IGNORE INTO tipos_cancion (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
-            params![Uuid::new_v4().to_string(), name, now],
+            "INSERT OR IGNORE INTO tipos_cancion (uuid, nombre, color, activo, actualizado_en) VALUES (?1, ?2, ?3, 1, ?4)",
+            params![Uuid::new_v4().to_string(), name, color, now],
         )?;
+        // Backfill distinct curated colors for existing default types still on the fallback blue
+        if color != "#3b82f6" {
+            let _ = conn.execute(
+                "UPDATE tipos_cancion SET color = ?1 WHERE LOWER(nombre) = LOWER(?2) AND color = '#3b82f6'",
+                params![color, name],
+            );
+        }
     }
 
     let default_languages = [
@@ -222,15 +235,6 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             None,
         ),
         (
-            "barra_menu_con_fondo",
-            "Interfaz",
-            "Barra superior y menú lateral con fondo sólido",
-            "Si está activado, mantiene la barra superior y el menú lateral con su fondo sólido actual; si está desactivado, quedan transparentes integrados al fondo de la ventana.",
-            "boolean",
-            "true",
-            None,
-        ),
-        (
             "exigir_clave_fuerte",
             "Seguridad",
             "Bloquear contraseñas débiles en todo el sistema",
@@ -240,13 +244,22 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             None,
         ),
         (
-            "estilo_barra_inferior_defecto",
-            "Interfaz",
-            "Estilo por defecto de la barra inferior",
-            "Apariencia inicial de la barra reproductora en vivo para nuevos usuarios.",
-            "select",
-            "blue_glass",
-            Some(r#"["blue_glass","dark_glass","violet_glass","emerald_glass","amber_glass","accent_glass"]"#),
+            "max_canciones_exportar_pdf",
+            "Himnario",
+            "Máximo de canciones por exportación PDF / impresión",
+            "Cantidad máxima de canciones que se pueden exportar a PDF o imprimir en un mismo lote.",
+            "number",
+            "10",
+            None,
+        ),
+        (
+            "busqueda_letras_web_habilitada",
+            "Himnario",
+            "Búsqueda de letras en la web (APIs)",
+            "Habilita la consulta de letras y tiempos sincronizados (LRC) desde las fuentes API configuradas por el administrador.",
+            "boolean",
+            "true",
+            None,
         ),
     ];
 
@@ -262,7 +275,7 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
     }
 
     let _ = conn.execute(
-        "DELETE FROM parametros_sistema WHERE clave = 'interfaz_efecto_glass'",
+        "DELETE FROM parametros_sistema WHERE clave IN ('interfaz_efecto_glass', 'barra_menu_con_fondo', 'estilo_barra_inferior_defecto')",
         [],
     );
 
@@ -424,4 +437,55 @@ pub fn index_bible_from_json_with_overrides(
             Err(err)
         }
     }
+}
+
+/// Ensures `fuentes_api_letras` exists and seeds default LRCLIB source idempotently.
+pub fn ensure_lyrics_api_sources_table_and_seed(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS fuentes_api_letras (
+            uuid TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL UNIQUE,
+            tipo_proveedor TEXT NOT NULL CHECK (tipo_proveedor IN ('lrclib', 'lyrics_ovh', 'json_generico')),
+            url_base TEXT NOT NULL,
+            ruta_busqueda TEXT NOT NULL DEFAULT '/api/search',
+            clave_api TEXT,
+            cabecera_auth TEXT,
+            prefijo_auth TEXT,
+            timeout_segundos INTEGER NOT NULL DEFAULT 10,
+            soporta_tiempos INTEGER NOT NULL DEFAULT 1,
+            prioridad INTEGER NOT NULL DEFAULT 10,
+            activo INTEGER NOT NULL DEFAULT 1,
+            es_predeterminada INTEGER NOT NULL DEFAULT 0,
+            notas TEXT,
+            creado_en TEXT NOT NULL,
+            actualizado_en TEXT NOT NULL
+        );
+        "#,
+    )?;
+
+    let existing_count: i64 =
+        conn.query_row("SELECT COUNT(*) FROM fuentes_api_letras", [], |row| row.get(0))?;
+    if existing_count == 0 {
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            r#"
+            INSERT OR IGNORE INTO fuentes_api_letras (
+                uuid, nombre, tipo_proveedor, url_base, ruta_busqueda,
+                clave_api, cabecera_auth, prefijo_auth, timeout_segundos,
+                soporta_tiempos, prioridad, activo, es_predeterminada, notas,
+                creado_en, actualizado_en
+            ) VALUES (
+                ?1, 'LRCLIB', 'lrclib', 'https://lrclib.net', '/api/search',
+                NULL, NULL, NULL, 10,
+                1, 1, 1, 1,
+                'API pública open-source de letras con soporte de tiempos sincronizados (LRC).',
+                ?2, ?2
+            )
+            "#,
+            params![Uuid::new_v4().to_string(), now],
+        )?;
+    }
+
+    Ok(())
 }

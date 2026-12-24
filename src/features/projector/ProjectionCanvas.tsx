@@ -402,7 +402,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                   key={`${currentSlide.id}-${slideIndex}`}
                   ref={textRef}
                   style={textStyle}
-                  className="projection-slide-fade"
+                  className={`projection-transition-${payload.slideTransition ?? "fade"}`}
                 >
                   {renderAccentedText(displaySlideText, style.accentColor)}
                 </div>
@@ -450,19 +450,33 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         )
       )}
 
-      {/* Screensaver Countdown Timer */}
+      {/* Screensaver Countdown Timer or Live Clock */}
       {panicMode === "screensaver" && payload.countdown?.active && (() => {
-        const remainingSec = Math.max(
-          0,
-          Math.ceil((payload.countdown.targetEpochMs - countdownNow) / 1000)
-        );
-        const hrs = Math.floor(remainingSec / 3600);
-        const mins = Math.floor((remainingSec % 3600) / 60);
-        const secs = remainingSec % 60;
-        const formatted =
-          hrs > 0
-            ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
-            : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        const isClock = payload.countdown.mode === "clock";
+        let formatted: string;
+        if (isClock) {
+          const nowDate = new Date(countdownNow);
+          const showSecs = Boolean(payload.countdown.showSeconds);
+          const use24h = payload.countdown.use24Hour !== false;
+          formatted = new Intl.DateTimeFormat("es", {
+            hour: "2-digit",
+            minute: "2-digit",
+            ...(showSecs ? { second: "2-digit" } : {}),
+            hour12: !use24h,
+          }).format(nowDate);
+        } else {
+          const remainingSec = Math.max(
+            0,
+            Math.ceil((payload.countdown.targetEpochMs - countdownNow) / 1000)
+          );
+          const hrs = Math.floor(remainingSec / 3600);
+          const mins = Math.floor((remainingSec % 3600) / 60);
+          const secs = remainingSec % 60;
+          formatted =
+            hrs > 0
+              ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+              : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+        }
         const scale = dims.width / 1280;
         return (
           <div className="relative z-10 flex flex-col items-center justify-center text-center px-8 projection-slide-fade">

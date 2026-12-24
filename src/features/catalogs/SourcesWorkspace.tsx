@@ -36,6 +36,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
@@ -283,6 +284,7 @@ export const SourcesWorkspace: React.FC = () => {
 
   return (
     <div className="page-shell">
+      <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={<BookMarked className="h-5 w-5" />}
         title="Fuentes de Canciones"
@@ -766,6 +768,7 @@ export const SourcesWorkspace: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+      </PageContainer>
     </div>
   );
 };

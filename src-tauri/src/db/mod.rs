@@ -5,8 +5,9 @@ pub mod text_normalizer;
 
 pub use schema::{apply_migrations, CURRENT_SCHEMA_VERSION};
 pub use seeds::{
-    ensure_system_parameters_table_and_seed, index_bible_from_json,
-    index_bible_from_json_with_overrides, seed_bundled_rv1909, seed_reference_catalogs,
+    ensure_lyrics_api_sources_table_and_seed, ensure_system_parameters_table_and_seed,
+    index_bible_from_json, index_bible_from_json_with_overrides, seed_bundled_rv1909,
+    seed_reference_catalogs,
 };
 
 use crate::error::AppResult;
@@ -73,6 +74,7 @@ impl DatabaseManager {
         seed_reference_catalogs(&conn)?;
         seed_bundled_rv1909(&conn)?;
         ensure_system_parameters_table_and_seed(&conn)?;
+        ensure_lyrics_api_sources_table_and_seed(&conn)?;
         crate::services::alert_service::ensure_alerts_table_and_seed(&conn)?;
         crate::services::source_service::ensure_song_sources_tables_and_seed(&conn)?;
         crate::services::setlist_service::ensure_setlist_mixed_items_schema(&conn)?;

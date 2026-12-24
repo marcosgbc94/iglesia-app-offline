@@ -804,6 +804,211 @@ pub fn export_setlist_pdf(
     Ok(())
 }
 
+/// Exports 1..N songs (bounded by system parameter `max_canciones_exportar_pdf`, default 10)
+/// into a clean multi-page PDF document (each song starts on a new page).
+pub fn export_songs_pdf(
+    conn: &Connection,
+    actor: &User,
+    song_uuids: &[String],
+    output_path: &std::path::Path,
+) -> AppResult<()> {
+    if song_uuids.is_empty() {
+        return Err(AppError::Validation(
+            "Selecciona al menos una canción para exportar a PDF.".to_string(),
+        ));
+    }
+
+    let max_limit: usize = conn
+        .query_row(
+            "SELECT valor FROM parametros_sistema WHERE clave = 'max_canciones_exportar_pdf'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .unwrap_or(10)
+        .clamp(1, 100);
+
+    if song_uuids.len() > max_limit {
+        return Err(AppError::Validation(format!(
+            "Solo puedes exportar hasta {} canciones a la vez (seleccionaste {}). Puedes ajustar este límite en Parámetros del Sistema.",
+            max_limit,
+            song_uuids.len()
+        )));
+    }
+
+    let church_name: Option<String> = conn
+        .query_row("SELECT nombre FROM configuracion_iglesia LIMIT 1", [], |r| r.get(0))
+        .optional()?;
+
+    let mut pages_streams: Vec<String> = Vec::new();
+
+    for song_uuid in song_uuids {
+        let song = crate::services::songs::get_song_by_uuid(conn, actor, song_uuid)?;
+        // (font_key, size_pt, gray_0_to_1, indent_x, text, extra_gap_after, draw_rule_after)
+        let mut rows: Vec<(&'static str, f32, f32, f32, String, f32, bool)> = Vec::new();
+
+        if let Some(church) = church_name.as_deref().filter(|s| !s.trim().is_empty()) {
+            rows.push(("F2", 9.5, 0.38, 50.0, church.to_uppercase(), 3.0, false));
+        }
+        rows.push(("F2", 18.0, 0.08, 50.0, song.title.clone(), 5.0, false));
+
+        let mut meta_parts: Vec<String> = Vec::new();
+        if let Some(tone) = song.tone_name.as_deref().filter(|s| !s.trim().is_empty()) {
+            meta_parts.push(format!("Tono: {}", tone));
+        }
+        if let Some(sub) = song.source_subtitle.as_deref().filter(|s| !s.trim().is_empty()) {
+            meta_parts.push(sub.to_string());
+        } else if let Some(num) = song.number.as_deref().filter(|s| !s.trim().is_empty()) {
+            meta_parts.push(format!("#{}", num));
+        }
+        let authors_str = song
+            .authors
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if !authors_str.is_empty() {
+            meta_parts.push(authors_str);
+        }
+        let meta_line = if meta_parts.is_empty() {
+            format!("{} diapositivas", song.slides.len())
+        } else {
+            meta_parts.join("   •   ")
+        };
+        rows.push(("F1", 10.0, 0.35, 50.0, meta_line, 14.0, true));
+
+        for slide in &song.slides {
+            let section_label = slide.section.trim();
+            if !section_label.is_empty() {
+                rows.push(("F2", 10.5, 0.22, 50.0, section_label.to_uppercase(), 2.5, false));
+            }
+            let raw_text = slide.chord_text.as_deref().unwrap_or(&slide.text);
+            let clean_text = crate::db::text_normalizer::strip_chords(raw_text);
+            for raw_line in clean_text.lines() {
+                let display_line = raw_line.replace('[', "").replace(']', "");
+                if display_line.trim().is_empty() {
+                    rows.push(("F1", 11.0, 0.12, 50.0, String::new(), 4.0, false));
+                    continue;
+                }
+                for wrapped in wrap_pdf_line(&display_line, 78) {
+                    rows.push(("F1", 11.5, 0.12, 50.0, wrapped, 2.0, false));
+                }
+            }
+            if let Some(last) = rows.last_mut() {
+                last.5 += 9.0;
+            }
+        }
+
+        let mut credit_parts: Vec<String> = Vec::new();
+        if let Some(cp) = song.copyright.as_deref().filter(|s| !s.trim().is_empty()) {
+            credit_parts.push(cp.to_string());
+        }
+        if song.public_domain {
+            credit_parts.push("Dominio Público".to_string());
+        }
+        if let Some(ccli) = song.ccli_song.as_deref().filter(|s| !s.trim().is_empty()) {
+            credit_parts.push(format!("CCLI #{}", ccli));
+        }
+        if !credit_parts.is_empty() {
+            rows.push(("F1", 8.5, 0.45, 50.0, credit_parts.join("  •  "), 4.0, false));
+        }
+
+        let mut stream = String::new();
+        let mut y: f32 = 742.0;
+        for (font, size, gray, x, text, gap, draw_rule) in rows {
+            let line_h = size + 3.5 + gap;
+            if y - line_h < 56.0 {
+                pages_streams.push(stream);
+                stream = String::new();
+                y = 742.0;
+            }
+            if !text.is_empty() {
+                let escaped = pdf_escape_winansi(&text);
+                stream.push_str(&format!(
+                    "BT /{font} {size:.1} Tf {gray:.2} g {x:.1} {y:.1} Td ({escaped}) Tj ET\n"
+                ));
+            }
+            if draw_rule {
+                stream.push_str(&format!(
+                    "0.82 G 0.7 w 50 {:.1} m 562 {:.1} l S\n",
+                    y - 6.0,
+                    y - 6.0
+                ));
+            }
+            y -= line_h;
+        }
+        if !stream.is_empty() {
+            pages_streams.push(stream);
+        }
+    }
+
+    if pages_streams.is_empty() {
+        pages_streams.push(String::new());
+    }
+
+    let mut objects: Vec<String> = Vec::new();
+    let page_count = pages_streams.len();
+    let kids: Vec<String> = (0..page_count).map(|i| format!("{} 0 R", 6 + i * 2)).collect();
+
+    objects.push("<< /Type /Catalog /Pages 2 0 R >>".to_string());
+    objects.push(format!(
+        "<< /Type /Pages /Kids [{}] /Count {} >>",
+        kids.join(" "),
+        page_count
+    ));
+    objects.push(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_string(),
+    );
+    objects.push(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+            .to_string(),
+    );
+
+    for (i, content) in pages_streams.into_iter().enumerate() {
+        let content_id = 5 + i * 2;
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{}endstream",
+            content.len(),
+            content
+        ));
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {} 0 R >>",
+            content_id
+        ));
+    }
+
+    let mut pdf_bytes: Vec<u8> = Vec::new();
+    pdf_bytes.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    let mut offsets: Vec<usize> = vec![0];
+
+    for (i, obj) in objects.iter().enumerate() {
+        offsets.push(pdf_bytes.len());
+        let header = format!("{} 0 obj\n{}\nendobj\n", i + 1, obj);
+        pdf_bytes.extend_from_slice(header.as_bytes());
+    }
+
+    let xref_offset = pdf_bytes.len();
+    pdf_bytes.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+    pdf_bytes.extend_from_slice(b"0000000000 65535 f \n");
+    for off in offsets.iter().skip(1) {
+        pdf_bytes.extend_from_slice(format!("{:010} 00000 n \n", off).as_bytes());
+    }
+    pdf_bytes.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
+            objects.len() + 1,
+            xref_offset
+        )
+        .as_bytes(),
+    );
+
+    std::fs::write(output_path, pdf_bytes)?;
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

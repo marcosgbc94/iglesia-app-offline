@@ -1,5 +1,10 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { ProjectorPreferences, ProjectorStylePreset } from "@/types/models";
+import type {
+  ProjectorPreferences,
+  ProjectorStyleInput,
+  ProjectorStylePreset,
+  SlideTransitionStyle,
+} from "@/types/models";
 
 export type StyleModule = "hymnal" | "bible" | "alerts" | "screensaver";
 export type VisorTarget = "internal" | "projector" | "stage";
@@ -850,4 +855,360 @@ export function styleMatchesCustomPreset(
     );
   }
   return (style.backgroundPath ?? null) === (preset.backgroundPath ?? null);
+}
+
+export const ALL_STYLE_PROFILE_ENTRIES: {
+  key: StyleProfileKey;
+  module: StyleModule;
+  target: VisorTarget;
+}[] = [
+  { key: "hymnal_internal", module: "hymnal", target: "internal" },
+  { key: "hymnal_projector", module: "hymnal", target: "projector" },
+  { key: "hymnal_stage", module: "hymnal", target: "stage" },
+  { key: "bible_internal", module: "bible", target: "internal" },
+  { key: "bible_projector", module: "bible", target: "projector" },
+  { key: "alerts_internal", module: "alerts", target: "internal" },
+  { key: "alerts_projector", module: "alerts", target: "projector" },
+  { key: "screensaver_internal", module: "screensaver", target: "internal" },
+  { key: "screensaver_projector", module: "screensaver", target: "projector" },
+  { key: "screensaver_stage", module: "screensaver", target: "stage" },
+];
+
+export interface ExportedStylesBundle {
+  format: "himnario-styles-bundle";
+  version: 1;
+  exportedAt: string;
+  slideTransition?: SlideTransitionStyle;
+  profiles: Record<StyleProfileKey, VisorStyleConfig>;
+  customPresets?: Omit<ProjectorStyleInput, "uuid">[];
+}
+
+export const MAX_STYLES_IMPORT_BYTES = 512 * 1024;
+const MAX_IMPORTED_CUSTOM_PRESETS = 50;
+const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const SAFE_FONT_RE = /^[A-Za-z0-9\s\-_]{1,60}$/;
+
+function sanitizeHexColor(val: unknown, fallback: string): string {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (HEX_COLOR_RE.test(trimmed)) return trimmed;
+  }
+  return fallback;
+}
+
+function sanitizeNumber(val: unknown, min: number, max: number, fallback: number): number {
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return Math.max(min, Math.min(max, val));
+  }
+  return fallback;
+}
+
+function sanitizeBoolean(val: unknown, fallback: boolean): boolean {
+  return typeof val === "boolean" ? val : fallback;
+}
+
+function sanitizeFontFamily(val: unknown, fallback: string): string {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (PROJECTION_FONTS.includes(trimmed) || SAFE_FONT_RE.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return fallback;
+}
+
+function sanitizeBackgroundMode(val: unknown, fallback: BackgroundMode): BackgroundMode {
+  if (val === "solid" || val === "gradient" || val === "image" || val === "video") {
+    return val;
+  }
+  return fallback;
+}
+
+function sanitizeOverflowMode(
+  val: unknown,
+  fallback: "auto_fit" | "auto_paginate" | "scroll_sync"
+): "auto_fit" | "auto_paginate" | "scroll_sync" {
+  if (val === "auto_fit" || val === "auto_paginate" || val === "scroll_sync") {
+    return val;
+  }
+  return fallback;
+}
+
+/**
+ * Only allows built-in `/backgrounds/...` assets or safe `gradient:...` encodings.
+ * Strips private local filesystem paths (e.g. `/Users/...`, `C:\...`) and external URLs.
+ */
+function sanitizePortableBackground(
+  bgType: BackgroundMode,
+  rawPath: unknown
+): { backgroundType: BackgroundMode; backgroundPath: string | null } {
+  if (bgType === "solid") {
+    return { backgroundType: "solid", backgroundPath: null };
+  }
+  if (bgType === "gradient") {
+    if (typeof rawPath === "string" && rawPath.startsWith("gradient:")) {
+      const decoded = decodeGradientPath(rawPath);
+      const safeEnd = sanitizeHexColor(decoded.gradientEndColor, "#1e293b");
+      const safeAngle = sanitizeNumber(decoded.gradientAngle, 0, 360, 135);
+      return {
+        backgroundType: "gradient",
+        backgroundPath: encodeGradientPath(safeEnd, safeAngle),
+      };
+    }
+    return { backgroundType: "gradient", backgroundPath: null };
+  }
+  if (typeof rawPath === "string") {
+    const trimmed = rawPath.trim();
+    if (
+      trimmed.startsWith("/backgrounds/") &&
+      !trimmed.includes("..") &&
+      !/["'()\\<>\r\n]/.test(trimmed)
+    ) {
+      return { backgroundType: bgType, backgroundPath: trimmed };
+    }
+  }
+  // Private local disk path or external URL -> fall back safely to solid
+  return { backgroundType: "solid", backgroundPath: null };
+}
+
+function sanitizeVisorStyleConfig(
+  candidate: Record<string, unknown>,
+  base: VisorStyleConfig
+): VisorStyleConfig {
+  const rawBgType = sanitizeBackgroundMode(candidate.backgroundType, base.backgroundType);
+  const { backgroundType, backgroundPath } = sanitizePortableBackground(
+    rawBgType,
+    candidate.backgroundPath
+  );
+
+  return {
+    backgroundColor: sanitizeHexColor(candidate.backgroundColor, base.backgroundColor),
+    gradientEndColor: sanitizeHexColor(candidate.gradientEndColor, base.gradientEndColor),
+    gradientAngle: sanitizeNumber(candidate.gradientAngle, 0, 360, base.gradientAngle),
+    textColor: sanitizeHexColor(candidate.textColor, base.textColor),
+    accentColor: sanitizeHexColor(candidate.accentColor, base.accentColor),
+    fontFamily: sanitizeFontFamily(candidate.fontFamily, base.fontFamily),
+    fontSize: sanitizeNumber(candidate.fontSize, 16, 160, base.fontSize),
+    songBaseFontSize: sanitizeNumber(candidate.songBaseFontSize, 16, 160, base.songBaseFontSize),
+    bibleBaseFontSize: sanitizeNumber(candidate.bibleBaseFontSize, 16, 160, base.bibleBaseFontSize),
+    bold: sanitizeBoolean(candidate.bold, base.bold),
+    shadowEnabled: sanitizeBoolean(candidate.shadowEnabled, base.shadowEnabled),
+    shadowColor: sanitizeHexColor(candidate.shadowColor, base.shadowColor),
+    strokeEnabled: sanitizeBoolean(candidate.strokeEnabled, base.strokeEnabled),
+    strokeColor: sanitizeHexColor(candidate.strokeColor, base.strokeColor),
+    strokeWidth: sanitizeNumber(candidate.strokeWidth, 0, 12, base.strokeWidth),
+    overflowMode: sanitizeOverflowMode(candidate.overflowMode, base.overflowMode),
+    wordWrap: sanitizeBoolean(candidate.wordWrap, base.wordWrap),
+    enforceMaxCharsPerLine: sanitizeBoolean(
+      candidate.enforceMaxCharsPerLine,
+      base.enforceMaxCharsPerLine
+    ),
+    splitLongSlides: sanitizeBoolean(candidate.splitLongSlides, base.splitLongSlides),
+    showSectionHeader: sanitizeBoolean(candidate.showSectionHeader, base.showSectionHeader),
+    showSlideCounter: sanitizeBoolean(candidate.showSlideCounter, base.showSlideCounter),
+    showCredits: sanitizeBoolean(candidate.showCredits, base.showCredits),
+    showBibleReference: sanitizeBoolean(candidate.showBibleReference, base.showBibleReference),
+    showBibleInlineTitle: sanitizeBoolean(
+      candidate.showBibleInlineTitle,
+      base.showBibleInlineTitle
+    ),
+    showBibleSectionTitle: sanitizeBoolean(
+      candidate.showBibleSectionTitle,
+      base.showBibleSectionTitle
+    ),
+    showBibleSubtitleOnEverySlide: sanitizeBoolean(
+      candidate.showBibleSubtitleOnEverySlide,
+      base.showBibleSubtitleOnEverySlide
+    ),
+    showStageTone: sanitizeBoolean(candidate.showStageTone, base.showStageTone),
+    showStageChords: sanitizeBoolean(candidate.showStageChords, base.showStageChords),
+    showStageClock: sanitizeBoolean(candidate.showStageClock, base.showStageClock),
+    showStageNextSlide: sanitizeBoolean(candidate.showStageNextSlide, base.showStageNextSlide),
+    backgroundType,
+    backgroundPath,
+    backgroundOverlayOpacity: sanitizeNumber(
+      candidate.backgroundOverlayOpacity,
+      0,
+      1,
+      base.backgroundOverlayOpacity
+    ),
+    backgroundBlur: sanitizeNumber(candidate.backgroundBlur, 0, 30, base.backgroundBlur),
+  };
+}
+
+export function buildExportedStylesBundle(
+  prefs: ProjectorPreferences,
+  options?: {
+    slideTransition?: SlideTransitionStyle;
+    customPresets?: ProjectorStylePreset[];
+  }
+): ExportedStylesBundle {
+  const profiles = {} as Record<StyleProfileKey, VisorStyleConfig>;
+  for (const entry of ALL_STYLE_PROFILE_ENTRIES) {
+    const resolved = resolveModuleStyle(prefs, entry.module, entry.target);
+    const { backgroundType, backgroundPath } = sanitizePortableBackground(
+      resolved.backgroundType,
+      resolved.backgroundPath
+    );
+    profiles[entry.key] = {
+      ...resolved,
+      backgroundType,
+      backgroundPath,
+    };
+  }
+
+  const customPresets: Omit<ProjectorStyleInput, "uuid">[] | undefined =
+    options?.customPresets && options.customPresets.length > 0
+      ? options.customPresets.slice(0, MAX_IMPORTED_CUSTOM_PRESETS).map((p) => {
+          const { backgroundType, backgroundPath } = sanitizePortableBackground(
+            p.backgroundType,
+            p.backgroundPath
+          );
+          return {
+            name: p.name,
+            isDefault: false,
+            backgroundColor: p.backgroundColor,
+            textColor: p.textColor,
+            accentColor: p.accentColor,
+            fontFamily: p.fontFamily,
+            songBaseFontSize: p.songBaseFontSize,
+            bibleBaseFontSize: p.bibleBaseFontSize,
+            bold: p.bold,
+            shadowEnabled: p.shadowEnabled,
+            shadowColor: p.shadowColor,
+            strokeEnabled: p.strokeEnabled,
+            strokeColor: p.strokeColor,
+            strokeWidth: p.strokeWidth,
+            backgroundType,
+            backgroundPath,
+            backgroundOverlayOpacity: p.backgroundOverlayOpacity,
+            backgroundBlur: p.backgroundBlur,
+          };
+        })
+      : undefined;
+
+  return {
+    format: "himnario-styles-bundle",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    ...(options?.slideTransition ? { slideTransition: options.slideTransition } : {}),
+    profiles,
+    ...(customPresets ? { customPresets } : {}),
+  };
+}
+
+export interface ImportedStylesResult {
+  nextPreferences: ProjectorPreferences;
+  importedProfileCount: number;
+  slideTransition?: SlideTransitionStyle;
+  customPresets: Omit<ProjectorStyleInput, "uuid">[];
+}
+
+const VALID_SLIDE_TRANSITIONS: SlideTransitionStyle[] = [
+  "fade",
+  "slide-up",
+  "zoom",
+  "blur",
+  "none",
+];
+
+export function parseAndApplyImportedStylesBundle(
+  rawJson: string,
+  currentPrefs: ProjectorPreferences
+): ImportedStylesResult {
+  if (rawJson.length > MAX_STYLES_IMPORT_BYTES) {
+    throw new Error("El archivo de estilos excede el tamaño máximo permitido (512 KB).");
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error("El archivo no contiene un JSON válido.");
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("El archivo JSON no tiene una estructura de estilos válida.");
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  if (obj.format && obj.format !== "himnario-styles-bundle") {
+    throw new Error("El archivo JSON no corresponde a un paquete de estilos de Himnario Desktop.");
+  }
+
+  const rawProfiles = obj.profiles;
+  if (!rawProfiles || typeof rawProfiles !== "object" || Array.isArray(rawProfiles)) {
+    throw new Error("El archivo JSON no contiene la sección 'profiles' con estilos.");
+  }
+
+  let nextPrefs = { ...currentPrefs };
+  let importedProfileCount = 0;
+
+  for (const entry of ALL_STYLE_PROFILE_ENTRIES) {
+    const candidate = (rawProfiles as Record<string, unknown>)[entry.key];
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+    const base = resolveModuleStyle(nextPrefs, entry.module, entry.target);
+    const sanitized = sanitizeVisorStyleConfig(candidate as Record<string, unknown>, base);
+    nextPrefs = applyModuleStyleToPreferences(nextPrefs, entry.module, entry.target, sanitized);
+    importedProfileCount += 1;
+  }
+
+  if (importedProfileCount === 0) {
+    throw new Error("No se encontró ningún perfil de estilo válido para importar en el archivo.");
+  }
+
+  const slideTransition =
+    typeof obj.slideTransition === "string" &&
+    VALID_SLIDE_TRANSITIONS.includes(obj.slideTransition as SlideTransitionStyle)
+      ? (obj.slideTransition as SlideTransitionStyle)
+      : undefined;
+
+  const customPresets: Omit<ProjectorStyleInput, "uuid">[] = Array.isArray(obj.customPresets)
+    ? obj.customPresets
+        .slice(0, MAX_IMPORTED_CUSTOM_PRESETS)
+        .filter(
+          (p): p is Record<string, unknown> =>
+            Boolean(
+              p &&
+                typeof p === "object" &&
+                !Array.isArray(p) &&
+                typeof (p as Record<string, unknown>).name === "string"
+            )
+        )
+        .map((p) => {
+          const rawBgType = sanitizeBackgroundMode(p.backgroundType, "solid");
+          const { backgroundType, backgroundPath } = sanitizePortableBackground(
+            rawBgType,
+            p.backgroundPath
+          );
+          return {
+            name: String(p.name).trim().slice(0, 80),
+            isDefault: false,
+            backgroundColor: sanitizeHexColor(p.backgroundColor, "#090d16"),
+            textColor: sanitizeHexColor(p.textColor, "#ffffff"),
+            accentColor: sanitizeHexColor(p.accentColor, "#f59e0b"),
+            fontFamily: sanitizeFontFamily(p.fontFamily, "Montserrat"),
+            songBaseFontSize: sanitizeNumber(p.songBaseFontSize, 16, 160, 52),
+            bibleBaseFontSize: sanitizeNumber(p.bibleBaseFontSize, 16, 160, 44),
+            bold: sanitizeBoolean(p.bold, false),
+            shadowEnabled: sanitizeBoolean(p.shadowEnabled, true),
+            shadowColor: sanitizeHexColor(p.shadowColor, "#000000"),
+            strokeEnabled: sanitizeBoolean(p.strokeEnabled, false),
+            strokeColor: sanitizeHexColor(p.strokeColor, "#000000"),
+            strokeWidth: sanitizeNumber(p.strokeWidth, 0, 12, 2),
+            backgroundType,
+            backgroundPath,
+            backgroundOverlayOpacity: sanitizeNumber(p.backgroundOverlayOpacity, 0, 1, 0.35),
+            backgroundBlur: sanitizeNumber(p.backgroundBlur, 0, 30, 0),
+          };
+        })
+        .filter((p) => p.name.length > 0)
+    : [];
+
+  return {
+    nextPreferences: nextPrefs,
+    importedProfileCount,
+    slideTransition,
+    customPresets,
+  };
 }

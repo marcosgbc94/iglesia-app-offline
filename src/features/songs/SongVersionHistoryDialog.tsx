@@ -173,9 +173,9 @@ export const SongVersionHistoryDialog: React.FC<SongVersionHistoryDialogProps> =
             description="Las versiones se guardan automáticamente cada vez que creas o editas la canción."
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] gap-4 min-h-[340px] max-h-[60vh]">
+          <div className="grid grid-cols-1 md:grid-cols-[280px_minmax(0,1fr)] gap-4 h-[60vh] min-h-[340px] max-h-[65vh] overflow-hidden">
             {/* LEFT: Version Timeline */}
-            <div className="overflow-y-auto pr-1.5">
+            <div className="h-full min-h-0 overflow-y-auto pr-1.5">
               <div className="relative pl-5 space-y-2.5 before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-border">
                 {versions.map((ver, idx) => {
                   const isLatest = idx === 0;
@@ -234,7 +234,7 @@ export const SongVersionHistoryDialog: React.FC<SongVersionHistoryDialogProps> =
             </div>
 
             {/* RIGHT: Historical Snapshot Preview */}
-            <div className="rounded-xl border border-border/80 bg-muted/15 flex flex-col overflow-hidden min-h-0">
+            <div className="h-full min-h-0 rounded-xl border border-border/80 bg-muted/15 flex flex-col overflow-hidden">
               <div className="px-3.5 py-2.5 border-b bg-muted/35 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <Eye className="h-3.5 w-3.5 text-primary shrink-0" />

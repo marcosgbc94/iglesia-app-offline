@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   BookOpen,
+  Clock,
   Command,
   ListMusic,
   Megaphone,
@@ -478,12 +479,23 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
   const setCountdown = useProjectionStore((s) => s.setCountdown);
   const setPanicMode = useProjectionStore((s) => s.setPanicMode);
 
-  const [countdownLabel, setCountdownLabel] = useState(countdown?.label ?? "Comenzamos en");
+  const [mode, setMode] = useState<"countdown" | "clock">(
+    countdown?.mode === "clock" ? "clock" : "countdown"
+  );
+  const [countdownLabel, setCountdownLabel] = useState(
+    countdown?.mode === "clock" ? "Comenzamos en" : (countdown?.label ?? "Comenzamos en")
+  );
+  const [clockLabel, setClockLabel] = useState(
+    countdown?.mode === "clock" ? countdown.label : ""
+  );
   const [minutes, setMinutes] = useState("5");
+  const [showSeconds, setShowSeconds] = useState(Boolean(countdown?.showSeconds));
+  const [use24Hour, setUse24Hour] = useState(countdown?.use24Hour !== false);
 
   const startCountdownWithMinutes = (mins: number) => {
     const safeMins = Math.max(1, Math.min(180, Math.round(mins)));
     setCountdown({
+      mode: "countdown",
       label: countdownLabel.trim() || "Comenzamos en",
       targetEpochMs: Date.now() + safeMins * 60 * 1000,
       active: true,
@@ -493,9 +505,27 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     onClose();
   };
 
+  const startLiveClock = () => {
+    setCountdown({
+      mode: "clock",
+      label: clockLabel.trim(),
+      targetEpochMs: 0,
+      active: true,
+      showSeconds,
+      use24Hour,
+    });
+    setPanicMode("screensaver");
+    notifySuccess("Reloj en vivo", "Se muestra la hora actual en el salvapantallas.");
+    onClose();
+  };
+
   const handleStopCountdown = () => {
+    const wasClock = countdown?.mode === "clock";
     setCountdown(null);
-    notifySuccess("Cuenta regresiva detenida", "El temporizador fue ocultado.");
+    notifySuccess(
+      wasClock ? "Reloj ocultado" : "Cuenta regresiva detenida",
+      wasClock ? "Se ocultó el reloj del salvapantallas." : "El temporizador fue ocultado."
+    );
     onClose();
   };
 
@@ -503,88 +533,177 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        startCountdownWithMinutes(Number(minutes) || 5);
+        if (mode === "clock") {
+          startLiveClock();
+        } else {
+          startCountdownWithMinutes(Number(minutes) || 5);
+        }
       }}
       className="space-y-3"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-            <Timer className="h-3.5 w-3.5 text-sky-500 shrink-0" />
-            <span>Cuenta regresiva</span>
+            {mode === "clock" ? (
+              <Clock className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+            ) : (
+              <Timer className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+            )}
+            <span>{mode === "clock" ? "Reloj en vivo" : "Cuenta regresiva"}</span>
             {countdown?.active && (
               <span className="rounded-full bg-sky-500/15 text-sky-500 px-1.5 py-0.5 text-[10px] font-semibold">
-                Activa
+                {countdown.mode === "clock" ? "Reloj activo" : "Activa"}
               </span>
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Temporizador sobre el salvapantallas antes del culto.
+            {mode === "clock"
+              ? "Muestra la hora actual sobre el salvapantallas."
+              : "Temporizador sobre el salvapantallas antes del culto."}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Cerrar"
-          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+          className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <div className="grid grid-cols-[1fr_84px] gap-2">
-        <div className="space-y-1">
-          <Label className="block text-[11px]">Título</Label>
-          <Input
-            autoFocus
-            value={countdownLabel}
-            onChange={(e) => setCountdownLabel(e.target.value)}
-            placeholder="Comenzamos en"
-            className="h-8 text-xs"
-          />
-        </div>
-        <div className="space-y-1">
-          <Label className="block text-[11px]">Minutos</Label>
-          <Input
-            type="number"
-            min={1}
-            max={180}
-            value={minutes}
-            onChange={(e) => setMinutes(e.target.value)}
-            className="h-8 text-xs"
-          />
-        </div>
+      {/* Mode switcher: Countdown | Clock */}
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1">
+        <button
+          type="button"
+          onClick={() => setMode("countdown")}
+          className={`h-7 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            mode === "countdown"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Timer className="h-3 w-3" />
+          <span>Cuenta regresiva</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("clock")}
+          className={`h-7 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            mode === "clock"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Clock className="h-3 w-3" />
+          <span>Reloj actual</span>
+        </button>
       </div>
 
-      <div className="space-y-1">
-        <span className="text-[10px] font-medium text-muted-foreground">Duración rápida</span>
-        <div className="flex flex-wrap gap-1">
-          {[3, 5, 10, 15, 20].map((m) => (
+      {mode === "countdown" ? (
+        <>
+          <div className="grid grid-cols-[1fr_84px] gap-2">
+            <div className="space-y-1">
+              <Label className="block text-[11px]">Título</Label>
+              <Input
+                autoFocus
+                value={countdownLabel}
+                onChange={(e) => setCountdownLabel(e.target.value)}
+                placeholder="Comenzamos en"
+                className="h-8 text-xs"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="block text-[11px]">Minutos</Label>
+              <Input
+                type="number"
+                min={1}
+                max={180}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                className="h-8 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-[10px] font-medium text-muted-foreground">Duración rápida</span>
+            <div className="flex flex-wrap gap-1">
+              {[3, 5, 10, 15, 20].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMinutes(String(m))}
+                  className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                    Number(minutes) === m
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
+                >
+                  {m} min
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="space-y-1">
+            <Label className="block text-[11px]">Título superior (opcional)</Label>
+            <Input
+              autoFocus
+              value={clockLabel}
+              onChange={(e) => setClockLabel(e.target.value)}
+              placeholder="Ej. Bienvenidos (o dejar vacío)"
+              className="h-8 text-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
             <button
-              key={m}
               type="button"
-              onClick={() => setMinutes(String(m))}
+              onClick={() => setShowSeconds((v) => !v)}
               className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
-                Number(minutes) === m
+                showSeconds
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
               }`}
             >
-              {m} min
+              {showSeconds ? "Con segundos (HH:MM:SS)" : "Sin segundos (HH:MM)"}
             </button>
-          ))}
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => setUse24Hour((v) => !v)}
+              className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                use24Hour
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              {use24Hour ? "Formato 24h" : "Formato 12h"}
+            </button>
+          </div>
+        </>
+      )}
 
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {countdown?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleStopCountdown}>
-            Detener
+            {countdown.mode === "clock" ? "Ocultar reloj" : "Detener"}
           </Button>
         )}
         <Button type="submit" size="sm">
-          <Timer className="h-3 w-3" />
-          Iniciar
+          {mode === "clock" ? (
+            <>
+              <Clock className="h-3 w-3" />
+              Mostrar reloj
+            </>
+          ) : (
+            <>
+              <Timer className="h-3 w-3" />
+              Iniciar
+            </>
+          )}
         </Button>
       </div>
     </form>

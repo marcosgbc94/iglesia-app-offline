@@ -37,7 +37,7 @@ pub const SONG_TYPES_SPEC: CatalogTableSpec = CatalogTableSpec {
     entity_label_es: "un tipo de canción",
     other_entity_label_es: "otro tipo de canción",
     entity_name_en: "Song type",
-    has_color: false,
+    has_color: true,
 };
 
 pub const LANGUAGES_SPEC: CatalogTableSpec = CatalogTableSpec {

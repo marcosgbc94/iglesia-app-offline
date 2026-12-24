@@ -90,6 +90,7 @@ pub struct SongSummary {
     pub title: String,
     pub song_type_uuid: Option<String>,
     pub song_type_name: Option<String>,
+    pub song_type_color: Option<String>,
     pub language_uuid: Option<String>,
     pub tone_id: Option<i64>,
     pub tone_name: Option<String>,

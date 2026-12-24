@@ -13,10 +13,13 @@ import type {
   KeyboardShortcut,
   Language,
   LiveProjectionPayload,
+  LyricsApiSource,
+  LyricsApiTestResult,
   MonitorDescriptor,
   ProjectorPreferences,
   ProjectorStyleInput,
   ProjectorStylePreset,
+  SaveLyricsApiSourceInput,
   Setlist,
   SetlistItemInput,
   SetupInitialResult,
@@ -36,6 +39,8 @@ import type {
   Tone,
   User,
   UserRole,
+  WebLyricsResult,
+  WebLyricsSearchQuery,
 } from "@/types/models";
 
 export const api = {
@@ -234,13 +239,15 @@ export const api = {
     invoke<string>("export_setlist_whatsapp", { setlistUuid }),
   exportSetlistPdf: (setlistUuid: string, outputPath: string) =>
     invoke<void>("export_setlist_pdf", { setlistUuid, outputPath }),
+  exportSongsPdf: (songUuids: string[], outputPath: string) =>
+    invoke<void>("export_songs_pdf", { songUuids, outputPath }),
   printCurrentWindow: () => invoke<void>("print_current_window"),
 
   // Catalogs & Preferences
   listSongTypes: (includeInactive = false, deletedOnly = false) =>
     invoke<SongType[]>("list_song_types", { includeInactive, deletedOnly }),
-  saveSongType: (uuid: string | null, name: string, active = true) =>
-    invoke<SongType>("save_song_type", { uuid, name, active }),
+  saveSongType: (uuid: string | null, name: string, color?: string | null, active = true) =>
+    invoke<SongType>("save_song_type", { uuid, name, color: color ?? null, active }),
   deleteSongType: (uuid: string) => invoke<void>("delete_song_type", { uuid }),
   restoreSongType: (uuid: string) => invoke<void>("restore_song_type", { uuid }),
   listLanguages: (includeInactive = false, deletedOnly = false) =>
@@ -404,5 +411,19 @@ export const api = {
 
   // Cloud Sync (Feature Flag)
   getSyncStatus: () => invoke<SyncStatusSummary>("get_sync_status"),
+
+  // Web Lyrics API Sources (Admin only)
+  listLyricsApiSources: () => invoke<LyricsApiSource[]>("list_lyrics_api_sources"),
+  saveLyricsApiSource: (input: SaveLyricsApiSourceInput) =>
+    invoke<LyricsApiSource>("save_lyrics_api_source", { input }),
+  toggleLyricsApiSource: (sourceUuid: string, active: boolean) =>
+    invoke<LyricsApiSource>("toggle_lyrics_api_source", { sourceUuid, active }),
+  deleteLyricsApiSource: (sourceUuid: string) =>
+    invoke<void>("delete_lyrics_api_source", { sourceUuid }),
+  testLyricsApiSource: (sourceUuid: string) =>
+    invoke<LyricsApiTestResult>("test_lyrics_api_source", { sourceUuid }),
+  searchWebLyrics: (input: WebLyricsSearchQuery) =>
+    invoke<WebLyricsResult[]>("search_web_lyrics", { input }),
+
   exitApp: () => invoke<void>("exit_app"),
 };

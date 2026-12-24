@@ -67,6 +67,38 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
 
 const LIVE_BAR_GLASS_STORAGE_KEY = "himnario.liveBarGlass";
 const CARD_GRADIENTS_STORAGE_KEY = "himnario.cardGradients";
+const NAV_SOLID_STORAGE_KEY = "himnario.navSolidBackground";
+const SLIDE_TRANSITION_STORAGE_KEY = "himnario.slideTransition";
+
+export type SlideTransitionId = "fade" | "slide-up" | "zoom" | "blur" | "none";
+
+export const SLIDE_TRANSITION_OPTIONS: {
+  id: SlideTransitionId;
+  label: string;
+  description: string;
+}[] = [
+  { id: "fade", label: "Fundido suave", description: "Aparición gradual limpia (predeterminado)" },
+  { id: "slide-up", label: "Deslizar arriba", description: "Desplazamiento vertical sutil" },
+  { id: "zoom", label: "Zoom suave", description: "Acercamiento ligero al cambiar" },
+  { id: "blur", label: "Desenfoque", description: "Transición etérea con desenfoque" },
+  { id: "none", label: "Instantáneo", description: "Sin animación (máximo rendimiento)" },
+];
+
+export function getSavedSlideTransition(): SlideTransitionId {
+  try {
+    const raw = localStorage.getItem(SLIDE_TRANSITION_STORAGE_KEY) as SlideTransitionId | null;
+    if (raw && SLIDE_TRANSITION_OPTIONS.some((o) => o.id === raw)) {
+      return raw;
+    }
+  } catch {}
+  return "fade";
+}
+
+export function saveSlideTransition(style: SlideTransitionId): void {
+  try {
+    localStorage.setItem(SLIDE_TRANSITION_STORAGE_KEY, style);
+  } catch {}
+}
 
 export function getSavedLiveBarGlass(): boolean {
   try {
@@ -82,6 +114,22 @@ export function saveLiveBarGlass(enabled: boolean): void {
     localStorage.setItem(LIVE_BAR_GLASS_STORAGE_KEY, String(enabled));
   } catch {}
   window.dispatchEvent(new CustomEvent("himnario:live-bar-glass-changed", { detail: enabled }));
+}
+
+export function getSavedNavSolidBackground(): boolean {
+  try {
+    const raw = localStorage.getItem(NAV_SOLID_STORAGE_KEY);
+    return raw === null ? true : raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function saveNavSolidBackground(enabled: boolean): void {
+  try {
+    localStorage.setItem(NAV_SOLID_STORAGE_KEY, String(enabled));
+  } catch {}
+  window.dispatchEvent(new CustomEvent("himnario:nav-solid-changed", { detail: enabled }));
 }
 
 export function getSavedCardGradients(): boolean {

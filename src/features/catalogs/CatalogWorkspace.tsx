@@ -35,6 +35,7 @@ import { TablePagination } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatLocalDateTimeEs, formatRelativeTimeEs } from "@/lib/utils";
 import { confirmAction } from "@/stores/useConfirmStore";
@@ -130,6 +131,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
   const isAdmin = activeUser?.role === "Administrator";
   const meta = CATALOG_META[kind];
   const isTag = kind === "tags";
+  const hasColor = kind === "tags" || kind === "songTypes";
 
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [search, setSearch] = useState("");
@@ -218,7 +220,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
     } else if (kind === "languages") {
       await api.saveLanguage(uuid, name, active);
     } else {
-      await api.saveSongType(uuid, name, active);
+      await api.saveSongType(uuid, name, color, active);
     }
   };
 
@@ -360,6 +362,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
 
   return (
     <div className="page-shell">
+      <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={meta.headerIcon}
         title={meta.pageTitle}
@@ -392,7 +395,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                 />
               </div>
 
-              {isTag && (
+              {hasColor && (
                 <div className="space-y-2">
                   <Label className="block">Color de etiqueta</Label>
                   <div className="flex items-center gap-2">
@@ -588,7 +591,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                 >
                   {/* NAME */}
                   <div className="min-w-0 pr-3">
-                    {isTag ? (
+                    {hasColor ? (
                       <span
                         className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border max-w-full truncate"
                         style={{
@@ -597,7 +600,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                           color: tagColor,
                         }}
                       >
-                        #{item.name}
+                        {isTag ? `#${item.name}` : item.name}
                       </span>
                     ) : (
                       <span
@@ -737,7 +740,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                   />
                 </div>
 
-                {isTag && (
+                {hasColor && (
                   <div className="space-y-2">
                     <Label className="block">Color de etiqueta</Label>
                     <div className="flex items-center gap-2">
@@ -804,6 +807,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
           )}
         </DialogContent>
       </Dialog>
+      </PageContainer>
     </div>
   );
 };

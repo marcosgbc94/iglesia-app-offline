@@ -48,6 +48,10 @@ import { hasChordTokens, stripChords } from "@/lib/chordpro";
 import { buildBackgroundCss, resolveModuleStyle } from "@/lib/visorStyles";
 import { ProjectionCanvas, renderAccentedText } from "@/features/projector/ProjectionCanvas";
 import { SongVersionHistoryDialog } from "@/features/songs/SongVersionHistoryDialog";
+import {
+  WebLyricsSearchDialog,
+  type WebLyricsImportPayload,
+} from "@/features/songs/WebLyricsSearchDialog";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
@@ -85,6 +89,8 @@ import type {
 
 interface SongEditorWorkspaceProps {
   initialSong: Song | null;
+  initialWebImport?: WebLyricsImportPayload | null;
+  webLyricsSearchEnabled?: boolean;
   songTypes: SongType[];
   languages: Language[];
   tones: Tone[];
@@ -146,6 +152,8 @@ function buildInitialSlides(song: Song | null): EditableSlide[] {
 
 export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   initialSong,
+  initialWebImport = null,
+  webLyricsSearchEnabled = false,
   songTypes,
   languages,
   tones,
@@ -155,6 +163,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   onSaved,
   onCancel,
 }) => {
+  const activeUser = useAppStore((s) => s.activeUser);
+  const isAdmin = activeUser?.role === "Administrator";
+  const [webSearchOpen, setWebSearchOpen] = useState(false);
   const preferences = useProjectionStore((s) => s.preferences);
   const maxCharsPerLine = useProjectionStore((s) => s.maxCharsPerLine);
   const maxLinesPerSlide = useProjectionStore((s) => s.maxLinesPerSlide);
@@ -176,7 +187,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     return es?.uuid ?? languages[0]?.uuid ?? "";
   }, [languages]);
 
-  const [title, setTitle] = useState(initialSong?.title ?? "");
+  const [title, setTitle] = useState(initialSong?.title ?? initialWebImport?.title ?? "");
   const [songTypeUuid, setSongTypeUuid] = useState(initialSong?.songTypeUuid ?? "");
   const [languageUuid, setLanguageUuid] = useState(
     initialSong?.languageUuid ?? defaultSpanishUuid
@@ -198,7 +209,11 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   // Authors state (link existing + create new on the fly)
   const [allAuthors, setAllAuthors] = useState<Author[]>([]);
   const [selectedAuthors, setSelectedAuthors] = useState<string[]>(
-    initialSong ? initialSong.authors.map((a) => a.name) : []
+    initialSong
+      ? initialSong.authors.map((a) => a.name)
+      : initialWebImport?.artist && initialWebImport.artist !== "Desconocido"
+        ? [initialWebImport.artist]
+        : []
   );
   const [authorQuery, setAuthorQuery] = useState("");
   const [authorDropdownOpen, setAuthorDropdownOpen] = useState(false);
@@ -235,7 +250,11 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   const [sourceToAddUuid, setSourceToAddUuid] = useState("");
 
   // Slides state (PowerPoint-style) + Undo/Redo history
-  const [slides, setSlidesRaw] = useState<EditableSlide[]>(() => buildInitialSlides(initialSong));
+  const [slides, setSlidesRaw] = useState<EditableSlide[]>(() =>
+    initialWebImport && !initialSong && initialWebImport.slides.length > 0
+      ? initialWebImport.slides
+      : buildInitialSlides(initialSong)
+  );
   const undoStackRef = useRef<EditableSlide[][]>([]);
   const redoStackRef = useRef<EditableSlide[][]>([]);
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -1130,6 +1149,18 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
         subtitle={`${title.trim() || "Sin título"} • ${slides.length} ${slides.length === 1 ? "diapositiva" : "diapositivas"}${isMix ? " • Mix" : ""}`}
         action={
           <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && webLyricsSearchEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => setWebSearchOpen(true)}
+              >
+                <Globe className="h-3.5 w-3.5" />
+                Buscar en la web
+              </Button>
+            )}
             {initialSong && (
               <Button
                 type="button"
@@ -2589,6 +2620,36 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isAdmin && webLyricsSearchEnabled && (
+        <WebLyricsSearchDialog
+          open={webSearchOpen}
+          onOpenChange={setWebSearchOpen}
+          initialQuery={title.trim()}
+          initialArtist={selectedAuthors[0] ?? ""}
+          maxLinesPerSlide={maxLinesPerSlide}
+          maxCharsPerLine={maxCharsPerLine}
+          onImport={(payload) => {
+            if (!title.trim()) {
+              setTitle(payload.title);
+            }
+            if (
+              payload.artist &&
+              payload.artist !== "Desconocido" &&
+              !selectedAuthors.some((a) => a.toLowerCase() === payload.artist.toLowerCase())
+            ) {
+              setSelectedAuthors((prev) => [...prev, payload.artist]);
+            }
+            setSlides(payload.slides);
+            notifySuccess(
+              "Letra importada al editor",
+              `Se cargaron ${payload.slides.length} diapositivas desde ${payload.sourceName}${
+                payload.appliedTimings ? " con tiempos LRC" : ""
+              }.`
+            );
+          }}
+        />
+      )}
 
       {initialSong && (
         <SongVersionHistoryDialog

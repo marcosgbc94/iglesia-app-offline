@@ -121,6 +121,22 @@ pub fn parse_raw_lyrics(raw_text: String) -> Vec<SongSlideInput> {
 }
 
 #[tauri::command]
+pub fn export_songs_pdf(
+    state: State<'_, AppState>,
+    song_uuids: Vec<String>,
+    output_path: String,
+) -> AppResult<()> {
+    state.with_session(|conn, user| {
+        crate::services::setlist_service::export_songs_pdf(
+            conn,
+            user,
+            &song_uuids,
+            std::path::Path::new(&output_path),
+        )
+    })
+}
+
+#[tauri::command]
 pub fn import_migration_package(state: State<'_, AppState>, raw_json: String) -> AppResult<usize> {
     state.with_admin(|conn, admin| songs::import_migration_package_json(conn, admin, &raw_json))
 }

@@ -12,6 +12,7 @@ import {
   Film,
   Globe,
   Home,
+  Info,
   KeyRound,
   Laptop,
   Layers,
@@ -55,6 +56,7 @@ import {
   applyAccentPalette,
   getSavedAccentPalette,
   getSavedLiveBarGlass,
+  getSavedNavSolidBackground,
   resolveLiveBarStyle,
 } from "@/lib/theme";
 import { resolveModuleStyle } from "@/lib/visorStyles";
@@ -89,6 +91,7 @@ import {
   GlobalCommandPalette,
   LowerThirdPopoverContent,
 } from "@/components/live/LiveToolsOverlay";
+import { AboutLegalDialog } from "@/components/legal/AboutLegalDialog";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   comboHasModifier,
@@ -187,7 +190,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const [commandPaletteSeedQuery, setCommandPaletteSeedQuery] = useState("");
   const [lowerThirdOpen, setLowerThirdOpen] = useState(false);
   const [countdownOpen, setCountdownOpen] = useState(false);
-  const [navSolidBackground, setNavSolidBackground] = useState<boolean>(true);
+  const [aboutLegalOpen, setAboutLegalOpen] = useState(false);
+  const [navSolidBackground, setNavSolidBackground] = useState<boolean>(() =>
+    getSavedNavSolidBackground()
+  );
   const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
@@ -214,8 +220,16 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       const enabled = (e as CustomEvent<boolean>).detail;
       setLiveBarGlass(Boolean(enabled));
     };
+    const onNavSolidChanged = (e: Event) => {
+      const enabled = (e as CustomEvent<boolean>).detail;
+      setNavSolidBackground(Boolean(enabled));
+    };
     window.addEventListener("himnario:live-bar-glass-changed", onGlassChanged);
-    return () => window.removeEventListener("himnario:live-bar-glass-changed", onGlassChanged);
+    window.addEventListener("himnario:nav-solid-changed", onNavSolidChanged);
+    return () => {
+      window.removeEventListener("himnario:live-bar-glass-changed", onGlassChanged);
+      window.removeEventListener("himnario:nav-solid-changed", onNavSolidChanged);
+    };
   }, []);
 
   // Load user preferences, system projection limits & available monitors on login
@@ -238,12 +252,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           const charsParam = params.find((p) => p.key === "max_caracteres_linea_slide");
           const linesParam = params.find((p) => p.key === "max_lineas_por_slide");
           const mediaAllParam = params.find((p) => p.key === "reproducir_media_todos_visores");
-          const navBgParam = params.find((p) => p.key === "barra_menu_con_fondo");
           const chars = Number(charsParam?.value) || 30;
           const lines = Number(linesParam?.value) || 5;
           setSlideLineLimits(chars, lines);
           setPlayMediaOnAllVisors(mediaAllParam?.value === "true");
-          setNavSolidBackground(navBgParam ? navBgParam.value !== "false" : true);
           document.documentElement.classList.remove("ui-glass");
         })
         .catch(() => {});
@@ -629,7 +641,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     { id: "dashboard", label: "Inicio", icon: <Home className="h-4 w-4 shrink-0" />, shortcutId: "nav_dashboard" },
     { id: "hymnal", label: "Himnario", icon: <Music className="h-4 w-4 shrink-0" />, shortcutId: "nav_hymnal" },
     { id: "bible", label: "Biblia", icon: <BookOpen className="h-4 w-4 shrink-0" />, shortcutId: "nav_bible" },
-    { id: "alerts", label: "Alertas", icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
+    { id: "alerts", label: "Alertas y Media", icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
     { id: "setlists", label: "Listas de Culto", icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
   ];
 
@@ -1087,6 +1099,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     <span>Configuración</span>
                   </span>
                   <ShortcutKbd combo={shortcuts.nav_settings} />
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setAboutLegalOpen(true)}>
+                  <Info className="h-4 w-4 text-muted-foreground" />
+                  <span>Acerca de y legal</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -1876,6 +1892,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           setCountdownOpen(true);
         }}
       />
+      <AboutLegalDialog open={aboutLegalOpen} onOpenChange={setAboutLegalOpen} />
       <GlobalContextMenuHost />
     </div>
   );

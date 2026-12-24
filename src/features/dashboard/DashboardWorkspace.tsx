@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -6,12 +6,15 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Home,
   ListMusic,
   Monitor,
   Music,
   Palette,
+  Play,
   Settings,
   Star,
   Tv,
@@ -20,10 +23,12 @@ import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, RoundIconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/ui/empty-state";
+import { extractSongInitials } from "@/components/songs/SongAvatar";
 import type { Alert, BibleFavorite, BibleVersion, Setlist, SongSummary } from "@/types/models";
 
 interface DailyPoint {
@@ -93,6 +98,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   const [bibleFavorites, setBibleFavorites] = useState<BibleFavorite[]>([]);
   const [activityDays, setActivityDays] = useState<DailyPoint[]>([]);
   const [activityTotals, setActivityTotals] = useState({ songs: 0, verses: 0 });
+  const songShelfRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollSongShelf = (direction: -1 | 1) => {
+    const el = songShelfRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 300, behavior: "smooth" });
+  };
 
   useEffect(() => {
     let active = true;
@@ -135,7 +147,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
         return a.title.localeCompare(b.title, "es");
       })
-      .slice(0, 6);
+      .slice(0, 12);
   }, [songs]);
 
   const favoriteSongsCount = useMemo(
@@ -169,6 +181,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
   return (
     <div className="page-shell overflow-y-auto pb-24">
+      <PageContainer className="flex flex-col gap-5">
       <PageHeader
         icon={<Home className="h-5 w-5" />}
         title={`${greeting}, ${displayName}`}
@@ -304,21 +317,43 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5">
         {/* LEFT COLUMN: Frequent Songs + 7-Day Activity + Setlists */}
         <div className="space-y-5 min-w-0">
-          {/* Quick-Access Songs */}
+          {/* Quick-Access Songs — Horizontal Square Shelf */}
           <Card className="card-gradient bg-gradient-to-br from-primary/[0.07] via-card to-card border-border/80">
             <CardHeader>
               <div className="flex items-center gap-2 min-w-0">
                 <Music className="h-4 w-4 text-primary shrink-0" />
                 <CardTitle className="truncate">Canciones frecuentes</CardTitle>
               </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 text-xs text-muted-foreground"
-                onClick={() => setActiveTab("hymnal")}
-              >
-                Ver todas <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
+              <div className="flex items-center gap-1 shrink-0">
+                {topSongs.length > 3 && (
+                  <>
+                    <RoundIconButton
+                      size="sm"
+                      title="Desplazar a la izquierda"
+                      aria-label="Desplazar a la izquierda"
+                      onClick={() => scrollSongShelf(-1)}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </RoundIconButton>
+                    <RoundIconButton
+                      size="sm"
+                      title="Desplazar a la derecha"
+                      aria-label="Desplazar a la derecha"
+                      onClick={() => scrollSongShelf(1)}
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </RoundIconButton>
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs text-muted-foreground"
+                  onClick={() => setActiveTab("hymnal")}
+                >
+                  Ver todas <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="pt-1">
               {loading ? (
@@ -333,42 +368,93 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   description="Agrega tu primera canción en el Himnario para verla aquí."
                 />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {topSongs.map((song) => (
-                    <button
-                      key={song.uuid}
-                      type="button"
-                      onClick={() => {
-                        setSelectedSongUuid(song.uuid);
-                        setActiveTab("hymnal");
-                      }}
-                      className="group flex items-center justify-between gap-2.5 rounded-xl border border-border/60 bg-background/55 hover:bg-accent/50 hover:border-primary/40 px-3.5 py-2.5 text-left transition-all"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
-                          {song.title}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-muted-foreground truncate">
+                <div
+                  ref={songShelfRef}
+                  className="flex items-start gap-3.5 overflow-x-auto pb-2 pt-1 scroll-smooth"
+                >
+                  {topSongs.map((song) => {
+                    const accent = song.songTypeColor?.trim() || "";
+                    const initials = extractSongInitials(song.title);
+                    const subLabel =
+                      song.songTypeName ||
+                      song.authorsLabel ||
+                      song.sourceSubtitle ||
+                      (song.views > 0
+                        ? `${song.views} ${song.views === 1 ? "uso" : "usos"}`
+                        : "Himnario");
+
+                    return (
+                      <button
+                        key={song.uuid}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSongUuid(song.uuid);
+                          setActiveTab("hymnal");
+                        }}
+                        className="group w-[124px] shrink-0 flex flex-col items-center text-center focus:outline-none"
+                      >
+                        <div
+                          style={
+                            accent
+                              ? {
+                                  backgroundImage: `linear-gradient(135deg, ${accent}42 0%, ${accent}1a 55%, ${accent}0a 100%)`,
+                                  borderColor: `${accent}45`,
+                                  color: accent,
+                                }
+                              : undefined
+                          }
+                          className={`relative w-full aspect-square rounded-2xl border shadow-sm flex items-center justify-center overflow-hidden transition-all duration-200 group-hover:scale-[1.03] group-hover:shadow-md ${
+                            !accent
+                              ? "bg-gradient-to-br from-primary/25 via-primary/10 to-card border-primary/30 text-primary"
+                              : ""
+                          }`}
+                        >
+                          {/* Subtle corner glow */}
+                          <div
+                            style={accent ? { backgroundColor: `${accent}30` } : undefined}
+                            className={`card-glow-orb pointer-events-none absolute -right-5 -top-5 h-16 w-16 rounded-full blur-xl ${
+                              !accent ? "bg-primary/25" : ""
+                            }`}
+                          />
+
+                          {/* Centered initials */}
+                          <span className="text-2xl font-extrabold tracking-tight select-none transition-opacity duration-200 group-hover:opacity-25">
+                            {initials}
+                          </span>
+
+                          {/* Hover Play pill (matching reference shelf) */}
+                          <span className="absolute inset-0 flex items-center justify-center opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200">
+                            <span className="h-10 w-10 rounded-full bg-background/95 text-primary shadow-lg flex items-center justify-center">
+                              <Play className="h-4 w-4 fill-current ml-0.5" />
+                            </span>
+                          </span>
+
+                          {/* Tone badge top-left */}
                           {song.toneName && (
-                            <span className="rounded bg-muted px-1.5 py-0.2 font-medium text-foreground/80">
+                            <span className="absolute top-2 left-2 rounded-md bg-background/75 backdrop-blur-sm px-1.5 py-0.5 text-[9.5px] font-bold font-mono text-foreground shadow-sm">
                               {song.toneName}
                             </span>
                           )}
-                          {song.sourceSubtitle && (
-                            <span className="truncate">{song.sourceSubtitle}</span>
-                          )}
-                          {song.views > 0 && (
-                            <span className="tabular-nums opacity-75">
-                              • {song.views} {song.views === 1 ? "uso" : "usos"}
+
+                          {/* Favorite heart top-right */}
+                          {song.isFavorite && (
+                            <span className="absolute top-2 right-2">
+                              <Heart className="h-3.5 w-3.5 text-rose-500 fill-rose-500 drop-shadow-sm" />
                             </span>
                           )}
                         </div>
-                      </div>
-                      {song.isFavorite && (
-                        <Heart className="h-3.5 w-3.5 text-rose-500 fill-rose-500 shrink-0" />
-                      )}
-                    </button>
-                  ))}
+
+                        <div className="w-full mt-2 px-0.5">
+                          <div className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
+                            {song.title}
+                          </div>
+                          <div className="text-[10.5px] text-muted-foreground truncate mt-0.5">
+                            {subLabel}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -714,6 +800,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           </Card>
         </div>
       </div>
+      </PageContainer>
     </div>
   );
 };

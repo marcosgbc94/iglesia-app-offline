@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import {
   Bell,
   Blend,
   BookOpen,
+  Download,
   Eye,
   Film,
   FolderOpen,
@@ -21,6 +23,7 @@ import {
   Sparkles,
   Trash2,
   Tv,
+  Upload,
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
@@ -35,10 +38,12 @@ import {
   BUILTIN_VIDEO_THEMES,
   PROJECTION_FONTS,
   applyModuleStyleToPreferences,
+  buildExportedStylesBundle,
   decodeGradientPath,
   encodeGradientPath,
   getAllowedBackgroundModes,
   getAllowedTargetsForModule,
+  parseAndApplyImportedStylesBundle,
   resetModuleStyleInPreferences,
   resolveModuleStyle,
   styleMatchesBuiltinTheme,
@@ -55,6 +60,7 @@ import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
 import { StageCanvas } from "@/features/stage/StageCanvas";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import { openContextMenu } from "@/components/ui/context-menu";
 import {
   Accordion,
@@ -215,6 +221,8 @@ export const StylesWorkspace: React.FC = () => {
     setCustomStyles,
     maxCharsPerLine,
     maxLinesPerSlide,
+    slideTransition,
+    setSlideTransition,
   } = useProjectionStore();
   const [module, setModule] = useState<StyleModule>(stylesInitialModule);
   const [target, setTarget] = useState<VisorTarget>(stylesInitialTarget);
@@ -611,15 +619,116 @@ export const StylesWorkspace: React.FC = () => {
   ]);
 
   const activeModuleMeta = MODULE_META.find((m) => m.id === module)!;
+  const handleExportStylesJson = async () => {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const outPath = await saveFileDialog({
+        defaultPath: `himnario-estilos-${today}.json`,
+        filters: [{ name: "Estilos Himnario (.json)", extensions: ["json"] }],
+      });
+      if (typeof outPath !== "string" || !outPath) return;
+      const bundle = buildExportedStylesBundle(preferences, {
+        slideTransition,
+        customPresets: customStyles,
+      });
+      await writeTextFile(outPath, JSON.stringify(bundle, null, 2));
+      notifySuccess(
+        "Estilos exportados",
+        `Se exportaron los 10 perfiles (Himnario, Biblia, Alertas y Salvapantallas en todos los visores)${
+          customStyles.length > 0 ? ` y ${customStyles.length} tema(s) personalizado(s)` : ""
+        }.`
+      );
+    } catch (err) {
+      showErrorDialog("Error al exportar estilos", err);
+    }
+  };
+
+  const handleImportStylesJson = async () => {
+    try {
+      const selected = await openFileDialog({
+        multiple: false,
+        filters: [{ name: "Estilos Himnario (.json)", extensions: ["json"] }],
+      });
+      if (typeof selected !== "string" || !selected) return;
+      const raw = await readTextFile(selected);
+      const result = parseAndApplyImportedStylesBundle(raw, preferences);
+
+      const ok = await confirmAction({
+        title: "¿Importar estilos desde JSON?",
+        description: `Se aplicarán ${result.importedProfileCount} perfil(es) de estilo para Himnario, Biblia, Alertas y Salvapantallas en sus visores${
+          result.customPresets.length > 0
+            ? `, más ${result.customPresets.length} tema(s) personalizado(s)`
+            : ""
+        }. Esto reemplazará tus estilos actuales.`,
+        confirmLabel: "Importar estilos",
+      });
+      if (!ok) return;
+
+      setPreferences(result.nextPreferences);
+      await api.savePreferences(result.nextPreferences, false);
+
+      if (result.slideTransition) {
+        setSlideTransition(result.slideTransition);
+      }
+
+      if (result.customPresets.length > 0) {
+        const existingNames = new Set(customStyles.map((s) => s.name.trim().toLowerCase()));
+        let addedPresets = 0;
+        for (const preset of result.customPresets) {
+          if (!existingNames.has(preset.name.trim().toLowerCase())) {
+            await api.saveProjectorStyle(preset).catch(() => {});
+            existingNames.add(preset.name.trim().toLowerCase());
+            addedPresets += 1;
+          }
+        }
+        if (addedPresets > 0) {
+          await loadCustomStyles();
+        }
+      }
+
+      notifySuccess(
+        "Estilos importados",
+        `Se aplicaron ${result.importedProfileCount} perfiles de estilo correctamente.`
+      );
+    } catch (err) {
+      showErrorDialog("Error al importar estilos", err);
+    }
+  };
+
   const activeTargetMeta = TARGET_META[effectiveTarget];
   const isScreensaver = module === "screensaver";
 
   return (
     <div className="page-shell">
+      <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={<Palette className="h-5 w-5" />}
         title="Administrador de Estilos"
-        subtitle="Configura en tiempo real la apariencia independiente de Himnario, Biblia y Salvapantallas por visor"
+        subtitle="Configura en tiempo real la apariencia independiente de Himnario, Biblia, Alertas y Salvapantallas por visor"
+        action={
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => void handleImportStylesJson()}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Importar JSON
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => void handleExportStylesJson()}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Exportar JSON
+            </Button>
+          </div>
+        }
       />
 
       <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(390px,34vw,560px)] gap-5 overflow-hidden">
@@ -2038,6 +2147,7 @@ export const StylesWorkspace: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+      </PageContainer>
     </div>
   );
 };

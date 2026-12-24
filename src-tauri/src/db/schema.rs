@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 7;
+pub const CURRENT_SCHEMA_VERSION: i64 = 9;
 
 /// Applies all Spanish-named SQLite tables, indexes, and FTS5 virtual tables idempotently.
 pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
@@ -35,6 +35,7 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         CREATE TABLE IF NOT EXISTS tipos_cancion (
             uuid TEXT PRIMARY KEY,
             nombre TEXT NOT NULL UNIQUE,
+            color TEXT NOT NULL DEFAULT '#3b82f6',
             activo INTEGER NOT NULL DEFAULT 1,
             vigencia INTEGER NOT NULL DEFAULT 1,
             actualizado_en TEXT NOT NULL
@@ -320,6 +321,25 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
 
         CREATE INDEX IF NOT EXISTS idx_estilos_proyector_usuario
             ON estilos_proyector(usuario_uuid);
+
+        CREATE TABLE IF NOT EXISTS fuentes_api_letras (
+            uuid TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL UNIQUE,
+            tipo_proveedor TEXT NOT NULL CHECK (tipo_proveedor IN ('lrclib', 'lyrics_ovh', 'json_generico')),
+            url_base TEXT NOT NULL,
+            ruta_busqueda TEXT NOT NULL DEFAULT '/api/search',
+            clave_api TEXT,
+            cabecera_auth TEXT,
+            prefijo_auth TEXT,
+            timeout_segundos INTEGER NOT NULL DEFAULT 10,
+            soporta_tiempos INTEGER NOT NULL DEFAULT 1,
+            prioridad INTEGER NOT NULL DEFAULT 10,
+            activo INTEGER NOT NULL DEFAULT 1,
+            es_predeterminada INTEGER NOT NULL DEFAULT 0,
+            notas TEXT,
+            creado_en TEXT NOT NULL,
+            actualizado_en TEXT NOT NULL
+        );
         "#,
     )?;
 
@@ -358,6 +378,7 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
 
     // Idempotent incremental column additions for older databases
     for (table, column, definition) in [
+        ("tipos_cancion", "color", "TEXT NOT NULL DEFAULT '#3b82f6'"),
         ("tipos_cancion", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
         ("tipos_cancion", "eliminado_en", "TEXT"),
         ("tipos_cancion", "eliminado_por", "TEXT"),

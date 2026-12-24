@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub struct SongType {
     pub uuid: String,
     pub name: String,
+    pub color: String,
     pub active: bool,
     pub song_count: i64,
     pub deleted_at: Option<String>,

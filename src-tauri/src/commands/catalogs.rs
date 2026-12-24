@@ -30,10 +30,18 @@ pub fn save_song_type(
     state: State<'_, AppState>,
     uuid: Option<String>,
     name: String,
+    color: Option<String>,
     active: Option<bool>,
 ) -> AppResult<SongType> {
     state.with_editor(|conn, user| {
-        catalog::save_song_type(conn, user, uuid, &name, active.unwrap_or(true))
+        catalog::save_song_type(
+            conn,
+            user,
+            uuid,
+            &name,
+            color.as_deref(),
+            active.unwrap_or(true),
+        )
     })
 }
 

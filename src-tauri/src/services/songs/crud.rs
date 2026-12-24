@@ -368,7 +368,8 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 WHERE ca.cancion_uuid = c.uuid
             ), '') AS autores_etiqueta,
             c.eliminado_en,
-            ue.nombre_visible AS eliminado_por_nombre
+            ue.nombre_visible AS eliminado_por_nombre,
+            tc.color AS tipo_color
         FROM canciones c
         LEFT JOIN tipos_cancion tc ON tc.uuid = c.tipo_cancion_uuid
         LEFT JOIN tonos t ON t.id = c.tono_id
@@ -479,6 +480,7 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 source_subtitle: None,
                 deleted_at: row.get(19)?,
                 deleted_by_name: row.get(20)?,
+                song_type_color: row.get(21)?,
                 tags: Vec::new(),
             })
         })?

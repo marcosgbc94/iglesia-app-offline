@@ -30,6 +30,7 @@ impl From<CatalogRecord> for SongType {
         Self {
             uuid: r.uuid,
             name: r.name,
+            color: r.color.unwrap_or_else(|| "#3b82f6".to_string()),
             active: r.active,
             song_count: r.song_count,
             deleted_at: r.deleted_at,
@@ -98,9 +99,10 @@ pub fn save_song_type(
     actor: &User,
     uuid: Option<String>,
     name: &str,
+    color: Option<&str>,
     active: bool,
 ) -> AppResult<SongType> {
-    save_record(conn, actor, &SONG_TYPES_SPEC, uuid, name, None, active).map(Into::into)
+    save_record(conn, actor, &SONG_TYPES_SPEC, uuid, name, color, active).map(Into::into)
 }
 
 pub fn delete_song_type(conn: &Connection, actor: &User, uuid: &str) -> AppResult<()> {

@@ -42,12 +42,15 @@ import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import {
   ACCENT_PALETTES,
   LIVE_BAR_STYLES,
+  SLIDE_TRANSITION_OPTIONS,
   applyAccentPalette,
   applyCardGradients,
   getSavedAccentPalette,
   getSavedCardGradients,
   getSavedLiveBarGlass,
+  getSavedNavSolidBackground,
   saveLiveBarGlass,
+  saveNavSolidBackground,
   type AccentPaletteId,
 } from "@/lib/theme";
 import {
@@ -78,9 +81,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
+import { LyricsApiSourcesPanel } from "@/features/settings/LyricsApiSourcesPanel";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   DEFAULT_SHORTCUTS,
@@ -106,12 +111,13 @@ type SettingsSectionId =
   | "church"
   | "users"
   | "parameters"
+  | "lyrics_apis"
   | "bibles"
   | "backups";
 
 export const SettingsWorkspace: React.FC = () => {
   const { activeUser, church, setChurch } = useAppStore();
-  const { preferences, setPreferences } = useProjectionStore();
+  const { preferences, setPreferences, slideTransition, setSlideTransition } = useProjectionStore();
   const {
     shortcuts,
     saveShortcuts,
@@ -155,6 +161,9 @@ export const SettingsWorkspace: React.FC = () => {
   }, [recordingAction, setShortcutRecordingGlobal]);
   const [accentPalette, setAccentPalette] = useState<AccentPaletteId>(() => getSavedAccentPalette());
   const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
+  const [navSolidBackground, setNavSolidBackground] = useState<boolean>(() =>
+    getSavedNavSolidBackground()
+  );
   const [cardGradients, setCardGradients] = useState<boolean>(() => getSavedCardGradients());
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
@@ -331,6 +340,13 @@ export const SettingsWorkspace: React.FC = () => {
       adminOnly: true,
     },
     {
+      id: "lyrics_apis",
+      label: "APIs de Letras Web",
+      description: "Fuentes HTTP y tiempos LRC",
+      icon: <Globe className="h-4 w-4 shrink-0" />,
+      adminOnly: true,
+    },
+    {
       id: "bibles",
       label: "Biblias Locales JSON",
       description: "Importar y activar versiones",
@@ -451,6 +467,7 @@ export const SettingsWorkspace: React.FC = () => {
 
   return (
     <div className="page-shell">
+      <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={<Settings className="h-5 w-5" />}
         title="Configuración del Sistema"
@@ -557,6 +574,22 @@ export const SettingsWorkspace: React.FC = () => {
 
                   <div className="mt-2.5 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
                     <div>
+                      <div className="text-xs font-medium">Barra superior y menú lateral con fondo sólido</div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Mantiene la barra superior y el menú lateral con su fondo sólido diferenciado; al desactivarlo quedan integrados al fondo de la ventana.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={navSolidBackground}
+                      onCheckedChange={(checked) => {
+                        setNavSolidBackground(checked);
+                        saveNavSolidBackground(checked);
+                      }}
+                    />
+                  </div>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
+                    <div>
                       <div className="text-xs font-medium">Degradados y brillos en tarjetas</div>
                       <p className="text-[11px] text-muted-foreground">
                         Aplica fondos degradados suaves y efectos de brillo en las tarjetas del sistema. Desactívalo para ahorrar recursos gráficos.
@@ -569,6 +602,38 @@ export const SettingsWorkspace: React.FC = () => {
                         applyCardGradients(checked);
                       }}
                     />
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <div className="text-xs font-semibold">Transición entre diapositivas (Visor Externo)</div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Efecto visual al cambiar de diapositiva, versículo o alerta en proyección.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {SLIDE_TRANSITION_OPTIONS.map((opt) => {
+                      const active = slideTransition === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.description}
+                          onClick={() => {
+                            setSlideTransition(opt.id);
+                            notifySuccess("Transición actualizada", `Modo: ${opt.label}`);
+                          }}
+                          className={`h-8 px-3.5 rounded-full text-xs font-medium border transition-all ${
+                            active
+                              ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                              : "border-border bg-background hover:bg-accent/60 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1484,6 +1549,40 @@ export const SettingsWorkspace: React.FC = () => {
                 </Button>
               </div>
             </div>
+          )}
+
+          {activeSection === "lyrics_apis" && isAdmin && (
+            <LyricsApiSourcesPanel
+              webSearchEnabled={
+                (
+                  paramDrafts["busqueda_letras_web_habilitada"] ??
+                  systemParams.find((p) => p.key === "busqueda_letras_web_habilitada")?.value ??
+                  "true"
+                ).toLowerCase() === "true"
+              }
+              onToggleWebSearchEnabled={async (enabled) => {
+                const nextVal = enabled ? "true" : "false";
+                try {
+                  const updated = await api.saveSystemParameters([
+                    { key: "busqueda_letras_web_habilitada", value: nextVal },
+                  ]);
+                  setSystemParams(updated);
+                  setParamDrafts((prev) => ({
+                    ...prev,
+                    busqueda_letras_web_habilitada: nextVal,
+                  }));
+                  window.dispatchEvent(new CustomEvent("himnario:system-params-updated"));
+                  notifySuccess(
+                    enabled ? "Búsqueda web activada" : "Búsqueda web desactivada",
+                    enabled
+                      ? "Ahora puedes buscar letras y tiempos desde el Himnario y el Editor."
+                      : "Se ocultó la búsqueda de letras en la web."
+                  );
+                } catch (err) {
+                  showErrorDialog("No se pudo actualizar el parámetro", err);
+                }
+              }}
+            />
           )}
 
           {activeSection === "bibles" && isAdmin && (
@@ -2737,6 +2836,7 @@ export const SettingsWorkspace: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+      </PageContainer>
     </div>
   );
 };

@@ -26,6 +26,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const shouldRenderPlayer =
+    overlay.kind === "image" ||
     visorTarget !== "internal" ||
     !overlay.externalProjectorOpen ||
     overlay.playOnAllVisors;
@@ -142,13 +143,48 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
     );
   }
 
+  const zoomScale = Math.max(1, Math.min(3, overlay.zoom ?? 1));
+  const panX = zoomScale > 1.001 ? Math.max(-50, Math.min(50, overlay.panX ?? 0)) : 0;
+  const panY = zoomScale > 1.001 ? Math.max(-50, Math.min(50, overlay.panY ?? 0)) : 0;
+  const zoomStyle: React.CSSProperties | undefined =
+    zoomScale > 1.001
+      ? {
+          transform: `translate(${panX}%, ${panY}%) scale(${zoomScale})`,
+          transformOrigin: "center center",
+        }
+      : undefined;
+
+  if (overlay.kind === "image") {
+    return (
+      <div className="absolute inset-0 z-30 bg-black flex items-center justify-center overflow-hidden">
+        <img
+          src={overlay.url}
+          alt={overlay.label}
+          decoding="async"
+          style={zoomStyle}
+          className={`transition-transform duration-150 ${
+            overlay.fit === "cover"
+              ? "w-full h-full object-cover"
+              : "w-full h-full object-contain"
+          }`}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="absolute inset-0 z-30 bg-black flex items-center justify-center">
+    <div className="absolute inset-0 z-30 bg-black flex items-center justify-center overflow-hidden">
       <video
         ref={videoRef}
         src={overlay.url}
-        className="w-full h-full object-contain"
+        style={zoomStyle}
+        className={`transition-transform duration-150 ${
+          overlay.fit === "cover"
+            ? "w-full h-full object-cover"
+            : "w-full h-full object-contain"
+        }`}
         playsInline
+        loop={Boolean(overlay.loop)}
         muted={!shouldPlayAudio}
         autoPlay={overlay.playing}
       />

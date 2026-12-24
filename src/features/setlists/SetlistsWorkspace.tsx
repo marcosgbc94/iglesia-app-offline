@@ -36,13 +36,13 @@ import { useProjectionStore } from "@/stores/useProjectionStore";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
-import { Button } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Button, RoundIconButton } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/primitives";
-import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { TablePagination } from "@/components/ui/table-pagination";
@@ -705,33 +705,33 @@ export const SetlistsWorkspace: React.FC = () => {
 
   return (
     <div className="page-shell">
-      <PageHeader
-        icon={<ListMusic className="h-5 w-5" />}
-        title="Listas de Culto"
-        subtitle="Organiza el orden de cada reunión combinando canciones, lecturas bíblicas y alertas"
-        action={
-          canEdit ? (
-            <Button variant="outlinePrimary" size="sm" onClick={openCreateModal}>
-              <Plus className="h-3.5 w-3.5" />
-              Nueva lista
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <div className="flex-1 min-h-0 grid grid-cols-[clamp(250px,18vw,360px)_minmax(0,1fr)] gap-5 overflow-hidden">
+      <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
         {/* LEFT CARD: Saved Setlists + Temporary Quick Queue */}
         <Card className="h-full min-h-0 flex flex-col overflow-hidden">
-          <CardHeader className="flex-col items-stretch gap-2.5 py-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <ListMusic className="h-4 w-4 text-primary shrink-0" />
-                <span className="text-xs font-bold truncate">Mis listas</span>
-                <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
-                  {filteredSetlists.length}
-                </span>
-              </div>
+          <CardHeader className="h-[56px] py-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <ListMusic className="h-4 w-4 text-primary shrink-0" />
+              <CardTitle className="truncate">Listas de Culto</CardTitle>
+              <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+                {filteredSetlists.length}
+              </span>
             </div>
+            {canEdit && (
+              <RoundIconButton
+                size="sm"
+                active
+                tone="primary"
+                title="Nueva lista"
+                aria-label="Nueva lista"
+                onClick={openCreateModal}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </RoundIconButton>
+            )}
+          </CardHeader>
+
+          <div className="px-3.5 py-2.5 shrink-0">
             <Input
               data-global-search="true"
               leftIcon={<Search />}
@@ -742,7 +742,7 @@ export const SetlistsWorkspace: React.FC = () => {
                   </InputGroupAddon>
                 ) : undefined
               }
-              groupClassName="rounded-full"
+              groupClassName="w-full rounded-full"
               value={listQuery}
               onChange={(e) => {
                 setListQuery(e.target.value);
@@ -750,7 +750,7 @@ export const SetlistsWorkspace: React.FC = () => {
               }}
               placeholder="Buscar lista..."
             />
-          </CardHeader>
+          </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
             {paginatedSetlists.length === 0 ? (
@@ -1094,36 +1094,46 @@ export const SetlistsWorkspace: React.FC = () => {
                           <span className="text-xs font-semibold truncate">{qItem.title}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0 ml-auto">
-                          <Button
-                            size="sm"
-                            className="h-7 px-2.5 text-xs"
-                            onClick={() => void handleProjectQuickQueueIndex(idx)}
-                          >
-                            <Play className="h-3 w-3" />
-                            Proyectar
-                          </Button>
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="outline"
-                                className="h-7 w-7"
+                              <RoundIconButton
+                                size="sm"
+                                active
+                                tone="primary"
+                                aria-label="Proyectar canción"
+                                onClick={() => void handleProjectQuickQueueIndex(idx)}
+                              >
+                                <Play className="h-3.5 w-3.5" />
+                              </RoundIconButton>
+                            </TooltipTrigger>
+                            <TooltipContent>Proyectar directamente en el proyector externo</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <RoundIconButton
+                                size="sm"
+                                aria-label="Abrir en Himnario"
                                 onClick={() => handleOpenInModule(asSetlistItem)}
                               >
-                                <ExternalLink className="h-3 w-3" />
-                              </Button>
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </RoundIconButton>
                             </TooltipTrigger>
                             <TooltipContent>Abrir en Himnario</TooltipContent>
                           </Tooltip>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-destructive hover:text-destructive"
-                            onClick={() => removeFromQuickQueue(qItem.uuid)}
-                            title="Quitar de la cola rápida"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <RoundIconButton
+                                size="sm"
+                                tone="destructive"
+                                className="text-destructive hover:text-destructive hover:bg-destructive/15"
+                                aria-label="Quitar de la cola rápida"
+                                onClick={() => removeFromQuickQueue(qItem.uuid)}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </RoundIconButton>
+                            </TooltipTrigger>
+                            <TooltipContent>Quitar de la cola rápida</TooltipContent>
+                          </Tooltip>
                         </div>
                       </div>
                     );
@@ -1165,7 +1175,7 @@ export const SetlistsWorkspace: React.FC = () => {
                 <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                   {/* Live sequence navigation across setlist items */}
                   {selected.items.length > 0 && (
-                    <div className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 p-0.5 mr-1">
+                    <div className="inline-flex items-center rounded-full border border-border/80 bg-muted/40 p-0.5 mr-1">
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
@@ -1219,8 +1229,8 @@ export const SetlistsWorkspace: React.FC = () => {
                         <TooltipTrigger asChild>
                           <Button
                             size="icon"
-                            variant="outline"
-                            className="h-7 w-7"
+                            variant="ghost"
+                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
                             onClick={() => openEditModal(selected)}
                           >
                             <SquarePen className="h-3.5 w-3.5" />
@@ -1232,8 +1242,8 @@ export const SetlistsWorkspace: React.FC = () => {
                         <TooltipTrigger asChild>
                           <Button
                             size="icon"
-                            variant="outline"
-                            className="h-7 w-7"
+                            variant="ghost"
+                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
                             onClick={() => openDuplicateModal(selected)}
                           >
                             <CopyPlus className="h-3.5 w-3.5" />
@@ -1247,8 +1257,8 @@ export const SetlistsWorkspace: React.FC = () => {
                     <TooltipTrigger asChild>
                       <Button
                         size="icon"
-                        variant="outline"
-                        className="h-7 w-7"
+                        variant="ghost"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
                         onClick={handleCopyWhatsapp}
                       >
                         <Copy className="h-3.5 w-3.5" />
@@ -1260,8 +1270,8 @@ export const SetlistsWorkspace: React.FC = () => {
                     <TooltipTrigger asChild>
                       <Button
                         size="icon"
-                        variant="outline"
-                        className="h-7 w-7"
+                        variant="ghost"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
                         onClick={() => void handlePrintSetlist()}
                       >
                         <Printer className="h-3.5 w-3.5" />
@@ -1273,8 +1283,8 @@ export const SetlistsWorkspace: React.FC = () => {
                     <TooltipTrigger asChild>
                       <Button
                         size="icon"
-                        variant="outline"
-                        className="h-7 w-7"
+                        variant="ghost"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
                         onClick={() => void handleExportPdf()}
                       >
                         <FileDown className="h-3.5 w-3.5" />
@@ -1475,11 +1485,11 @@ export const SetlistsWorkspace: React.FC = () => {
                           {/* Item actions */}
                           <div className="flex items-center gap-1 shrink-0 ml-auto flex-wrap">
                             {canEdit && item.itemType === "song" && (
-                              <div className="inline-flex items-center rounded-md border border-border/70 bg-background">
+                              <div className="inline-flex items-center rounded-full border border-border/70 bg-background overflow-hidden">
                                 <button
                                   type="button"
                                   onClick={() => void handleUpdateTranspose(idx, -1)}
-                                  className="h-6 px-1.5 text-[11px] font-medium hover:bg-accent rounded-l-md"
+                                  className="h-7 px-2 text-[11px] font-medium hover:bg-accent rounded-l-full transition-colors"
                                   title="Bajar 1 semitono"
                                 >
                                   -1
@@ -1488,16 +1498,16 @@ export const SetlistsWorkspace: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => void handleUpdateTranspose(idx, "reset")}
-                                    className="h-6 px-1 text-muted-foreground hover:text-foreground hover:bg-accent border-x border-border/60"
+                                    className="h-7 px-1.5 text-muted-foreground hover:text-foreground hover:bg-accent border-x border-border/60 transition-colors"
                                     title="Restablecer tono original"
                                   >
-                                    <RotateCcw className="h-2.5 w-2.5" />
+                                    <RotateCcw className="h-3 w-3" />
                                   </button>
                                 )}
                                 <button
                                   type="button"
                                   onClick={() => void handleUpdateTranspose(idx, 1)}
-                                  className="h-6 px-1.5 text-[11px] font-medium hover:bg-accent rounded-r-md"
+                                  className="h-7 px-2 text-[11px] font-medium hover:bg-accent rounded-r-full transition-colors"
                                   title="Subir 1 semitono"
                                 >
                                   +1
@@ -1509,21 +1519,18 @@ export const SetlistsWorkspace: React.FC = () => {
                               <>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-7 w-7"
+                                    <RoundIconButton
+                                      size="sm"
+                                      active={Boolean(item.notes)}
+                                      tone="amber"
+                                      aria-label={item.notes ? "Editar nota" : "Agregar nota"}
                                       onClick={() => {
                                         setEditingNoteIdx(idx);
                                         setEditingNoteDraft(item.notes ?? "");
                                       }}
                                     >
-                                      <StickyNote
-                                        className={`h-3.5 w-3.5 ${
-                                          item.notes ? "text-amber-500" : "text-muted-foreground"
-                                        }`}
-                                      />
-                                    </Button>
+                                      <StickyNote className="h-3.5 w-3.5" />
+                                    </RoundIconButton>
                                   </TooltipTrigger>
                                   <TooltipContent>
                                     {item.notes ? "Editar nota" : "Agregar nota"}
@@ -1532,30 +1539,28 @@ export const SetlistsWorkspace: React.FC = () => {
 
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-7 w-7"
+                                    <RoundIconButton
+                                      size="sm"
                                       disabled={idx === 0}
+                                      aria-label="Subir"
                                       onClick={() => void handleMoveItem(idx, idx - 1)}
                                     >
                                       <ArrowUp className="h-3.5 w-3.5" />
-                                    </Button>
+                                    </RoundIconButton>
                                   </TooltipTrigger>
                                   <TooltipContent>Subir</TooltipContent>
                                 </Tooltip>
 
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-7 w-7"
+                                    <RoundIconButton
+                                      size="sm"
                                       disabled={idx === selected.items.length - 1}
+                                      aria-label="Bajar"
                                       onClick={() => void handleMoveItem(idx, idx + 1)}
                                     >
                                       <ArrowDown className="h-3.5 w-3.5" />
-                                    </Button>
+                                    </RoundIconButton>
                                   </TooltipTrigger>
                                   <TooltipContent>Bajar</TooltipContent>
                                 </Tooltip>
@@ -1564,28 +1569,28 @@ export const SetlistsWorkspace: React.FC = () => {
 
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Button
+                                <RoundIconButton
                                   size="sm"
-                                  className="h-7 px-2.5 text-xs"
+                                  active
+                                  tone="primary"
+                                  aria-label="Proyectar"
                                   onClick={() => void handleProjectSetlistIndex(idx)}
                                 >
-                                  <Play className="h-3 w-3" />
-                                  Proyectar
-                                </Button>
+                                  <Play className="h-3.5 w-3.5" />
+                                </RoundIconButton>
                               </TooltipTrigger>
                               <TooltipContent>Proyectar directamente en el proyector externo</TooltipContent>
                             </Tooltip>
 
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <Button
-                                  size="icon"
-                                  variant="outline"
-                                  className="h-7 w-7"
+                                <RoundIconButton
+                                  size="sm"
+                                  aria-label="Abrir en su módulo"
                                   onClick={() => handleOpenInModule(item)}
                                 >
-                                  <ExternalLink className="h-3 w-3" />
-                                </Button>
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </RoundIconButton>
                               </TooltipTrigger>
                               <TooltipContent>Abrir en su módulo</TooltipContent>
                             </Tooltip>
@@ -1593,14 +1598,15 @@ export const SetlistsWorkspace: React.FC = () => {
                             {canEdit && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-7 w-7 text-destructive hover:text-destructive"
+                                  <RoundIconButton
+                                    size="sm"
+                                    tone="destructive"
+                                    className="text-destructive hover:text-destructive hover:bg-destructive/15"
+                                    aria-label="Quitar de la lista"
                                     onClick={() => void handleRemoveItem(idx)}
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
+                                  </RoundIconButton>
                                 </TooltipTrigger>
                                 <TooltipContent>Quitar de la lista</TooltipContent>
                               </Tooltip>
@@ -1681,18 +1687,19 @@ export const SetlistsWorkspace: React.FC = () => {
 
           {/* RIGHT PANE: Full-height contrasting Resource Picker (Songs | Bible | Alerts) */}
           <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
-          <div className="h-[64px] px-4 flex items-center shrink-0">
-            <div className="text-xs font-bold">Agregar al culto</div>
+          <div className="h-[56px] px-4 flex items-center gap-2 shrink-0">
+            <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span className="text-xs font-semibold truncate">Agregar al culto</span>
           </div>
-          <div className="px-4 pt-2 pb-2.5 shrink-0">
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+          <div className="px-4 pt-2.5 pb-2 shrink-0">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1">
               <button
                 type="button"
                 onClick={() => setPickerTab("songs")}
-                className={`flex items-center justify-center gap-1 h-7 rounded-md text-[11px] font-semibold transition-colors ${
+                className={`flex items-center justify-center gap-1 h-7 rounded-lg text-[11px] font-semibold transition-colors ${
                   pickerTab === "songs"
                     ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/60"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
                 }`}
               >
                 <Music className="h-3 w-3" />
@@ -1701,10 +1708,10 @@ export const SetlistsWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPickerTab("bible")}
-                className={`flex items-center justify-center gap-1 h-7 rounded-md text-[11px] font-semibold transition-colors ${
+                className={`flex items-center justify-center gap-1 h-7 rounded-lg text-[11px] font-semibold transition-colors ${
                   pickerTab === "bible"
                     ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/60"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
                 }`}
               >
                 <BookOpen className="h-3 w-3" />
@@ -1713,10 +1720,10 @@ export const SetlistsWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPickerTab("alerts")}
-                className={`flex items-center justify-center gap-1 h-7 rounded-md text-[11px] font-semibold transition-colors ${
+                className={`flex items-center justify-center gap-1 h-7 rounded-lg text-[11px] font-semibold transition-colors ${
                   pickerTab === "alerts"
                     ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/60"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
                 }`}
               >
                 <Bell className="h-3 w-3" />
@@ -1728,7 +1735,7 @@ export const SetlistsWorkspace: React.FC = () => {
           {/* SONGS PICKER */}
           {pickerTab === "songs" && (
             <>
-              <div className="px-3 py-2.5 border-b shrink-0">
+              <div className="px-4 py-2 shrink-0">
                 <Input
                   leftIcon={<Search />}
                   groupClassName="rounded-full"
@@ -1767,8 +1774,8 @@ export const SetlistsWorkspace: React.FC = () => {
                       {(selected ? canEdit : true) && (
                         <Button
                           size="icon"
-                          variant="outline"
-                          className="h-7 w-7 shrink-0"
+                          variant="ghost"
+                          className="h-7 w-7 shrink-0 text-primary hover:bg-primary/15 hover:text-primary"
                           onClick={() => {
                             if (selected) {
                               void handleAddSong(song);
@@ -1961,8 +1968,8 @@ export const SetlistsWorkspace: React.FC = () => {
                       {canEdit && selected && (
                         <Button
                           size="icon"
-                          variant="outline"
-                          className="h-7 w-7 shrink-0"
+                          variant="ghost"
+                          className="h-7 w-7 shrink-0 text-primary hover:bg-primary/15 hover:text-primary"
                           onClick={() => void handleAddAlert(alert)}
                           title="Agregar alerta al culto"
                         >
@@ -2195,6 +2202,7 @@ export const SetlistsWorkspace: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+      </PageContainer>
     </div>
   );
 };

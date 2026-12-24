@@ -41,6 +41,7 @@ export interface SetupInitialResult {
 export interface SongType {
   uuid: string;
   name: string;
+  color: string;
   active: boolean;
   songCount: number;
   deletedAt?: string | null;
@@ -174,6 +175,7 @@ export interface Song {
   title: string;
   songTypeUuid?: string | null;
   songTypeName?: string | null;
+  songTypeColor?: string | null;
   languageUuid?: string | null;
   languageName?: string | null;
   toneId?: number | null;
@@ -220,6 +222,7 @@ export interface SongSummary {
   title: string;
   songTypeUuid?: string | null;
   songTypeName?: string | null;
+  songTypeColor?: string | null;
   languageUuid?: string | null;
   toneId?: number | null;
   toneName?: string | null;
@@ -571,8 +574,8 @@ export type ProjectionPanicMode = "normal" | "blackout" | "clear_text" | "screen
 
 export interface LiveMediaOverlay {
   songUuid: string;
-  kind: "video" | "youtube";
-  /** Resolved local asset URL (video) or original YouTube URL (youtube) */
+  kind: "video" | "youtube" | "image";
+  /** Resolved local asset URL (video/image) or original YouTube URL (youtube) */
   url: string;
   label: string;
   playing: boolean;
@@ -583,6 +586,13 @@ export interface LiveMediaOverlay {
   seekVersion: number;
   playOnAllVisors: boolean;
   externalProjectorOpen: boolean;
+  fit?: "contain" | "cover";
+  loop?: boolean;
+  /** Zoom scale factor (1.0 = 100%, up to 3.0 = 300%) */
+  zoom?: number;
+  /** Pan offsets in percentage (-50..50) when zoomed in */
+  panX?: number;
+  panY?: number;
 }
 
 export interface LiveLowerThird {
@@ -591,9 +601,12 @@ export interface LiveLowerThird {
 }
 
 export interface LiveCountdown {
+  mode?: "countdown" | "clock";
   label: string;
   targetEpochMs: number;
   active: boolean;
+  showSeconds?: boolean;
+  use24Hour?: boolean;
 }
 
 export interface LiveNextSetlistItem {
@@ -606,6 +619,8 @@ export interface LiveScreensaverLogo {
   dataUrl: string;
   position: "center" | "bottom-right" | "top-left";
 }
+
+export type SlideTransitionStyle = "fade" | "slide-up" | "zoom" | "blur" | "none";
 
 export interface LiveProjectionPayload {
   source: "song" | "bible" | "alert" | "none";
@@ -624,5 +639,71 @@ export interface LiveProjectionPayload {
   countdown?: LiveCountdown | null;
   screensaverLogo?: LiveScreensaverLogo | null;
   nextSetlistItem?: LiveNextSetlistItem | null;
+  slideTransition?: SlideTransitionStyle;
   preferences: ProjectorPreferences;
+}
+
+export type LyricsApiProviderType = "lrclib" | "lyrics_ovh" | "json_generico";
+
+export interface LyricsApiSource {
+  uuid: string;
+  name: string;
+  providerType: LyricsApiProviderType;
+  baseUrl: string;
+  searchPath: string;
+  apiKey?: string | null;
+  authHeader?: string | null;
+  authPrefix?: string | null;
+  timeoutSeconds: number;
+  supportsTimings: boolean;
+  priority: number;
+  active: boolean;
+  isDefault: boolean;
+  notes?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveLyricsApiSourceInput {
+  uuid?: string | null;
+  name: string;
+  providerType: LyricsApiProviderType;
+  baseUrl: string;
+  searchPath: string;
+  apiKey?: string | null;
+  authHeader?: string | null;
+  authPrefix?: string | null;
+  timeoutSeconds?: number;
+  supportsTimings?: boolean;
+  priority?: number;
+  active?: boolean;
+  notes?: string | null;
+}
+
+export interface WebLyricsSearchQuery {
+  query: string;
+  artist?: string | null;
+  sourceUuid?: string | null;
+}
+
+export interface WebLyricsResult {
+  sourceUuid: string;
+  sourceName: string;
+  providerType: string;
+  externalId: string;
+  title: string;
+  artist: string;
+  album?: string | null;
+  durationSeconds?: number | null;
+  plainLyrics: string;
+  syncedLyrics?: string | null;
+  hasSyncedTimings: boolean;
+}
+
+export interface LyricsApiTestResult {
+  ok: boolean;
+  statusCode?: number | null;
+  latencyMs: number;
+  sampleCount: number;
+  message: string;
 }

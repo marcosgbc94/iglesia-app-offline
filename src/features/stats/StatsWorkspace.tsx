@@ -26,6 +26,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageContainer } from "@/components/ui/page-container";
 import {
   Dialog,
   DialogContent,
@@ -198,7 +199,8 @@ export const StatsWorkspace: React.FC = () => {
   const maxViews = Math.max(1, ...stats.topSongs.map((s) => s.views));
 
   return (
-    <div className="h-full w-full overflow-y-auto p-6 space-y-5 bg-transparent">
+    <div className="h-full w-full overflow-y-auto p-6 pb-24 bg-transparent">
+      <PageContainer className="flex flex-col gap-5">
       <PageHeader
         icon={<BarChart3 className="h-5 w-5" />}
         title="Estadísticas del Himnario"
@@ -750,6 +752,7 @@ export const StatsWorkspace: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </PageContainer>
     </div>
   );
 };

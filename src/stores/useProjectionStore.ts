@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "@/lib/tauriApi";
+import { getSavedSlideTransition, saveSlideTransition } from "@/lib/theme";
 import type {
   LiveCountdown,
   LiveLowerThird,
@@ -12,6 +13,7 @@ import type {
   ProjectorPreferences,
   ProjectorStylePreset,
   SetlistItem,
+  SlideTransitionStyle,
 } from "@/types/models";
 
 export interface SetlistPlaybackContext {
@@ -105,8 +107,10 @@ interface ProjectionState {
   countdown: LiveCountdown | null;
   screensaverLogo: LiveScreensaverLogo | null;
   setlistPlayback: SetlistPlaybackContext | null;
+  slideTransition: SlideTransitionStyle;
 
   setPreferences: (prefs: ProjectorPreferences) => void;
+  setSlideTransition: (style: SlideTransitionStyle) => void;
   setSlideLineLimits: (maxCharsPerLine: number, maxLinesPerSlide: number) => void;
   setPlayMediaOnAllVisors: (enabled: boolean) => void;
   setMediaOverlay: (overlay: LiveMediaOverlay | null) => void;
@@ -172,9 +176,16 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   countdown: null,
   screensaverLogo: loadSavedScreensaverLogo(),
   setlistPlayback: null,
+  slideTransition: getSavedSlideTransition(),
 
   setPreferences: (prefs) => {
     set({ preferences: prefs });
+    get().broadcastNow();
+  },
+
+  setSlideTransition: (style) => {
+    saveSlideTransition(style);
+    set({ slideTransition: style });
     get().broadcastNow();
   },
 
@@ -279,6 +290,15 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   projectSlides: (source, slides, startIndex = 0, meta) => {
     const clampedIndex = Math.max(0, Math.min(startIndex, Math.max(0, slides.length - 1)));
+    const prevMedia = get().mediaOverlay;
+    const keepMedia =
+      prevMedia !== null &&
+      source === "song" &&
+      !prevMedia.songUuid.startsWith("channel:") &&
+      slides.some(
+        (s) =>
+          s.id === `${prevMedia.songUuid}-cover` || s.id.startsWith(prevMedia.songUuid)
+      );
     set({
       source,
       slides,
@@ -288,6 +308,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       songTitle: meta?.songTitle ?? null,
       songTone: meta?.songTone ?? null,
       transposeSemitones: meta?.transposeSemitones ?? get().transposeSemitones,
+      mediaOverlay: keepMedia ? prevMedia : null,
       ...(meta?.preserveSetlistPlayback ? {} : { setlistPlayback: null }),
     });
     get().broadcastNow();
@@ -405,6 +426,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       countdown: state.countdown,
       screensaverLogo: state.screensaverLogo,
       nextSetlistItem: nextItem,
+      slideTransition: state.slideTransition,
       preferences: state.preferences,
     };
   },
@@ -447,6 +469,7 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
   const countdown = useProjectionStore((s) => s.countdown);
   const screensaverLogo = useProjectionStore((s) => s.screensaverLogo);
   const setlistPlayback = useProjectionStore((s) => s.setlistPlayback);
+  const slideTransition = useProjectionStore((s) => s.slideTransition);
   const preferences = useProjectionStore((s) => s.preferences);
 
   return {
@@ -466,6 +489,7 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
     countdown,
     screensaverLogo,
     nextSetlistItem: computeNextSetlistItem(setlistPlayback),
+    slideTransition,
     preferences,
   };
 }

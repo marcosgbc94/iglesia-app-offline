@@ -36,6 +36,7 @@ interface AppState {
   uiTheme: "light" | "dark" | "system";
   // Parallel preserved state for Hymnal, Bible & Alerts
   selectedSongUuid: string | null;
+  songOpenSeq: number;
   selectedAlertUuid: string | null;
   bibleReadings: OpenBibleReading[];
   activeBibleReadingId: string | null;
@@ -56,7 +57,7 @@ interface AppState {
   goForward: () => void;
   resetNavHistory: (initialTab?: ActiveNavTab) => void;
   setUiTheme: (theme: "light" | "dark" | "system") => void;
-  setSelectedSongUuid: (uuid: string | null) => void;
+  setSelectedSongUuid: (uuid: string | null, options?: { autoProject?: boolean }) => void;
   setSelectedAlertUuid: (uuid: string | null) => void;
   openBibleReading: (reading: OpenBibleReading) => void;
   updateBibleReading: (id: string, patch: Partial<OpenBibleReading>) => void;
@@ -73,6 +74,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   navHistoryIndex: 0,
   uiTheme: "dark",
   selectedSongUuid: null,
+  songOpenSeq: 0,
   selectedAlertUuid: null,
   bibleReadings: [],
   activeBibleReadingId: null,
@@ -207,7 +209,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       navHistoryIndex: 0,
     }),
   setUiTheme: (theme) => set({ uiTheme: theme }),
-  setSelectedSongUuid: (uuid) => set({ selectedSongUuid: uuid }),
+  setSelectedSongUuid: (uuid, options) =>
+    set((state) => ({
+      selectedSongUuid: uuid,
+      songOpenSeq:
+        uuid && options?.autoProject !== false ? state.songOpenSeq + 1 : state.songOpenSeq,
+    })),
   setSelectedAlertUuid: (uuid) => set({ selectedAlertUuid: uuid }),
 
   openBibleReading: (reading) =>

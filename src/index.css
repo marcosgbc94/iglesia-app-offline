@@ -89,8 +89,13 @@
   body * {
     visibility: hidden;
   }
+  body:has(#hymnal-print-sheet) #root {
+    display: none !important;
+  }
   #setlist-print-sheet,
-  #setlist-print-sheet * {
+  #setlist-print-sheet *,
+  #hymnal-print-sheet,
+  #hymnal-print-sheet * {
     visibility: visible !important;
   }
   #setlist-print-sheet {
@@ -101,6 +106,20 @@
     color: #111827 !important;
     padding: 8mm !important;
     z-index: 99999 !important;
+  }
+  #hymnal-print-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 4mm !important;
+  }
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
   }
 }
 
@@ -113,6 +132,36 @@
 @layer components {
   .page-shell {
     @apply h-full w-full p-6 flex flex-col gap-5 overflow-hidden bg-transparent;
+  }
+  .page-container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  @media (min-width: 1280px) {
+    .page-container {
+      max-width: 1180px;
+    }
+  }
+  @media (min-width: 1440px) {
+    .page-container {
+      max-width: 1340px;
+    }
+  }
+  @media (min-width: 1600px) {
+    .page-container {
+      max-width: 1480px;
+    }
+  }
+  @media (min-width: 1920px) {
+    .page-container {
+      max-width: 1680px;
+    }
+  }
+  @media (min-width: 2200px) {
+    .page-container {
+      max-width: 1880px;
+    }
   }
   .surface-card {
     @apply rounded-2xl border bg-card shadow-sm overflow-hidden;
@@ -377,8 +426,55 @@ html.no-card-gradients .card-glow-orb {
   }
 }
 
-.projection-slide-fade {
-  animation: projection-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+.projection-slide-fade,
+.projection-transition-fade {
+  animation: projection-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes projection-slide-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.projection-transition-slide-up {
+  animation: projection-slide-up-in 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes projection-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.projection-transition-zoom {
+  animation: projection-zoom-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes projection-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+.projection-transition-blur {
+  animation: projection-blur-in 270ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.projection-transition-none {
+  animation: none;
 }
 .font-projection-changa {
   font-family: "Changa One", Impact, sans-serif;
