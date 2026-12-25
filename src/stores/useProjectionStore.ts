@@ -8,6 +8,7 @@ import type {
   LiveNextSetlistItem,
   LiveProjectionPayload,
   LiveScreensaverLogo,
+  LiveStageMessage,
   PresentationSlide,
   ProjectionPanicMode,
   ProjectorPreferences,
@@ -90,6 +91,8 @@ interface ProjectionState {
   transposeSemitones: number;
   songTitle: string | null;
   songTone: string | null;
+  songTypeColor: string | null;
+  songIsMix: boolean;
   preferences: ProjectorPreferences;
   projectorOpen: boolean;
   stageOpen: boolean;
@@ -104,6 +107,7 @@ interface ProjectionState {
   playMediaOnAllVisors: boolean;
   mediaOverlay: LiveMediaOverlay | null;
   lowerThird: LiveLowerThird | null;
+  stageMessage: LiveStageMessage | null;
   countdown: LiveCountdown | null;
   screensaverLogo: LiveScreensaverLogo | null;
   setlistPlayback: SetlistPlaybackContext | null;
@@ -117,6 +121,7 @@ interface ProjectionState {
   updateMediaOverlay: (patch: Partial<LiveMediaOverlay>) => void;
   clearMediaOverlay: () => void;
   setLowerThird: (lowerThird: LiveLowerThird | null) => void;
+  setStageMessage: (stageMessage: LiveStageMessage | null) => void;
   setCountdown: (countdown: LiveCountdown | null) => void;
   setScreensaverLogo: (logo: LiveScreensaverLogo | null) => void;
   loadCustomStyles: (force?: boolean) => Promise<void>;
@@ -130,6 +135,8 @@ interface ProjectionState {
     meta?: {
       songTitle?: string | null;
       songTone?: string | null;
+      songTypeColor?: string | null;
+      songIsMix?: boolean;
       transposeSemitones?: number;
       preserveSetlistPlayback?: boolean;
     }
@@ -159,6 +166,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   transposeSemitones: 0,
   songTitle: null,
   songTone: null,
+  songTypeColor: null,
+  songIsMix: false,
   preferences: DEFAULT_PREFERENCES,
   projectorOpen: false,
   stageOpen: false,
@@ -173,6 +182,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   playMediaOnAllVisors: false,
   mediaOverlay: null,
   lowerThird: null,
+  stageMessage: null,
   countdown: null,
   screensaverLogo: loadSavedScreensaverLogo(),
   setlistPlayback: null,
@@ -238,6 +248,11 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   setLowerThird: (lowerThird) => {
     set({ lowerThird });
+    get().broadcastNow();
+  },
+
+  setStageMessage: (stageMessage) => {
+    set({ stageMessage });
     get().broadcastNow();
   },
 
@@ -307,6 +322,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       scrollRatio: 0,
       songTitle: meta?.songTitle ?? null,
       songTone: meta?.songTone ?? null,
+      songTypeColor: meta?.songTypeColor ?? null,
+      songIsMix: meta?.songIsMix ?? false,
       transposeSemitones: meta?.transposeSemitones ?? get().transposeSemitones,
       mediaOverlay: keepMedia ? prevMedia : null,
       ...(meta?.preserveSetlistPlayback ? {} : { setlistPlayback: null }),
@@ -423,6 +440,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       maxLinesPerSlide: state.maxLinesPerSlide,
       mediaOverlay: state.mediaOverlay,
       lowerThird: state.lowerThird,
+      stageMessage: state.stageMessage,
       countdown: state.countdown,
       screensaverLogo: state.screensaverLogo,
       nextSetlistItem: nextItem,
@@ -466,6 +484,7 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
   const maxLinesPerSlide = useProjectionStore((s) => s.maxLinesPerSlide);
   const mediaOverlay = useProjectionStore((s) => s.mediaOverlay);
   const lowerThird = useProjectionStore((s) => s.lowerThird);
+  const stageMessage = useProjectionStore((s) => s.stageMessage);
   const countdown = useProjectionStore((s) => s.countdown);
   const screensaverLogo = useProjectionStore((s) => s.screensaverLogo);
   const setlistPlayback = useProjectionStore((s) => s.setlistPlayback);
@@ -486,6 +505,7 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
     maxLinesPerSlide,
     mediaOverlay,
     lowerThird,
+    stageMessage,
     countdown,
     screensaverLogo,
     nextSetlistItem: computeNextSetlistItem(setlistPlayback),

@@ -4,11 +4,14 @@ import {
   BookOpen,
   Clock,
   Command,
+  Keyboard,
   ListMusic,
   Megaphone,
+  MessageSquareText,
   Music,
   Palette,
   Play,
+  Radio,
   Search,
   Settings,
   Square,
@@ -26,15 +29,24 @@ import {
   Dialog,
   DialogContent,
 } from "@/components/ui/dialog";
-import type { Alert, BibleVerse, Setlist, SongSummary } from "@/types/models";
+import type {
+  Alert,
+  BibleVerse,
+  CountdownFinishAction,
+  Setlist,
+  SongSummary,
+} from "@/types/models";
 
 interface PaletteItem {
   id: string;
   group: "Canciones" | "Biblia" | "Alertas" | "Listas" | "Acciones";
   title: string;
   subtitle?: string;
+  badge?: string;
   icon: React.ReactNode;
   onSelect: () => void;
+  onAltSelect?: () => void;
+  altLabel?: string;
 }
 
 interface GlobalCommandPaletteProps {
@@ -42,7 +54,9 @@ interface GlobalCommandPaletteProps {
   onOpenChange: (open: boolean) => void;
   initialQuery?: string;
   onOpenLowerThird: () => void;
+  onOpenStageMessage: () => void;
   onOpenCountdown: () => void;
+  onOpenShortcutsGuide: () => void;
 }
 
 export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
@@ -50,11 +64,13 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   onOpenChange,
   initialQuery = "",
   onOpenLowerThird,
+  onOpenStageMessage,
   onOpenCountdown,
+  onOpenShortcutsGuide,
 }) => {
   const { setActiveTab, setSelectedSongUuid, setSelectedAlertUuid, openBibleReading } =
     useAppStore();
-  const { togglePanicMode } = useProjectionStore();
+  const { togglePanicMode, projectSlides, clearMediaOverlay } = useProjectionStore();
 
   const [query, setQuery] = useState("");
   const [songs, setSongs] = useState<SongSummary[]>([]);
@@ -95,10 +111,11 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         .then((res) => setSongs(res.slice(0, 6)))
         .catch(() => setSongs([]));
 
-      if (q.length >= 3 && defaultBibleCode) {
+      const looksLikeBibleRef = /\d/.test(q) && q.length >= 2;
+      if ((q.length >= 3 || looksLikeBibleRef) && defaultBibleCode) {
         void api
-          .searchBible(defaultBibleCode, q, 5)
-          .then((res) => setVerses(res.slice(0, 5)))
+          .searchBible(defaultBibleCode, q, 6)
+          .then((res) => setVerses(res.slice(0, 6)))
           .catch(() => setVerses([]));
       } else {
         setVerses([]);
@@ -109,34 +126,13 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
 
   const items = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
+    const looksLikeBibleRef = /\d/.test(q) && verses.length > 0;
     const out: PaletteItem[] = [];
 
-    for (const song of songs) {
-      out.push({
-        id: `song-${song.uuid}`,
-        group: "Canciones",
-        title: song.title,
-        subtitle: [song.sourceSubtitle, song.toneName ? `Tono ${song.toneName}` : null]
-          .filter(Boolean)
-          .join(" • "),
-        icon: <Music className="h-3.5 w-3.5 text-primary" />,
-        onSelect: () => {
-          setSelectedSongUuid(song.uuid);
-          setActiveTab("hymnal");
-          onOpenChange(false);
-        },
-      });
-    }
-
-    for (const v of verses) {
-      const refLabel = `${v.bookName} ${v.chapter}:${v.verse}`;
-      out.push({
-        id: `verse-${v.bibleCode}-${v.bookIndex}-${v.chapter}-${v.verse}`,
-        group: "Biblia",
-        title: `${refLabel} (${v.bibleCode})`,
-        subtitle: v.text,
-        icon: <BookOpen className="h-3.5 w-3.5 text-sky-500" />,
-        onSelect: () => {
+    const pushVerses = () => {
+      for (const v of verses) {
+        const refLabel = `${v.bookName} ${v.chapter}:${v.verse}`;
+        const openInBibleOnly = () => {
           openBibleReading({
             id: `cmd-${v.bibleCode}-${v.bookIndex}-${v.chapter}`,
             label: `${v.bookName} ${v.chapter}`,
@@ -148,8 +144,76 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
           });
           setActiveTab("bible");
           onOpenChange(false);
-        },
-      });
+        };
+        const projectVerseNow = () => {
+          clearMediaOverlay();
+          projectSlides(
+            "bible",
+            [
+              {
+                id: `quick-bible-${v.bibleCode}-${v.bookIndex}-${v.chapter}-${v.verse}`,
+                kind: "bible",
+                title: refLabel,
+                subtitle: v.sectionTitle ?? undefined,
+                bibleCode: v.bibleCode,
+                text: v.text,
+              },
+            ],
+            0,
+            { songTitle: `${refLabel} (${v.bibleCode})` }
+          );
+          openBibleReading({
+            id: `cmd-${v.bibleCode}-${v.bookIndex}-${v.chapter}`,
+            label: `${v.bookName} ${v.chapter}`,
+            bibleCode: v.bibleCode,
+            bookIndex: v.bookIndex,
+            bookName: v.bookName,
+            chapter: v.chapter,
+            selectedVerse: v.verse,
+          });
+          setActiveTab("bible");
+          notifySuccess("Versículo al aire", `${refLabel} (${v.bibleCode}) proyectado.`);
+          onOpenChange(false);
+        };
+        out.push({
+          id: `verse-${v.bibleCode}-${v.bookIndex}-${v.chapter}-${v.verse}`,
+          group: "Biblia",
+          title: `${refLabel} (${v.bibleCode})`,
+          subtitle: v.text,
+          badge: "Proyectar",
+          icon: <BookOpen className="h-3.5 w-3.5 text-sky-500" />,
+          onSelect: projectVerseNow,
+          onAltSelect: openInBibleOnly,
+          altLabel: "Abrir en Biblia",
+        });
+      }
+    };
+
+    const pushSongs = () => {
+      for (const song of songs) {
+        out.push({
+          id: `song-${song.uuid}`,
+          group: "Canciones",
+          title: song.title,
+          subtitle: [song.sourceSubtitle, song.toneName ? `Tono ${song.toneName}` : null]
+            .filter(Boolean)
+            .join(" • "),
+          icon: <Music className="h-3.5 w-3.5 text-primary" />,
+          onSelect: () => {
+            setSelectedSongUuid(song.uuid);
+            setActiveTab("hymnal");
+            onOpenChange(false);
+          },
+        });
+      }
+    };
+
+    if (looksLikeBibleRef) {
+      pushVerses();
+      pushSongs();
+    } else {
+      pushSongs();
+      pushVerses();
     }
 
     const matchingAlerts = alerts
@@ -200,6 +264,17 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         },
       },
       {
+        id: "act-stage-message",
+        group: "Acciones",
+        title: "Mensaje privado a Escenario (Músicos)",
+        subtitle: "Aviso visible solo en el retorno de escenario, nunca en el proyector",
+        icon: <MessageSquareText className="h-3.5 w-3.5 text-emerald-500" />,
+        onSelect: () => {
+          onOpenChange(false);
+          onOpenStageMessage();
+        },
+      },
+      {
         id: "act-countdown",
         group: "Acciones",
         title: "Cuenta regresiva en Salvapantallas",
@@ -208,6 +283,17 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         onSelect: () => {
           onOpenChange(false);
           onOpenCountdown();
+        },
+      },
+      {
+        id: "act-shortcuts-guide",
+        group: "Acciones",
+        title: "Guía rápida de atajos de teclado (F1)",
+        subtitle: "Ver todas las teclas rápidas activas",
+        icon: <Keyboard className="h-3.5 w-3.5 text-primary" />,
+        onSelect: () => {
+          onOpenChange(false);
+          onOpenShortcutsGuide();
         },
       },
       {
@@ -265,8 +351,12 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     openBibleReading,
     onOpenChange,
     onOpenLowerThird,
+    onOpenStageMessage,
     onOpenCountdown,
+    onOpenShortcutsGuide,
     togglePanicMode,
+    projectSlides,
+    clearMediaOverlay,
   ]);
 
   useEffect(() => {
@@ -284,7 +374,11 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       );
     } else if (e.key === "Enter" && items[selectedIdx]) {
       e.preventDefault();
-      items[selectedIdx].onSelect();
+      if (e.shiftKey && items[selectedIdx].onAltSelect) {
+        items[selectedIdx].onAltSelect();
+      } else {
+        items[selectedIdx].onSelect();
+      }
     }
   };
 
@@ -339,24 +433,49 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
                       {item.group}
                     </div>
                   )}
-                  <button
-                    type="button"
+                  <div
                     onMouseEnter={() => setSelectedIdx(idx)}
-                    onClick={item.onSelect}
-                    className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                    className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
                       isSelected ? "bg-primary/15 text-foreground" : "hover:bg-accent/60"
                     }`}
                   >
-                    <span className="shrink-0">{item.icon}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold truncate">{item.title}</div>
-                      {item.subtitle && (
-                        <div className="text-[11px] text-muted-foreground truncate">
-                          {item.subtitle}
+                    <button
+                      type="button"
+                      onClick={item.onSelect}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                    >
+                      <span className="shrink-0">{item.icon}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-semibold truncate">{item.title}</span>
+                          {item.badge && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 px-1.5 py-0 text-[9.5px] font-semibold shrink-0">
+                              <Radio className="h-2.5 w-2.5" />
+                              {item.badge}
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </button>
+                        {item.subtitle && (
+                          <div className="text-[11px] text-muted-foreground truncate">
+                            {item.subtitle}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                    {item.onAltSelect && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          item.onAltSelect?.();
+                        }}
+                        title={`${item.altLabel || "Abrir"} (Shift+Enter)`}
+                        className="shrink-0 rounded-md border border-border/80 bg-background/80 hover:bg-accent px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        {item.altLabel || "Abrir"}
+                      </button>
+                    )}
+                  </div>
                 </React.Fragment>
               );
             })
@@ -365,9 +484,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
 
         <div className="px-3.5 py-2 border-t border-border/70 bg-muted/30 flex items-center justify-between text-[10.5px] text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <Command className="h-3 w-3" /> Paleta rápida global
+            <Command className="h-3 w-3" /> Ej: &quot;jn 3 16&quot; para proyectar versículo al instante
           </span>
-          <span>↑↓ navegar • Enter abrir</span>
+          <span>↑↓ navegar • Enter proyectar / abrir</span>
         </div>
       </DialogContent>
     </Dialog>
@@ -474,6 +593,104 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
   );
 };
 
+const STAGE_MESSAGE_PRESETS = [
+  "Repetir el coro",
+  "Bajar intensidad / suave",
+  "Quedan 5 minutos",
+  "Micrófono 2 encendido",
+  "Pasar al siguiente canto",
+  "Momento de oración",
+];
+
+export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
+  const stageMessage = useProjectionStore((s) => s.stageMessage);
+  const setStageMessage = useProjectionStore((s) => s.setStageMessage);
+  const [msgText, setMsgText] = useState(stageMessage?.text ?? "");
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = msgText.trim();
+    if (!clean) return;
+    setStageMessage({ text: clean, active: true, sentAtEpochMs: Date.now() });
+    notifySuccess("Mensaje enviado a Escenario", "Visible solo en el retorno de músicos (no en el proyector).");
+    onClose();
+  };
+
+  const handleClear = () => {
+    setStageMessage(null);
+    notifySuccess("Mensaje de escenario ocultado", "Se quitó el aviso privado.");
+    onClose();
+  };
+
+  return (
+    <form onSubmit={handleSend} className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+            <MessageSquareText className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+            <span>Mensaje a Escenario</span>
+            {stageMessage?.active && (
+              <span className="rounded-full bg-emerald-500/15 text-emerald-500 px-1.5 py-0.5 text-[10px] font-semibold">
+                Visible
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Solo aparece en el Retorno de Escenario y en /stage LAN. Nunca en el proyector.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="block text-[11px]">Aviso privado para músicos / predicador</Label>
+        <Input
+          autoFocus
+          value={msgText}
+          onChange={(e) => setMsgText(e.target.value)}
+          placeholder="Ej. Repetir coro, quedan 5 min..."
+          className="h-8 text-xs"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <span className="text-[10px] font-medium text-muted-foreground">Mensajes rápidos</span>
+        <div className="flex flex-wrap gap-1">
+          {STAGE_MESSAGE_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setMsgText(preset)}
+              className="rounded-full border border-border/80 bg-muted/40 hover:bg-accent px-2 py-0.5 text-[10px] text-left transition-colors"
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-1.5 pt-1">
+        {stageMessage?.active && (
+          <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
+            Quitar
+          </Button>
+        )}
+        <Button type="submit" size="sm" disabled={!msgText.trim()}>
+          <Play className="h-3 w-3" />
+          Enviar a Escenario
+        </Button>
+      </div>
+    </form>
+  );
+};
+
 export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const countdown = useProjectionStore((s) => s.countdown);
   const setCountdown = useProjectionStore((s) => s.setCountdown);
@@ -489,15 +706,25 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     countdown?.mode === "clock" ? countdown.label : ""
   );
   const [minutes, setMinutes] = useState("5");
+  const [finishAction, setFinishAction] = useState<CountdownFinishAction>(
+    countdown?.finishAction ?? "show_message"
+  );
+  const [finishMessage, setFinishMessage] = useState(
+    countdown?.finishMessage ?? "¡Bienvenidos a nuestra reunión!"
+  );
   const [showSeconds, setShowSeconds] = useState(Boolean(countdown?.showSeconds));
   const [use24Hour, setUse24Hour] = useState(countdown?.use24Hour !== false);
 
   const startCountdownWithMinutes = (mins: number) => {
     const safeMins = Math.max(1, Math.min(180, Math.round(mins)));
+    const totalMs = safeMins * 60 * 1000;
     setCountdown({
       mode: "countdown",
       label: countdownLabel.trim() || "Comenzamos en",
-      targetEpochMs: Date.now() + safeMins * 60 * 1000,
+      targetEpochMs: Date.now() + totalMs,
+      totalDurationMs: totalMs,
+      finishAction,
+      finishMessage: finishMessage.trim() || "¡Bienvenidos!",
       active: true,
     });
     setPanicMode("screensaver");
@@ -604,7 +831,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
         <>
           <div className="grid grid-cols-[1fr_84px] gap-2">
             <div className="space-y-1">
-              <Label className="block text-[11px]">Título</Label>
+              <Label className="block text-[11px]">Texto de bienvenida</Label>
               <Input
                 autoFocus
                 value={countdownLabel}
@@ -644,6 +871,40 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="space-y-1.5 pt-1 border-t border-border/60">
+            <span className="text-[10px] font-medium text-muted-foreground">Al llegar a 00:00</span>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: "show_message", label: "Mensaje" },
+                  { id: "hide_to_screensaver", label: "Salvapantallas" },
+                  { id: "keep_zero", label: "Quedar 00:00" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFinishAction(opt.id)}
+                  className={`h-7 px-2 rounded-lg text-[10.5px] font-medium border transition-colors ${
+                    finishAction === opt.id
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {finishAction === "show_message" && (
+              <Input
+                value={finishMessage}
+                onChange={(e) => setFinishMessage(e.target.value)}
+                placeholder="Ej. ¡Bienvenidos a nuestra reunión!"
+                className="h-8 text-xs"
+              />
+            )}
           </div>
         </>
       ) : (

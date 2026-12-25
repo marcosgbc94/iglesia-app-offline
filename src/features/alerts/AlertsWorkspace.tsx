@@ -75,7 +75,8 @@ import {
 import type { Alert, PresentationSlide } from "@/types/models";
 
 export const AlertsWorkspace: React.FC = () => {
-  const { activeTab, selectedAlertUuid, setSelectedAlertUuid } = useAppStore();
+  const { activeTab, selectedAlertUuid, setSelectedAlertUuid, setViewProgress, setBreadcrumbSubLabel } =
+    useAppStore();
   const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
   const {
     slides: liveSlides,
@@ -533,6 +534,45 @@ export const AlertsWorkspace: React.FC = () => {
     () => alerts.find((a) => a.uuid === selectedUuid) ?? null,
     [alerts, selectedUuid]
   );
+
+  useEffect(() => {
+    if (activeTab !== "alerts") return;
+    if (selectedMedia) {
+      setBreadcrumbSubLabel({ tab: "alerts", label: selectedMedia.name });
+    } else if (selectedAlert) {
+      setBreadcrumbSubLabel({ tab: "alerts", label: selectedAlert.title });
+    } else if (isComposingNew) {
+      setBreadcrumbSubLabel({ tab: "alerts", label: "Nueva alerta" });
+    } else {
+      setBreadcrumbSubLabel(null);
+    }
+  }, [activeTab, selectedMedia?.id, selectedMedia?.name, selectedAlert?.uuid, selectedAlert?.title, isComposingNew, setBreadcrumbSubLabel]);
+
+  useEffect(() => {
+    if (activeTab !== "alerts") return;
+    if (selectedMedia && mediaItems.length > 0 && selectedMediaIndex >= 0) {
+      setViewProgress({
+        tab: "alerts",
+        current: selectedMediaIndex + 1,
+        total: mediaItems.length,
+      });
+    } else if (selectedAlert && alerts.length > 0) {
+      const idx = alerts.findIndex((a) => a.uuid === selectedAlert.uuid);
+      setViewProgress(
+        idx >= 0 ? { tab: "alerts", current: idx + 1, total: alerts.length } : null
+      );
+    } else {
+      setViewProgress(null);
+    }
+  }, [
+    activeTab,
+    selectedMedia?.id,
+    selectedMediaIndex,
+    mediaItems.length,
+    selectedAlert?.uuid,
+    alerts,
+    setViewProgress,
+  ]);
 
   const hasActiveEditor = isComposingNew || selectedAlert !== null;
 

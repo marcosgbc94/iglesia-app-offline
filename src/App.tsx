@@ -12,8 +12,8 @@ import { GlobalNotifications } from "@/components/ui/notifications";
 import {
   applyAccentPalette,
   applyCardGradients,
-  getSavedAccentPalette,
-  getSavedCardGradients,
+  getChurchDefaultAccentPalette,
+  getChurchDefaultCardGradients,
 } from "@/lib/theme";
 import { initGlobalScrollFades } from "@/lib/scrollFade";
 import type { SetupStatus } from "@/types/models";
@@ -42,16 +42,20 @@ const OperatorEntry: React.FC = () => {
   const { activeUser, setSession, setCloudSyncEnabled, setUiTheme } = useAppStore();
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
 
   useEffect(() => {
-    applyAccentPalette(getSavedAccentPalette());
-    applyCardGradients(getSavedCardGradients());
+    applyAccentPalette(getChurchDefaultAccentPalette());
+    applyCardGradients(getChurchDefaultCardGradients());
     return initGlobalScrollFades();
   }, []);
 
-  // Apply the church account's chosen UI theme while on the Login / Setup screens
+  // Apply the church's default UI theme & accent styles while on Splash / Setup / Login screens
   useEffect(() => {
-    if (activeUser || !setupStatus) return;
+    if (activeUser) return;
+    applyAccentPalette(getChurchDefaultAccentPalette());
+    applyCardGradients(getChurchDefaultCardGradients());
+    if (!setupStatus) return;
     const theme = setupStatus.defaultUiTheme ?? "system";
     setUiTheme(theme);
     const root = document.documentElement;
@@ -86,6 +90,8 @@ const OperatorEntry: React.FC = () => {
 
   useEffect(() => {
     void loadBootStatus();
+    const timer = window.setTimeout(() => setSplashDone(true), 850);
+    return () => window.clearTimeout(timer);
   }, []);
 
   if (bootError) {
@@ -96,10 +102,24 @@ const OperatorEntry: React.FC = () => {
     );
   }
 
-  if (!setupStatus) {
+  if (!setupStatus || !splashDone) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center text-xs text-muted-foreground">
-        Iniciando Himnario Desktop...
+      <div className="h-screen w-screen flex flex-col items-center justify-center gap-5 bg-background bg-shell-gradient select-none">
+        <div className="relative flex items-center justify-center">
+          <div className="absolute -inset-6 rounded-full bg-primary/20 blur-2xl animate-pulse" />
+          <img
+            src="/logo.png"
+            alt="Himnario Desktop"
+            className="relative h-24 w-24 rounded-3xl object-contain drop-shadow-2xl"
+          />
+        </div>
+        <div className="text-center space-y-1">
+          <h1 className="text-lg font-bold tracking-tight">Himnario</h1>
+          <p className="text-xs text-muted-foreground">Iniciando aplicación...</p>
+        </div>
+        <div className="w-40 h-1 rounded-full bg-muted overflow-hidden">
+          <div className="h-full w-1/2 rounded-full bg-primary animate-pulse" />
+        </div>
       </div>
     );
   }

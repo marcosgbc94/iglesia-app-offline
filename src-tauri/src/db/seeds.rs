@@ -76,6 +76,24 @@ pub fn seed_reference_catalogs(conn: &Connection) -> AppResult<()> {
         )?;
     }
 
+    let default_music_genres = [
+        "Contemporáneo",
+        "Balada",
+        "Góspel",
+        "Rock Cristiano",
+        "Acústico",
+        "Tradicional",
+        "Pop Cristiano",
+        "Folclórico",
+        "Júbilo",
+    ];
+    for name in default_music_genres {
+        conn.execute(
+            "INSERT OR IGNORE INTO generos_musicales (uuid, nombre, activo, vigencia, actualizado_en) VALUES (?1, ?2, 1, 1, ?3)",
+            params![Uuid::new_v4().to_string(), name, now],
+        )?;
+    }
+
     Ok(())
 }
 
@@ -259,6 +277,33 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             "Habilita la consulta de letras y tiempos sincronizados (LRC) desde las fuentes API configuradas por el administrador.",
             "boolean",
             "true",
+            None,
+        ),
+        (
+            "respaldo_auto_habilitado",
+            "Respaldos",
+            "Respaldos automáticos rotativos",
+            "Crea copias de seguridad livianas (SQLite + Biblias) automáticamente al iniciar según la frecuencia configurada.",
+            "boolean",
+            "true",
+            None,
+        ),
+        (
+            "respaldo_auto_intervalo",
+            "Respaldos",
+            "Frecuencia de respaldo automático",
+            "Cada cuánto tiempo se genera un nuevo respaldo automático (diario, semanal o mensual).",
+            "select",
+            "semanal",
+            Some(r#"["diario","semanal","mensual"]"#),
+        ),
+        (
+            "respaldo_auto_retencion",
+            "Respaldos",
+            "Máximo de respaldos automáticos a conservar",
+            "Cantidad de copias rotativas que se mantienen en disco; las más antiguas se eliminan automáticamente.",
+            "number",
+            "5",
             None,
         ),
     ];

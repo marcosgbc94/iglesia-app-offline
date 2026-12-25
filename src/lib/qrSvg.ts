@@ -142,20 +142,30 @@ export function buildQrMatrix(text: string): boolean[][] {
     }
   }
 
-  // Dark module + format info areas
+  // Dark module + format info areas (ISO/IEC 18004: all 15 bits in both copies)
   setModule(n - 8, 8, true);
+  // Copy 1 (top-left) & Copy 2 bottom-left: bits 14..9 -> (8,0..5) and (n-1..n-6, 8)
   for (let i = 0; i <= 5; i++) {
     const bit = ((FORMAT_BITS_L_MASK0 >> (14 - i)) & 1) === 1;
     setModule(8, i, bit);
     setModule(n - 1 - i, 8, bit);
   }
-  setModule(8, 7, ((FORMAT_BITS_L_MASK0 >> 8) & 1) === 1);
+  // Bit 8 -> (8, 7) AND (n - 7, 8)
+  const bit8 = ((FORMAT_BITS_L_MASK0 >> 8) & 1) === 1;
+  setModule(8, 7, bit8);
+  setModule(n - 7, 8, bit8);
+
+  // Bits 7 & 6 -> (8, 8) and (7, 8)
   setModule(8, 8, ((FORMAT_BITS_L_MASK0 >> 7) & 1) === 1);
   setModule(7, 8, ((FORMAT_BITS_L_MASK0 >> 6) & 1) === 1);
+
+  // Bits 5..0 -> (5..0, 8)
   for (let i = 0; i < 6; i++) {
     const bit = ((FORMAT_BITS_L_MASK0 >> (5 - i)) & 1) === 1;
     setModule(5 - i, 8, bit);
   }
+
+  // Copy 2 top-right: bits 7..0 -> (8, n-8..n-1)
   for (let i = 0; i < 8; i++) {
     const bit = ((FORMAT_BITS_L_MASK0 >> (7 - i)) & 1) === 1;
     setModule(8, n - 8 + i, bit);
@@ -191,7 +201,8 @@ export function buildQrMatrix(text: string): boolean[][] {
 export function buildQrSvgDataUrl(text: string): string {
   const matrix = buildQrMatrix(text);
   const n = matrix.length;
-  const quiet = 2;
+  // ISO/IEC 18004 standard 4-module quiet zone for reliable phone camera scanning
+  const quiet = 4;
   const total = n + quiet * 2;
   const rects: string[] = [];
   for (let r = 0; r < n; r++) {
@@ -201,6 +212,6 @@ export function buildQrSvgDataUrl(text: string): string {
       }
     }
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#ffffff"/><g fill="#090d16">${rects.join("")}</g></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#ffffff"/><g fill="#000000">${rects.join("")}</g></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }

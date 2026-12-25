@@ -10,9 +10,11 @@ import {
   Check,
   Clock,
   Copy,
+  Disc3,
   Eye,
   EyeOff,
   FileText,
+  GitBranch,
   Globe,
   GripVertical,
   Hash,
@@ -27,6 +29,8 @@ import {
   RemoveFormatting,
   Save,
   Search,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Tags,
@@ -57,6 +61,12 @@ import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Input } from "@/components/ui/input";
@@ -77,6 +87,7 @@ import type {
   Author,
   Language,
   LiveProjectionPayload,
+  MusicGenre,
   Song,
   SongSlideInput,
   SongSource,
@@ -89,13 +100,16 @@ import type {
 
 interface SongEditorWorkspaceProps {
   initialSong: Song | null;
+  initialVersionOf?: Song | null;
   initialWebImport?: WebLyricsImportPayload | null;
   webLyricsSearchEnabled?: boolean;
   songTypes: SongType[];
+  musicGenres: MusicGenre[];
   languages: Language[];
   tones: Tone[];
   availableTags: Tag[];
   availableSources: SongSource[];
+  allSongs?: SongSummary[];
   onCatalogsChanged: () => Promise<void>;
   onSaved: (song: Song) => void;
   onCancel: () => void;
@@ -152,13 +166,16 @@ function buildInitialSlides(song: Song | null): EditableSlide[] {
 
 export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   initialSong,
+  initialVersionOf = null,
   initialWebImport = null,
   webLyricsSearchEnabled = false,
   songTypes,
+  musicGenres,
   languages,
   tones,
   availableTags,
   availableSources,
+  allSongs = [],
   onCatalogsChanged,
   onSaved,
   onCancel,
@@ -167,6 +184,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   const isAdmin = activeUser?.role === "Administrator";
   const [webSearchOpen, setWebSearchOpen] = useState(false);
   const preferences = useProjectionStore((s) => s.preferences);
+  const baseSeed = initialSong ?? initialVersionOf;
   const maxCharsPerLine = useProjectionStore((s) => s.maxCharsPerLine);
   const maxLinesPerSlide = useProjectionStore((s) => s.maxLinesPerSlide);
   const hymnalStyle = useMemo(
@@ -187,30 +205,49 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     return es?.uuid ?? languages[0]?.uuid ?? "";
   }, [languages]);
 
-  const [title, setTitle] = useState(initialSong?.title ?? initialWebImport?.title ?? "");
-  const [songTypeUuid, setSongTypeUuid] = useState(initialSong?.songTypeUuid ?? "");
+  const [title, setTitle] = useState(
+    initialSong?.title ?? initialVersionOf?.title ?? initialWebImport?.title ?? ""
+  );
+  const [altTitle, setAltTitle] = useState(
+    initialSong?.altTitle ?? initialVersionOf?.altTitle ?? ""
+  );
+  const [songTypeUuid, setSongTypeUuid] = useState(baseSeed?.songTypeUuid ?? "");
+  const [musicGenreUuid, setMusicGenreUuid] = useState(baseSeed?.musicGenreUuid ?? "");
   const [languageUuid, setLanguageUuid] = useState(
-    initialSong?.languageUuid ?? defaultSpanishUuid
+    baseSeed?.languageUuid ?? defaultSpanishUuid
+  );
+  const [year, setYear] = useState(
+    baseSeed?.year != null ? String(baseSeed.year) : ""
+  );
+  const [album, setAlbum] = useState(baseSeed?.album ?? "");
+  const [versionLabel, setVersionLabel] = useState(
+    initialSong?.versionLabel ?? ""
+  );
+  const [versionGroupUuid, setVersionGroupUuid] = useState<string | null>(
+    initialSong?.versionGroupUuid ?? initialVersionOf?.versionGroupUuid ?? null
+  );
+  const [linkedVersionSongUuid, setLinkedVersionSongUuid] = useState<string>(
+    !initialSong && initialVersionOf ? initialVersionOf.uuid : ""
   );
 
   useEffect(() => {
-    if (!initialSong && !languageUuid && defaultSpanishUuid) {
+    if (!baseSeed && !languageUuid && defaultSpanishUuid) {
       setLanguageUuid(defaultSpanishUuid);
     }
-  }, [initialSong, languageUuid, defaultSpanishUuid]);
-  const [toneId, setToneId] = useState(initialSong?.toneId ? String(initialSong.toneId) : "");
-  const [isMix, setIsMix] = useState(initialSong?.isMix ?? false);
+  }, [baseSeed, languageUuid, defaultSpanishUuid]);
+  const [toneId, setToneId] = useState(baseSeed?.toneId ? String(baseSeed.toneId) : "");
+  const [isMix, setIsMix] = useState(baseSeed?.isMix ?? false);
   const [isDraft, setIsDraft] = useState(initialSong?.isDraft ?? false);
-  const [publicDomain, setPublicDomain] = useState(initialSong?.publicDomain ?? false);
-  const [copyright, setCopyright] = useState(initialSong?.copyright ?? "");
-  const [ccliSong, setCcliSong] = useState(initialSong?.ccliSong ?? "");
+  const [publicDomain, setPublicDomain] = useState(baseSeed?.publicDomain ?? false);
+  const [copyright, setCopyright] = useState(baseSeed?.copyright ?? "");
+  const [ccliSong, setCcliSong] = useState(baseSeed?.ccliSong ?? "");
   const [notes, setNotes] = useState(initialSong?.notes ?? "");
 
   // Authors state (link existing + create new on the fly)
   const [allAuthors, setAllAuthors] = useState<Author[]>([]);
   const [selectedAuthors, setSelectedAuthors] = useState<string[]>(
-    initialSong
-      ? initialSong.authors.map((a) => a.name)
+    baseSeed
+      ? baseSeed.authors.map((a) => a.name)
       : initialWebImport?.artist && initialWebImport.artist !== "Desconocido"
         ? [initialWebImport.artist]
         : []
@@ -220,7 +257,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
 
   // Tags state (link existing + create new via modal)
   const [selectedTagUuids, setSelectedTagUuids] = useState<string[]>(
-    initialSong ? initialSong.tags.map((t) => t.uuid) : []
+    baseSeed ? baseSeed.tags.map((t) => t.uuid) : []
   );
   const [tagQuery, setTagQuery] = useState("");
 
@@ -251,9 +288,15 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
 
   // Slides state (PowerPoint-style) + Undo/Redo history
   const [slides, setSlidesRaw] = useState<EditableSlide[]>(() =>
-    initialWebImport && !initialSong && initialWebImport.slides.length > 0
+    initialWebImport && !initialSong && !initialVersionOf && initialWebImport.slides.length > 0
       ? initialWebImport.slides
-      : buildInitialSlides(initialSong)
+      : initialVersionOf && !initialSong
+        ? buildInitialSlides(initialVersionOf).map((s) => ({
+            ...s,
+            uuid: undefined,
+            tempId: crypto.randomUUID(),
+          }))
+        : buildInitialSlides(initialSong)
   );
   const undoStackRef = useRef<EditableSlide[][]>([]);
   const redoStackRef = useRef<EditableSlide[][]>([]);
@@ -1097,13 +1140,27 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
         tone: isMix ? s.tone?.trim() || null : null,
       }));
 
+      const parsedYear = year.trim() ? Number(year.trim()) : null;
+      if (parsedYear !== null && (!Number.isInteger(parsedYear) || parsedYear < 1000 || parsedYear > 2100)) {
+        showErrorDialog("Año inválido", "Ingresa un año válido entre 1000 y 2100, o déjalo vacío.");
+        setSaving(false);
+        return false;
+      }
+
       const saved = await api.saveSong({
         uuid: initialSong?.uuid,
         code: initialSong?.code ?? null,
         title: title.trim(),
+        altTitle: altTitle.trim() || null,
         songTypeUuid: songTypeUuid || null,
+        musicGenreUuid: musicGenreUuid || null,
         languageUuid: languageUuid || null,
         toneId: toneId ? Number(toneId) : null,
+        year: parsedYear,
+        album: album.trim() || null,
+        versionLabel: versionLabel.trim() || null,
+        versionGroupUuid: versionGroupUuid || null,
+        linkedVersionSongUuid: linkedVersionSongUuid || null,
         number: syncedNumber,
         page: syncedPage,
         notes: notes.trim() || null,
@@ -1893,454 +1950,686 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
             </div>
           </CardHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3">
             {inspectorTab === "general" ? (
-              <>
-                {/* Title (code is auto-generated silently by the backend) */}
-                <div className="space-y-1">
-                  <Label className="block text-[11px]">Título *</Label>
-                  <Input
-                    leftIcon={<Music />}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Nombre de la canción"
-                  />
-                  {duplicateMatch && (
-                    <div className="flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-1 text-[10.5px] text-amber-600 dark:text-amber-400">
-                      <AlertTriangle className="h-3 w-3 shrink-0" />
-                      <span className="truncate">
-                        Ya existe una canción con este título: «{duplicateMatch.title}»
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Type, Language, Tone */}
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">Tipo</Label>
-                    <select
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      value={songTypeUuid}
-                      onChange={(e) => setSongTypeUuid(e.target.value)}
-                    >
-                      <option value="">Sin tipo</option>
-                      {songTypes.map((t) => (
-                        <option key={t.uuid} value={t.uuid}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">Idioma</Label>
-                    <select
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      value={languageUuid}
-                      onChange={(e) => setLanguageUuid(e.target.value)}
-                    >
-                      <option value="">Sin idioma</option>
-                      {languages.map((l) => (
-                        <option key={l.uuid} value={l.uuid}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">Tono</Label>
-                    <select
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      value={toneId}
-                      onChange={(e) => setToneId(e.target.value)}
-                    >
-                      <option value="">Sin tono</option>
-                      {tones.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Mode switches (Mix, Note, Draft) */}
-                <div className="rounded-lg border border-border/70 bg-card p-2.5 space-y-2">
-                  <label className="flex items-center justify-between text-xs cursor-pointer">
-                    <div>
-                      <div className="font-medium">Es Mix / Popurrí</div>
-                      <div className="text-[10.5px] text-muted-foreground">
-                        Permite combinar canciones existentes o nuevas en una sola canción
-                      </div>
-                    </div>
-                    <Switch checked={isMix} onCheckedChange={setIsMix} />
-                  </label>
-                  <div className="border-t border-border/50 pt-2 flex items-center justify-between gap-3">
-                    <label className="flex items-center justify-between w-full text-xs cursor-pointer">
-                      <span>Guardar como Borrador</span>
-                      <Switch checked={isDraft} onCheckedChange={setIsDraft} />
-                    </label>
-                  </div>
-                </div>
-
-                {/* AUTHORS: Link existing + Create via modal */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="flex items-center gap-1.5 text-xs">
-                      <Mic2 className="h-3.5 w-3.5 text-primary" />
-                      Autores / Intérpretes
-                    </Label>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outlinePrimary"
-                      className="h-6 px-2 text-[10.5px]"
-                      onClick={() => {
-                        setNewAuthorName(authorQuery.trim());
-                        setAuthorModalOpen(true);
-                      }}
-                    >
-                      <Plus className="h-3 w-3" />
-                      Nuevo autor
-                    </Button>
-                  </div>
-
-                  {selectedAuthors.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedAuthors.map((name) => (
-                        <span
-                          key={name}
-                          className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary border border-primary/30 px-2.5 py-0.5 text-[11px] font-medium"
-                        >
-                          {name}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedAuthors((prev) => prev.filter((a) => a !== name))
-                            }
-                            className="hover:text-destructive"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="relative">
-                    <Input
-                      leftIcon={<Search className="h-3.5 w-3.5" />}
-                      value={authorQuery}
-                      onFocus={() => setAuthorDropdownOpen(true)}
-                      onBlur={() => window.setTimeout(() => setAuthorDropdownOpen(false), 180)}
-                      onChange={(e) => {
-                        setAuthorQuery(e.target.value);
-                        setAuthorDropdownOpen(true);
-                      }}
-                      placeholder="Buscar autor existente..."
-                    />
-                    {authorDropdownOpen &&
-                      (filteredAuthorSuggestions.length > 0 || authorQuery.trim().length > 0) && (
-                        <div className="absolute z-30 mt-1 w-full rounded-lg border bg-popover shadow-md py-1 max-h-44 overflow-y-auto">
-                          {filteredAuthorSuggestions.map((a) => (
-                            <button
-                              key={a.uuid}
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => handleAddAuthor(a.name)}
-                              className="w-full px-3 py-1.5 text-left text-xs hover:bg-accent flex items-center justify-between"
-                            >
-                              <span>{a.name}</span>
-                              <span className="text-[10px] text-muted-foreground">Existente</span>
-                            </button>
-                          ))}
-                          {authorQuery.trim() &&
-                            !allAuthors.some(
-                              (a) => a.name.toLowerCase() === authorQuery.trim().toLowerCase()
-                            ) && (
+              <Accordion
+                type="multiple"
+                defaultValue={initialVersionOf ? ["basic", "version"] : ["basic"]}
+                className="space-y-2"
+              >
+                {/* 1. REQUIRED / CORE FIELDS (open by default) */}
+                <AccordionItem value="basic">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2">
+                      <Music className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span>Datos principales</span>
+                      <span className="text-[10px] font-normal text-primary">*</span>
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3">
+                    {/* Title (code is auto-generated silently by the backend) */}
+                    <div className="space-y-1">
+                      <Label className="block text-[11px]">Título *</Label>
+                      <Input
+                        leftIcon={<Music />}
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder="Nombre de la canción"
+                      />
+                      {duplicateMatch && (
+                        <div className="flex items-center justify-between gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-1 text-[10.5px] text-amber-600 dark:text-amber-400">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                            <span className="truncate">
+                              Ya existe: «{duplicateMatch.title}»
+                            </span>
+                          </div>
+                          {linkedVersionSongUuid !== duplicateMatch.uuid &&
+                            (!versionGroupUuid ||
+                              versionGroupUuid !== duplicateMatch.versionGroupUuid) && (
                               <button
                                 type="button"
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setNewAuthorName(authorQuery.trim());
-                                  setAuthorDropdownOpen(false);
-                                  setAuthorModalOpen(true);
-                                }}
-                                className="w-full px-3 py-1.5 text-left text-xs text-primary font-semibold hover:bg-primary/10 flex items-center gap-1.5 border-t border-border/50"
+                                onClick={() => setLinkedVersionSongUuid(duplicateMatch.uuid)}
+                                className="shrink-0 underline font-semibold hover:text-amber-500"
                               >
-                                <Plus className="h-3.5 w-3.5" />
-                                Crear autor "{authorQuery.trim()}"...
+                                Vincular versión
                               </button>
                             )}
                         </div>
                       )}
-                  </div>
-                </div>
+                    </div>
 
-                {/* TAGS: Link existing + Create via modal */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="flex items-center gap-1.5 text-xs">
-                      <Tags className="h-3.5 w-3.5 text-primary" />
-                      Etiquetas (Tags)
-                    </Label>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outlinePrimary"
-                      className="h-6 px-2 text-[10.5px]"
-                      onClick={() => {
-                        setNewTagName(tagQuery.trim());
-                        setNewTagColor("#3b82f6");
-                        setTagModalOpen(true);
-                      }}
-                    >
-                      <Plus className="h-3 w-3" />
-                      Nueva etiqueta
-                    </Button>
-                  </div>
-
-                  <Input
-                    leftIcon={<Search className="h-3.5 w-3.5" />}
-                    value={tagQuery}
-                    onChange={(e) => setTagQuery(e.target.value)}
-                    placeholder="Filtrar etiquetas existentes..."
-                  />
-
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto py-0.5">
-                    {filteredTags.map((tag) => {
-                      const active = selectedTagUuids.includes(tag.uuid);
-                      const color = tag.color || "#3b82f6";
-                      return (
-                        <button
-                          key={tag.uuid}
-                          type="button"
-                          onClick={() =>
-                            setSelectedTagUuids((prev) =>
-                              active
-                                ? prev.filter((id) => id !== tag.uuid)
-                                : [...prev, tag.uuid]
-                            )
-                          }
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium border transition-all ${
-                            active ? "ring-1 ring-offset-1" : "opacity-65 hover:opacity-100"
-                          }`}
-                          style={{
-                            backgroundColor: active ? `${color}28` : `${color}12`,
-                            borderColor: active ? color : `${color}45`,
-                            color,
-                          }}
+                    {/* Type, Language, Tone */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">Tipo</Label>
+                        <select
+                          className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                          value={songTypeUuid}
+                          onChange={(e) => setSongTypeUuid(e.target.value)}
                         >
-                          {active && <Check className="h-2.5 w-2.5" />}#{tag.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                {/* DYNAMIC SOURCES */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="flex items-center gap-1.5 text-xs">
-                      <BookMarked className="h-3.5 w-3.5 text-primary" />
-                      Fuentes de la canción
-                    </Label>
-                  </div>
+                          <option value="">Sin tipo</option>
+                          {songTypes.map((t) => (
+                            <option key={t.uuid} value={t.uuid}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">Idioma</Label>
+                        <select
+                          className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                          value={languageUuid}
+                          onChange={(e) => setLanguageUuid(e.target.value)}
+                        >
+                          <option value="">Sin idioma</option>
+                          {languages.map((l) => (
+                            <option key={l.uuid} value={l.uuid}>
+                              {l.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">Tono</Label>
+                        <select
+                          className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                          value={toneId}
+                          onChange={(e) => setToneId(e.target.value)}
+                        >
+                          <option value="">Sin tono</option>
+                          {tones.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
 
-                  {availableSources.length > 0 && (
-                    <div className="flex items-center gap-1.5">
+                {/* 2. OPTIONAL MUSICAL DETAILS (collapsed by default) */}
+                <AccordionItem value="details">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Disc3 className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Detalles musicales</span>
+                      {(() => {
+                        const count =
+                          (altTitle.trim() ? 1 : 0) +
+                          (musicGenreUuid ? 1 : 0) +
+                          (year.trim() ? 1 : 0) +
+                          (album.trim() ? 1 : 0);
+                        return count > 0 ? (
+                          <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium tabular-nums">
+                            {count}
+                          </span>
+                        ) : null;
+                      })()}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px]">
+                        Segundo título{" "}
+                        <span className="text-muted-foreground font-normal">(buscable)</span>
+                      </Label>
+                      <Input
+                        value={altTitle}
+                        onChange={(e) => setAltTitle(e.target.value)}
+                        placeholder="Otro nombre por el que se conoce esta canción"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="block text-[11px]">Estilo / Género musical</Label>
                       <select
-                        className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs"
-                        value={sourceToAddUuid}
-                        onChange={(e) => setSourceToAddUuid(e.target.value)}
+                        className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                        value={musicGenreUuid}
+                        onChange={(e) => setMusicGenreUuid(e.target.value)}
                       >
-                        <option value="">Agregar fuente...</option>
-                        {availableSources
-                          .filter((s) => !sources.some((es) => es.sourceUuid === s.uuid))
+                        <option value="">Sin género</option>
+                        {musicGenres.map((g) => (
+                          <option key={g.uuid} value={g.uuid}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2">
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">Año</Label>
+                        <Input
+                          type="number"
+                          min={1000}
+                          max={2100}
+                          value={year}
+                          onChange={(e) => setYear(e.target.value)}
+                          placeholder="Ej. 1998"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">Álbum</Label>
+                        <Input
+                          value={album}
+                          onChange={(e) => setAlbum(e.target.value)}
+                          placeholder="Nombre del álbum"
+                        />
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+
+                {/* 3. VERSIONS / VARIANTS (collapsed by default unless creating a new version) */}
+                <AccordionItem value="version">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <GitBranch className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Versión / Variante</span>
+                      {(versionLabel.trim() || versionGroupUuid || linkedVersionSongUuid) && (
+                        <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium truncate max-w-[110px]">
+                          {versionLabel.trim() || "Vinculada"}
+                        </span>
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-2.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="block text-[11px]">Nombre de versión</Label>
+                        {versionGroupUuid && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVersionGroupUuid(null);
+                              setLinkedVersionSongUuid("");
+                            }}
+                            className="text-[10px] text-destructive hover:underline"
+                          >
+                            Desvincular grupo
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        value={versionLabel}
+                        onChange={(e) => setVersionLabel(e.target.value)}
+                        placeholder="Ej. Acústica, En Vivo, Tradicional"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="block text-[11px]">Vincular con otra canción</Label>
+                      <select
+                        className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                        value={linkedVersionSongUuid}
+                        onChange={(e) => setLinkedVersionSongUuid(e.target.value)}
+                      >
+                        <option value="">
+                          {versionGroupUuid
+                            ? "Ya vinculada a un grupo (cambiar...)"
+                            : "Sin vincular"}
+                        </option>
+                        {allSongs
+                          .filter((s) => s.uuid !== initialSong?.uuid)
                           .map((s) => (
                             <option key={s.uuid} value={s.uuid}>
-                              {s.name} ({s.kind === "virtual" ? "Virtual" : "Física"})
+                              {s.title}
+                              {s.versionLabel ? ` (${s.versionLabel})` : ""}
+                              {s.toneName ? ` · ${s.toneName}` : ""}
                             </option>
                           ))}
                       </select>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-8 px-2.5 text-xs"
-                        disabled={!sourceToAddUuid}
-                        onClick={() => {
-                          if (!sourceToAddUuid) return;
-                          setSources((prev) => [
-                            ...prev,
-                            {
-                              sourceUuid: sourceToAddUuid,
-                              isPrimary: prev.length === 0,
-                              values: {},
-                            },
-                          ]);
-                          setSourceToAddUuid("");
-                        }}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </Button>
                     </div>
-                  )}
+                  </AccordionContent>
+                </AccordionItem>
 
-                  {sources.length === 0 ? (
-                    <p className="text-[11px] text-muted-foreground">
-                      Sin fuentes vinculadas.
-                    </p>
-                  ) : (
+                {/* 4. AUTHORS & TAGS (collapsed by default) */}
+                <AccordionItem value="classification">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Mic2 className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Autores y Etiquetas</span>
+                      {(selectedAuthors.length > 0 || selectedTagUuids.length > 0) && (
+                        <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium tabular-nums">
+                          {selectedAuthors.length + selectedTagUuids.length}
+                        </span>
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-4">
+                    {/* AUTHORS: Link existing + Create via modal */}
                     <div className="space-y-2">
-                      {sources.map((link) => {
-                        const srcMeta = availableSources.find((s) => s.uuid === link.sourceUuid);
-                        if (!srcMeta) return null;
-                        return (
-                          <div
-                            key={link.sourceUuid}
-                            className="rounded-lg border border-border/70 bg-card p-2.5 space-y-2"
-                          >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {srcMeta.kind === "virtual" ? (
-                                  <Globe className="h-3.5 w-3.5 text-sky-500 shrink-0" />
-                                ) : (
-                                  <BookOpen className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="flex items-center gap-1.5 text-[11px]">
+                          <Mic2 className="h-3 w-3 text-primary" />
+                          Autores / Intérpretes
+                        </Label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outlinePrimary"
+                          className="h-6 px-2 text-[10.5px]"
+                          onClick={() => {
+                            setNewAuthorName(authorQuery.trim());
+                            setAuthorModalOpen(true);
+                          }}
+                        >
+                          <Plus className="h-3 w-3" />
+                          Nuevo autor
+                        </Button>
+                      </div>
+
+                      {selectedAuthors.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedAuthors.map((name) => (
+                            <span
+                              key={name}
+                              className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary border border-primary/30 px-2.5 py-0.5 text-[11px] font-medium"
+                            >
+                              {name}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedAuthors((prev) => prev.filter((a) => a !== name))
+                                }
+                                className="hover:text-destructive"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="relative">
+                        <Input
+                          leftIcon={<Search className="h-3.5 w-3.5" />}
+                          value={authorQuery}
+                          onFocus={() => setAuthorDropdownOpen(true)}
+                          onBlur={() => window.setTimeout(() => setAuthorDropdownOpen(false), 180)}
+                          onChange={(e) => {
+                            setAuthorQuery(e.target.value);
+                            setAuthorDropdownOpen(true);
+                          }}
+                          placeholder="Buscar autor existente..."
+                        />
+                        {authorDropdownOpen &&
+                          (filteredAuthorSuggestions.length > 0 || authorQuery.trim().length > 0) && (
+                            <div className="absolute z-30 mt-1 w-full rounded-lg border bg-popover shadow-md py-1 max-h-44 overflow-y-auto">
+                              {filteredAuthorSuggestions.map((a) => (
+                                <button
+                                  key={a.uuid}
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => handleAddAuthor(a.name)}
+                                  className="w-full px-3 py-1.5 text-left text-xs hover:bg-accent flex items-center justify-between"
+                                >
+                                  <span>{a.name}</span>
+                                  <span className="text-[10px] text-muted-foreground">Existente</span>
+                                </button>
+                              ))}
+                              {authorQuery.trim() &&
+                                !allAuthors.some(
+                                  (a) => a.name.toLowerCase() === authorQuery.trim().toLowerCase()
+                                ) && (
+                                  <button
+                                    type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => {
+                                      setNewAuthorName(authorQuery.trim());
+                                      setAuthorDropdownOpen(false);
+                                      setAuthorModalOpen(true);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left text-xs text-primary font-semibold hover:bg-primary/10 flex items-center gap-1.5 border-t border-border/50"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Crear autor "{authorQuery.trim()}"...
+                                  </button>
                                 )}
-                                <span className="text-xs font-semibold truncate">
-                                  {srcMeta.name}
-                                </span>
-                                {link.isPrimary && (
-                                  <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[9.5px] font-semibold">
-                                    Principal
+                            </div>
+                          )}
+                      </div>
+                    </div>
+
+                    {/* TAGS: Link existing + Create via modal */}
+                    <div className="space-y-2 pt-2 border-t border-border/50">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="flex items-center gap-1.5 text-[11px]">
+                          <Tags className="h-3 w-3 text-primary" />
+                          Etiquetas (Tags)
+                        </Label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outlinePrimary"
+                          className="h-6 px-2 text-[10.5px]"
+                          onClick={() => {
+                            setNewTagName(tagQuery.trim());
+                            setNewTagColor("#3b82f6");
+                            setTagModalOpen(true);
+                          }}
+                        >
+                          <Plus className="h-3 w-3" />
+                          Nueva etiqueta
+                        </Button>
+                      </div>
+
+                      <Input
+                        leftIcon={<Search className="h-3.5 w-3.5" />}
+                        value={tagQuery}
+                        onChange={(e) => setTagQuery(e.target.value)}
+                        placeholder="Filtrar etiquetas existentes..."
+                      />
+
+                      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto py-0.5">
+                        {filteredTags.map((tag) => {
+                          const active = selectedTagUuids.includes(tag.uuid);
+                          const color = tag.color || "#3b82f6";
+                          return (
+                            <button
+                              key={tag.uuid}
+                              type="button"
+                              onClick={() =>
+                                setSelectedTagUuids((prev) =>
+                                  active
+                                    ? prev.filter((id) => id !== tag.uuid)
+                                    : [...prev, tag.uuid]
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium border transition-all ${
+                                active ? "ring-1 ring-offset-1" : "opacity-65 hover:opacity-100"
+                              }`}
+                              style={{
+                                backgroundColor: active ? `${color}28` : `${color}12`,
+                                borderColor: active ? color : `${color}45`,
+                                color,
+                              }}
+                            >
+                              {active && <Check className="h-2.5 w-2.5" />}#{tag.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+
+                {/* 5. ADVANCED OPTIONS (Mix, Draft — collapsed by default) */}
+                <AccordionItem value="options">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Opciones (Mix / Borrador)</span>
+                      {(isMix || isDraft) && (
+                        <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
+                          {[isMix ? "Mix" : null, isDraft ? "Borrador" : null]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-2.5">
+                    <label className="flex items-center justify-between text-xs cursor-pointer">
+                      <div>
+                        <div className="font-medium">Es Mix / Popurrí</div>
+                        <div className="text-[10.5px] text-muted-foreground">
+                          Combina varias canciones en una sola presentación
+                        </div>
+                      </div>
+                      <Switch checked={isMix} onCheckedChange={setIsMix} />
+                    </label>
+                    <div className="border-t border-border/50 pt-2.5 flex items-center justify-between gap-3">
+                      <label className="flex items-center justify-between w-full text-xs cursor-pointer">
+                        <span>Guardar como Borrador</span>
+                        <Switch checked={isDraft} onCheckedChange={setIsDraft} />
+                      </label>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            ) : (
+              <Accordion type="multiple" defaultValue={[]} className="space-y-2">
+                {/* 1. DYNAMIC SOURCES (collapsed by default) */}
+                <AccordionItem value="song_sources">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <BookMarked className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Fuentes de la canción</span>
+                      {sources.length > 0 && (
+                        <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium tabular-nums">
+                          {sources.length}
+                        </span>
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-2.5">
+                    {availableSources.length > 0 && (
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+                          value={sourceToAddUuid}
+                          onChange={(e) => setSourceToAddUuid(e.target.value)}
+                        >
+                          <option value="">Agregar fuente...</option>
+                          {availableSources
+                            .filter((s) => !sources.some((es) => es.sourceUuid === s.uuid))
+                            .map((s) => (
+                              <option key={s.uuid} value={s.uuid}>
+                                {s.name} ({s.kind === "virtual" ? "Virtual" : "Física"})
+                              </option>
+                            ))}
+                        </select>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2.5 text-xs"
+                          disabled={!sourceToAddUuid}
+                          onClick={() => {
+                            if (!sourceToAddUuid) return;
+                            setSources((prev) => [
+                              ...prev,
+                              {
+                                sourceUuid: sourceToAddUuid,
+                                isPrimary: prev.length === 0,
+                                values: {},
+                              },
+                            ]);
+                            setSourceToAddUuid("");
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
+
+                    {sources.length === 0 ? (
+                      <p className="text-[11px] text-muted-foreground">
+                        Sin fuentes vinculadas.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {sources.map((link) => {
+                          const srcMeta = availableSources.find((s) => s.uuid === link.sourceUuid);
+                          if (!srcMeta) return null;
+                          return (
+                            <div
+                              key={link.sourceUuid}
+                              className="rounded-lg border border-border/70 bg-card p-2.5 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {srcMeta.kind === "virtual" ? (
+                                    <Globe className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                                  ) : (
+                                    <BookOpen className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                                  )}
+                                  <span className="text-xs font-semibold truncate">
+                                    {srcMeta.name}
                                   </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                {!link.isPrimary && (
+                                  {link.isPrimary && (
+                                    <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[9.5px] font-semibold">
+                                      Principal
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  {!link.isPrimary && (
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-6 w-6"
+                                      title="Hacer principal"
+                                      onClick={() =>
+                                        setSources((prev) =>
+                                          prev.map((item) => ({
+                                            ...item,
+                                            isPrimary: item.sourceUuid === link.sourceUuid,
+                                          }))
+                                        )
+                                      }
+                                    >
+                                      <Star className="h-3 w-3" />
+                                    </Button>
+                                  )}
                                   <Button
                                     type="button"
                                     size="icon"
                                     variant="ghost"
-                                    className="h-6 w-6"
-                                    title="Hacer principal"
+                                    className="h-6 w-6 text-destructive hover:text-destructive"
+                                    title="Quitar fuente"
                                     onClick={() =>
-                                      setSources((prev) =>
-                                        prev.map((item) => ({
-                                          ...item,
-                                          isPrimary: item.sourceUuid === link.sourceUuid,
-                                        }))
-                                      )
+                                      setSources((prev) => {
+                                        const rem = prev.filter(
+                                          (item) => item.sourceUuid !== link.sourceUuid
+                                        );
+                                        if (rem.length > 0 && !rem.some((i) => i.isPrimary)) {
+                                          rem[0] = { ...rem[0], isPrimary: true };
+                                        }
+                                        return rem;
+                                      })
                                     }
                                   >
-                                    <Star className="h-3 w-3" />
+                                    <Trash2 className="h-3 w-3" />
                                   </Button>
-                                )}
-                                <Button
-                                  type="button"
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-6 w-6 text-destructive hover:text-destructive"
-                                  title="Quitar fuente"
-                                  onClick={() =>
-                                    setSources((prev) => {
-                                      const rem = prev.filter(
-                                        (item) => item.sourceUuid !== link.sourceUuid
-                                      );
-                                      if (rem.length > 0 && !rem.some((i) => i.isPrimary)) {
-                                        rem[0] = { ...rem[0], isPrimary: true };
-                                      }
-                                      return rem;
-                                    })
-                                  }
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
+                                </div>
                               </div>
-                            </div>
 
-                            {srcMeta.fields.map((field) => (
-                              <div key={field.uuid} className="space-y-0.5">
-                                <label className="text-[10px] font-medium text-muted-foreground">
-                                  {field.name}
-                                </label>
-                                <Input
-                                  type={field.dataType === "url" ? "url" : "text"}
-                                  leftIcon={
-                                    field.dataType === "url" ? (
-                                      <Link2 className="h-3.5 w-3.5" />
-                                    ) : field.dataType === "number" ? (
-                                      <Hash className="h-3.5 w-3.5" />
-                                    ) : (
-                                      <FileText className="h-3.5 w-3.5" />
-                                    )
-                                  }
-                                  value={link.values[field.uuid] ?? ""}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setSources((prev) =>
-                                      prev.map((item) =>
-                                        item.sourceUuid === link.sourceUuid
-                                          ? {
-                                              ...item,
-                                              values: { ...item.values, [field.uuid]: val },
-                                            }
-                                          : item
+                              {srcMeta.fields.map((field) => (
+                                <div key={field.uuid} className="space-y-0.5">
+                                  <label className="text-[10px] font-medium text-muted-foreground">
+                                    {field.name}
+                                  </label>
+                                  <Input
+                                    type={field.dataType === "url" ? "url" : "text"}
+                                    leftIcon={
+                                      field.dataType === "url" ? (
+                                        <Link2 className="h-3.5 w-3.5" />
+                                      ) : field.dataType === "number" ? (
+                                        <Hash className="h-3.5 w-3.5" />
+                                      ) : (
+                                        <FileText className="h-3.5 w-3.5" />
                                       )
-                                    );
-                                  }}
-                                  placeholder={
-                                    field.dataType === "url"
-                                      ? "https://..."
-                                      : `Valor de ${field.name}`
-                                  }
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                                    }
+                                    value={link.values[field.uuid] ?? ""}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setSources((prev) =>
+                                        prev.map((item) =>
+                                          item.sourceUuid === link.sourceUuid
+                                            ? {
+                                                ...item,
+                                                values: { ...item.values, [field.uuid]: val },
+                                              }
+                                            : item
+                                        )
+                                      );
+                                    }}
+                                    placeholder={
+                                      field.dataType === "url"
+                                        ? "https://..."
+                                        : `Valor de ${field.name}`
+                                    }
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </AccordionContent>
+                </AccordionItem>
 
-                {/* LICENSE & NOTES */}
-                <div className="pt-3 border-t space-y-2.5">
-                  <label className="flex items-center justify-between text-xs cursor-pointer">
-                    <span className="font-medium">Dominio Público</span>
-                    <Switch checked={publicDomain} onCheckedChange={setPublicDomain} />
-                  </label>
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">Copyright / Licencia</Label>
-                    <Input
-                      value={copyright}
-                      onChange={(e) => setCopyright(e.target.value)}
-                      placeholder="Ej. © 2020 Integrity Music"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">CCLI Canción</Label>
-                    <Input
-                      leftIcon={<Hash />}
-                      value={ccliSong}
-                      onChange={(e) => setCcliSong(e.target.value)}
-                      placeholder="Número CCLI"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">Observaciones</Label>
+                {/* 2. LICENSE & CCLI (collapsed by default) */}
+                <AccordionItem value="license">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Licencia y CCLI</span>
+                      {(publicDomain || copyright.trim() || ccliSong.trim()) && (
+                        <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium truncate max-w-[110px]">
+                          {publicDomain
+                            ? "Dominio Público"
+                            : ccliSong.trim()
+                              ? `CCLI #${ccliSong.trim()}`
+                              : "Copyright"}
+                        </span>
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-2.5">
+                    <label className="flex items-center justify-between text-xs cursor-pointer">
+                      <span className="font-medium">Dominio Público</span>
+                      <Switch checked={publicDomain} onCheckedChange={setPublicDomain} />
+                    </label>
+                    <div className="space-y-1">
+                      <Label className="block text-[11px]">Copyright / Licencia</Label>
+                      <Input
+                        value={copyright}
+                        onChange={(e) => setCopyright(e.target.value)}
+                        placeholder="Ej. © 2020 Integrity Music"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="block text-[11px]">CCLI Canción</Label>
+                      <Input
+                        leftIcon={<Hash />}
+                        value={ccliSong}
+                        onChange={(e) => setCcliSong(e.target.value)}
+                        placeholder="Número CCLI"
+                      />
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+
+                {/* 3. NOTES (collapsed by default) */}
+                <AccordionItem value="notes">
+                  <AccordionTrigger>
+                    <span className="flex items-center gap-2 min-w-0">
+                      <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="truncate">Observaciones</span>
+                      {notes.trim() && (
+                        <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
+                          Con notas
+                        </span>
+                      )}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent>
                     <Textarea
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Notas internas para músicos u operadores..."
-                      className="min-h-[70px] text-xs"
+                      className="min-h-[84px] text-xs"
                     />
-                  </div>
-                </div>
-              </>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             )}
           </div>
         </Card>

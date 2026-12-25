@@ -8,15 +8,33 @@ pub fn rebuild_song_fts(conn: &Connection, song_uuid: &str) -> AppResult<()> {
         params![song_uuid],
     )?;
 
-    let meta: Option<(String, Option<String>, Option<String>, Option<String>)> = conn
+    let meta: Option<(
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    )> = conn
         .query_row(
-            "SELECT titulo, codigo, numero, observaciones FROM canciones WHERE uuid = ?1",
+            "SELECT titulo, titulo_alternativo, album, etiqueta_version, codigo, numero, observaciones FROM canciones WHERE uuid = ?1",
             params![song_uuid],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                ))
+            },
         )
         .optional()?;
 
-    let Some((title, code, number, notes)) = meta else {
+    let Some((title, alt_title, album, version_label, code, number, notes)) = meta else {
         return Ok(());
     };
 
@@ -58,7 +76,12 @@ pub fn rebuild_song_fts(conn: &Connection, song_uuid: &str) -> AppResult<()> {
         )
         .unwrap_or(0);
 
-    let norm_title = normalize_for_search(&title);
+    let mut title_combined = title.clone();
+    if let Some(alt) = alt_title.as_deref().filter(|s| !s.trim().is_empty()) {
+        title_combined.push(' ');
+        title_combined.push_str(alt);
+    }
+    let norm_title = normalize_for_search(&title_combined);
     let norm_authors = normalize_for_search(&authors.join(" "));
     let norm_code = normalize_for_search(code.as_deref().unwrap_or_default());
     let norm_number = if has_linked_sources > 0 {
@@ -70,6 +93,14 @@ pub fn rebuild_song_fts(conn: &Connection, song_uuid: &str) -> AppResult<()> {
         normalize_for_search(number.as_deref().unwrap_or_default())
     };
     let mut full_content = slides_text.join(" ");
+    if let Some(alb) = album.as_deref().filter(|s| !s.trim().is_empty()) {
+        full_content.push(' ');
+        full_content.push_str(alb);
+    }
+    if let Some(ver) = version_label.as_deref().filter(|s| !s.trim().is_empty()) {
+        full_content.push(' ');
+        full_content.push_str(ver);
+    }
     if let Some(n) = notes.as_deref().filter(|s| !s.trim().is_empty()) {
         full_content.push(' ');
         full_content.push_str(n);

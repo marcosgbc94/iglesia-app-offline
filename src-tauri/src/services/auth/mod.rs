@@ -12,6 +12,6 @@ pub use setup::{
 };
 pub use users::{
     authenticate_user, create_user_internal, get_user_by_uuid, list_active_users, list_all_users,
-    map_user_row, reset_admin_password_with_recovery_code, set_church_account_password,
-    update_local_user, update_own_account,
+    map_user_row, regenerate_recovery_code, reset_admin_password_with_recovery_code,
+    set_church_account_password, update_local_user, update_own_account,
 };

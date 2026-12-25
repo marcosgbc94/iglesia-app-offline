@@ -32,16 +32,43 @@ pub struct SongLocalMedia {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RelatedSongVersion {
+    pub uuid: String,
+    pub title: String,
+    pub version_label: Option<String>,
+    pub tone_name: Option<String>,
+    pub year: Option<i64>,
+    pub album: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Song {
     pub uuid: String,
     pub code: Option<String>,
     pub title: String,
+    #[serde(default)]
+    pub alt_title: Option<String>,
     pub song_type_uuid: Option<String>,
     pub song_type_name: Option<String>,
+    #[serde(default)]
+    pub music_genre_uuid: Option<String>,
+    #[serde(default)]
+    pub music_genre_name: Option<String>,
     pub language_uuid: Option<String>,
     pub language_name: Option<String>,
     pub tone_id: Option<i64>,
     pub tone_name: Option<String>,
+    #[serde(default)]
+    pub year: Option<i64>,
+    #[serde(default)]
+    pub album: Option<String>,
+    #[serde(default)]
+    pub version_label: Option<String>,
+    #[serde(default)]
+    pub version_group_uuid: Option<String>,
+    #[serde(default)]
+    pub related_versions: Vec<RelatedSongVersion>,
     pub number: Option<String>,
     pub page: Option<String>,
     pub notes: Option<String>,
@@ -88,12 +115,28 @@ pub struct SongSummary {
     pub uuid: String,
     pub code: Option<String>,
     pub title: String,
+    #[serde(default)]
+    pub alt_title: Option<String>,
     pub song_type_uuid: Option<String>,
     pub song_type_name: Option<String>,
     pub song_type_color: Option<String>,
+    #[serde(default)]
+    pub music_genre_uuid: Option<String>,
+    #[serde(default)]
+    pub music_genre_name: Option<String>,
     pub language_uuid: Option<String>,
     pub tone_id: Option<i64>,
     pub tone_name: Option<String>,
+    #[serde(default)]
+    pub year: Option<i64>,
+    #[serde(default)]
+    pub album: Option<String>,
+    #[serde(default)]
+    pub version_label: Option<String>,
+    #[serde(default)]
+    pub version_group_uuid: Option<String>,
+    #[serde(default)]
+    pub version_count: i64,
     pub number: Option<String>,
     pub page: Option<String>,
     pub is_mix: bool,
@@ -116,6 +159,8 @@ pub struct SongSummary {
 pub struct SongFilter {
     pub query: Option<String>,
     pub song_type_uuid: Option<String>,
+    #[serde(default)]
+    pub music_genre_uuid: Option<String>,
     pub language_uuid: Option<String>,
     pub tone_id: Option<i64>,
     pub tag_uuid: Option<String>,
@@ -143,9 +188,23 @@ pub struct SongInput {
     pub uuid: Option<String>,
     pub code: Option<String>,
     pub title: String,
+    #[serde(default)]
+    pub alt_title: Option<String>,
     pub song_type_uuid: Option<String>,
+    #[serde(default)]
+    pub music_genre_uuid: Option<String>,
     pub language_uuid: Option<String>,
     pub tone_id: Option<i64>,
+    #[serde(default)]
+    pub year: Option<i64>,
+    #[serde(default)]
+    pub album: Option<String>,
+    #[serde(default)]
+    pub version_label: Option<String>,
+    #[serde(default)]
+    pub version_group_uuid: Option<String>,
+    #[serde(default)]
+    pub linked_version_song_uuid: Option<String>,
     pub number: Option<String>,
     pub page: Option<String>,
     pub notes: Option<String>,

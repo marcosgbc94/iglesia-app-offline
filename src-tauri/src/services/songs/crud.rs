@@ -2,7 +2,8 @@ use crate::db::text_normalizer::{
     build_safe_fts_query, has_chord_tokens, normalize_for_search, strip_chords,
 };
 use crate::domain::{
-    Author, Song, SongFilter, SongInput, SongLocalMedia, SongSlide, SongSummary, Tag, User,
+    Author, RelatedSongVersion, Song, SongFilter, SongInput, SongLocalMedia, SongSlide,
+    SongSummary, Tag, User,
 };
 use crate::error::{AppError, AppResult};
 use crate::services::songs::code_generator::generate_unique_song_code;
@@ -10,6 +11,44 @@ use crate::services::songs::fts::rebuild_song_fts;
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
+
+fn clean_opt_text(val: Option<&str>) -> Option<String> {
+    val.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+}
+
+fn resolve_version_group_uuid(
+    conn: &Connection,
+    linked_song_uuid: Option<&str>,
+    explicit_group_uuid: Option<&str>,
+    now: &str,
+) -> AppResult<Option<String>> {
+    if let Some(target_uuid) = linked_song_uuid.map(str::trim).filter(|s| !s.is_empty()) {
+        let existing_group: Option<Option<String>> = conn
+            .query_row(
+                "SELECT grupo_version_uuid FROM canciones WHERE uuid = ?1 AND vigencia = 1",
+                params![target_uuid],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(maybe_group) = existing_group {
+            let group_id = match maybe_group.filter(|g| !g.trim().is_empty()) {
+                Some(g) => g,
+                None => {
+                    let created = Uuid::new_v4().to_string();
+                    conn.execute(
+                        "UPDATE canciones SET grupo_version_uuid = ?1, actualizado_en = ?2 WHERE uuid = ?3",
+                        params![&created, now, target_uuid],
+                    )?;
+                    created
+                }
+            };
+            return Ok(Some(group_id));
+        }
+    }
+    Ok(clean_opt_text(explicit_group_uuid))
+}
 
 pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResult<Song> {
     if !actor.role.can_edit_songs() {
@@ -20,8 +59,24 @@ pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResu
     if input.title.trim().is_empty() {
         return Err(AppError::Validation("Song title is required.".to_string()));
     }
+    if let Some(y) = input.year {
+        if !(1000..=2100).contains(&y) {
+            return Err(AppError::Validation(
+                "El año debe estar entre 1000 y 2100.".to_string(),
+            ));
+        }
+    }
 
     let now = Utc::now().to_rfc3339();
+    let alt_title = clean_opt_text(input.alt_title.as_deref());
+    let album = clean_opt_text(input.album.as_deref());
+    let version_label = clean_opt_text(input.version_label.as_deref());
+    let version_group_uuid = resolve_version_group_uuid(
+        conn,
+        input.linked_version_song_uuid.as_deref(),
+        input.version_group_uuid.as_deref(),
+        &now,
+    )?;
     let church_uuid: Option<String> = conn
         .query_row("SELECT uuid FROM configuracion_iglesia LIMIT 1", [], |row| {
             row.get(0)
@@ -63,22 +118,30 @@ pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResu
             conn.execute(
                 r#"
                 UPDATE canciones SET
-                    codigo = ?2, titulo = ?3, tipo_cancion_uuid = ?4, idioma_uuid = ?5,
-                    tono_id = ?6, numero = ?7, pagina = ?8, observaciones = ?9,
-                    es_mix = ?10, es_nota = ?11, borrador = ?12, visible = ?13,
-                    editable = ?14, eliminable = ?15, dominio_publico = ?16,
-                    copyright = ?17, ccli_cancion = ?18, video_url = ?19,
-                    modificado_por = ?20, fecha_modificacion = ?21,
-                    version = version + 1, actualizado_en = ?21, estado_sincronizacion = 'pending'
+                    codigo = ?2, titulo = ?3, titulo_alternativo = ?4, tipo_cancion_uuid = ?5,
+                    genero_musical_uuid = ?6, idioma_uuid = ?7, tono_id = ?8,
+                    anio = ?9, album = ?10, etiqueta_version = ?11, grupo_version_uuid = ?12,
+                    numero = ?13, pagina = ?14, observaciones = ?15,
+                    es_mix = ?16, es_nota = ?17, borrador = ?18, visible = ?19,
+                    editable = ?20, eliminable = ?21, dominio_publico = ?22,
+                    copyright = ?23, ccli_cancion = ?24, video_url = ?25,
+                    modificado_por = ?26, fecha_modificacion = ?27,
+                    version = version + 1, actualizado_en = ?27, estado_sincronizacion = 'pending'
                 WHERE uuid = ?1
                 "#,
                 params![
                     &existing_uuid,
                     effective_code,
                     input.title.trim(),
+                    &alt_title,
                     input.song_type_uuid,
+                    input.music_genre_uuid,
                     input.language_uuid,
                     input.tone_id,
+                    input.year,
+                    &album,
+                    &version_label,
+                    &version_group_uuid,
                     input.number,
                     input.page,
                     input.notes,
@@ -114,6 +177,10 @@ pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResu
                 actor,
                 &input,
                 &effective_code,
+                alt_title.as_deref(),
+                album.as_deref(),
+                version_label.as_deref(),
+                version_group_uuid.as_deref(),
                 &now,
             )?;
             existing_uuid
@@ -136,6 +203,10 @@ pub fn upsert_song(conn: &Connection, actor: &User, input: SongInput) -> AppResu
             actor,
             &input,
             &effective_code,
+            alt_title.as_deref(),
+            album.as_deref(),
+            version_label.as_deref(),
+            version_group_uuid.as_deref(),
             &now,
         )?;
         new_uuid
@@ -297,19 +368,25 @@ fn insert_new_song_row(
     actor: &User,
     input: &SongInput,
     effective_code: &str,
+    alt_title: Option<&str>,
+    album: Option<&str>,
+    version_label: Option<&str>,
+    version_group_uuid: Option<&str>,
     now: &str,
 ) -> AppResult<()> {
     conn.execute(
         r#"
         INSERT INTO canciones (
-            uuid, iglesia_uuid, codigo, titulo, tipo_cancion_uuid, idioma_uuid, tono_id,
-            numero, pagina, observaciones, es_mix, es_nota, borrador, visible, editable,
-            eliminable, vigencia, dominio_publico, copyright, ccli_cancion, video_url,
-            creado_por, fecha_creacion, modificado_por, fecha_modificacion,
+            uuid, iglesia_uuid, codigo, titulo, titulo_alternativo, tipo_cancion_uuid,
+            genero_musical_uuid, idioma_uuid, tono_id, anio, album, etiqueta_version,
+            grupo_version_uuid, numero, pagina, observaciones, es_mix, es_nota, borrador,
+            visible, editable, eliminable, vigencia, dominio_publico, copyright, ccli_cancion,
+            video_url, creado_por, fecha_creacion, modificado_por, fecha_modificacion,
             vistas, version, actualizado_en, estado_sincronizacion
         ) VALUES (
-            ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-            ?16, 1, ?17, ?18, ?19, ?20, ?21, ?22, ?21, ?22, 0, 1, ?22, 'pending'
+            ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+            ?17, ?18, ?19, ?20, ?21, ?22, 1, ?23, ?24, ?25, ?26, ?27, ?28, ?27, ?28,
+            0, 1, ?28, 'pending'
         )
         "#,
         params![
@@ -317,9 +394,15 @@ fn insert_new_song_row(
             church_uuid,
             effective_code,
             input.title.trim(),
+            alt_title,
             input.song_type_uuid,
+            input.music_genre_uuid,
             input.language_uuid,
             input.tone_id,
+            input.year,
+            album,
+            version_label,
+            version_group_uuid,
             input.number,
             input.page,
             input.notes,
@@ -369,9 +452,24 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
             ), '') AS autores_etiqueta,
             c.eliminado_en,
             ue.nombre_visible AS eliminado_por_nombre,
-            tc.color AS tipo_color
+            tc.color AS tipo_color,
+            c.titulo_alternativo,
+            c.genero_musical_uuid,
+            gm.nombre AS genero_nombre,
+            c.anio,
+            c.album,
+            c.etiqueta_version,
+            c.grupo_version_uuid,
+            CASE
+                WHEN c.grupo_version_uuid IS NOT NULL THEN (
+                    SELECT COUNT(1) FROM canciones cv
+                    WHERE cv.grupo_version_uuid = c.grupo_version_uuid AND cv.vigencia = 1
+                )
+                ELSE 1
+            END AS total_versiones
         FROM canciones c
         LEFT JOIN tipos_cancion tc ON tc.uuid = c.tipo_cancion_uuid
+        LEFT JOIN generos_musicales gm ON gm.uuid = c.genero_musical_uuid
         LEFT JOIN tonos t ON t.id = c.tono_id
         LEFT JOIN usuarios ue ON ue.uuid = c.eliminado_por
         "#,
@@ -408,6 +506,10 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
     if let Some(song_type) = filter.song_type_uuid.as_deref().filter(|s| !s.is_empty()) {
         bind_values.push(song_type.to_string().into());
         sql.push_str(&format!(" AND c.tipo_cancion_uuid = ?{} ", bind_values.len()));
+    }
+    if let Some(genre) = filter.music_genre_uuid.as_deref().filter(|s| !s.is_empty()) {
+        bind_values.push(genre.to_string().into());
+        sql.push_str(&format!(" AND c.genero_musical_uuid = ?{} ", bind_values.len()));
     }
     if let Some(lang) = filter.language_uuid.as_deref().filter(|s| !s.is_empty()) {
         bind_values.push(lang.to_string().into());
@@ -481,6 +583,14 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 deleted_at: row.get(19)?,
                 deleted_by_name: row.get(20)?,
                 song_type_color: row.get(21)?,
+                alt_title: row.get(22)?,
+                music_genre_uuid: row.get(23)?,
+                music_genre_name: row.get(24)?,
+                year: row.get(25)?,
+                album: row.get(26)?,
+                version_label: row.get(27)?,
+                version_group_uuid: row.get(28)?,
+                version_count: row.get(29)?,
                 tags: Vec::new(),
             })
         })?
@@ -510,9 +620,12 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
                 c.creado_por, c.fecha_creacion, c.modificado_por, c.fecha_modificacion,
                 c.vistas, c.version, c.actualizado_en, c.estado_sincronizacion,
                 EXISTS(SELECT 1 FROM cancion_favoritos cf WHERE cf.cancion_uuid = c.uuid AND cf.usuario_uuid = ?2),
-                uc.nombre_visible, um.nombre_visible, ud.nombre_visible, c.eliminado_en
+                uc.nombre_visible, um.nombre_visible, ud.nombre_visible, c.eliminado_en,
+                c.titulo_alternativo, c.genero_musical_uuid, gm.nombre,
+                c.anio, c.album, c.etiqueta_version, c.grupo_version_uuid
             FROM canciones c
             LEFT JOIN tipos_cancion tc ON tc.uuid = c.tipo_cancion_uuid
+            LEFT JOIN generos_musicales gm ON gm.uuid = c.genero_musical_uuid
             LEFT JOIN idiomas i ON i.uuid = c.idioma_uuid
             LEFT JOIN tonos t ON t.id = c.tono_id
             LEFT JOIN usuarios uc ON uc.uuid = c.creado_por
@@ -530,12 +643,20 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
                     uuid: row.get(0)?,
                     code: row.get(1)?,
                     title: row.get(2)?,
+                    alt_title: row.get(36)?,
                     song_type_uuid: row.get(3)?,
                     song_type_name: row.get(4)?,
+                    music_genre_uuid: row.get(37)?,
+                    music_genre_name: row.get(38)?,
                     language_uuid: row.get(5)?,
                     language_name: row.get(6)?,
                     tone_id: row.get(7)?,
                     tone_name: row.get(8)?,
+                    year: row.get(39)?,
+                    album: row.get(40)?,
+                    version_label: row.get(41)?,
+                    version_group_uuid: row.get(42)?,
+                    related_versions: Vec::new(),
                     number: row.get(9)?,
                     page: row.get(10)?,
                     notes: row.get(11)?,
@@ -585,8 +706,44 @@ pub fn get_song_by_uuid(conn: &Connection, actor: &User, song_uuid: &str) -> App
         crate::services::source_service::get_song_primary_subtitle(conn, song_uuid)?;
     song.cover_source_subtitle =
         crate::services::source_service::get_song_cover_subtitle(conn, song_uuid)?;
+    song.related_versions =
+        get_related_song_versions(conn, &song.uuid, song.version_group_uuid.as_deref())?;
 
     Ok(song)
+}
+
+fn get_related_song_versions(
+    conn: &Connection,
+    song_uuid: &str,
+    version_group_uuid: Option<&str>,
+) -> AppResult<Vec<RelatedSongVersion>> {
+    let Some(group_uuid) = version_group_uuid.filter(|g| !g.trim().is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT c.uuid, c.titulo, c.etiqueta_version, t.nombre, c.anio, c.album
+        FROM canciones c
+        LEFT JOIN tonos t ON t.id = c.tono_id
+        WHERE c.grupo_version_uuid = ?1
+          AND c.uuid != ?2
+          AND c.vigencia = 1
+        ORDER BY COALESCE(c.etiqueta_version, c.titulo) COLLATE NOCASE ASC
+        "#,
+    )?;
+    let list = stmt
+        .query_map(params![group_uuid, song_uuid], |row| {
+            Ok(RelatedSongVersion {
+                uuid: row.get(0)?,
+                title: row.get(1)?,
+                version_label: row.get(2)?,
+                tone_name: row.get(3)?,
+                year: row.get(4)?,
+                album: row.get(5)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(list)
 }
 
 fn get_song_authors(conn: &Connection, song_uuid: &str) -> AppResult<Vec<Author>> {
@@ -871,9 +1028,16 @@ pub fn restore_song_version(
         uuid: Some(song_uuid.to_string()),
         code: snapshot.code,
         title: snapshot.title,
+        alt_title: snapshot.alt_title,
         song_type_uuid: snapshot.song_type_uuid,
+        music_genre_uuid: snapshot.music_genre_uuid,
         language_uuid: snapshot.language_uuid,
         tone_id: snapshot.tone_id,
+        year: snapshot.year,
+        album: snapshot.album,
+        version_label: snapshot.version_label,
+        version_group_uuid: snapshot.version_group_uuid,
+        linked_version_song_uuid: None,
         number: snapshot.number,
         page: snapshot.page,
         notes: snapshot.notes,

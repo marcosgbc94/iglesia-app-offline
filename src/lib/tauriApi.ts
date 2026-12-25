@@ -3,19 +3,24 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Alert,
   AlertInput,
+  AutoBackupStatus,
   Author,
   BibleBook,
   BibleFavorite,
   BibleVerse,
   BibleVersion,
+  CcliReport,
   ChurchConfig,
   DashboardStats,
+  FactoryDefaultsManifest,
+  FactoryResetResult,
   KeyboardShortcut,
   Language,
   LiveProjectionPayload,
   LyricsApiSource,
   LyricsApiTestResult,
   MonitorDescriptor,
+  MusicGenre,
   ProjectorPreferences,
   ProjectorStyleInput,
   ProjectorStylePreset,
@@ -79,10 +84,15 @@ export const api = {
       currentPassword: currentPassword || null,
       newPassword: newPassword || null,
     }),
-  setChurchAccountPassword: (newPassword?: string | null) =>
-    invoke<User>("set_church_account_password", { newPassword: newPassword || null }),
+  setChurchAccountPassword: (adminPassword: string, newPassword?: string | null) =>
+    invoke<User>("set_church_account_password", {
+      adminPassword,
+      newPassword: newPassword || null,
+    }),
   resetAdminPassword: (adminUsername: string, recoveryCode: string, newPassword: string) =>
     invoke<User>("reset_admin_password", { adminUsername, recoveryCode, newPassword }),
+  regenerateRecoveryCode: (adminPassword: string) =>
+    invoke<string>("regenerate_recovery_code", { adminPassword }),
   updateChurchConfig: (name: string, address?: string, pastor?: string, ccliNumber?: string) =>
     invoke<ChurchConfig>("update_church_config", { name, address, pastor, ccliNumber }),
   updateMyAccount: (displayName: string, currentPassword?: string, newPassword?: string) =>
@@ -250,6 +260,12 @@ export const api = {
     invoke<SongType>("save_song_type", { uuid, name, color: color ?? null, active }),
   deleteSongType: (uuid: string) => invoke<void>("delete_song_type", { uuid }),
   restoreSongType: (uuid: string) => invoke<void>("restore_song_type", { uuid }),
+  listMusicGenres: (includeInactive = false, deletedOnly = false) =>
+    invoke<MusicGenre[]>("list_music_genres", { includeInactive, deletedOnly }),
+  saveMusicGenre: (uuid: string | null, name: string, active = true) =>
+    invoke<MusicGenre>("save_music_genre", { uuid, name, active }),
+  deleteMusicGenre: (uuid: string) => invoke<void>("delete_music_genre", { uuid }),
+  restoreMusicGenre: (uuid: string) => invoke<void>("restore_music_genre", { uuid }),
   listLanguages: (includeInactive = false, deletedOnly = false) =>
     invoke<Language[]>("list_languages", { includeInactive, deletedOnly }),
   saveLanguage: (uuid: string | null, name: string, active = true) =>
@@ -298,6 +314,16 @@ export const api = {
     invoke<SystemParameter[]>("save_system_parameters", { updates }),
   resetSystemParameters: () => invoke<SystemParameter[]>("reset_system_parameters"),
   getDashboardStats: () => invoke<DashboardStats>("get_dashboard_stats"),
+  generateCcliReport: (
+    startDate?: string | null,
+    endDate?: string | null,
+    excludePublicDomain = true
+  ) =>
+    invoke<CcliReport>("generate_ccli_report", {
+      startDate: startDate || null,
+      endDate: endDate || null,
+      excludePublicDomain,
+    }),
   recordUserActivity: (kind: "song" | "verse", referenceId: string, label: string) =>
     invoke<void>("record_user_activity", { kind, referenceId, label }).catch(() => {}),
   getUserDailyActivity: (userUuid?: string | null, days = 14) =>
@@ -332,6 +358,14 @@ export const api = {
   exportBackup: (outputPath: string, includeMedia: boolean) =>
     invoke<number>("export_backup", { outputPath, includeMedia }),
   importBackup: (inputPath: string) => invoke<void>("import_backup", { inputPath }),
+  checkAndRunAutoBackup: () => invoke<AutoBackupStatus>("check_and_run_auto_backup"),
+  getAutoBackupStatus: () => invoke<AutoBackupStatus>("get_auto_backup_status"),
+  runAutoBackupNow: () => invoke<AutoBackupStatus>("run_auto_backup_now"),
+  openAutoBackupsFolder: () => invoke<void>("open_auto_backups_folder"),
+  getFactoryDefaultsManifest: () =>
+    invoke<FactoryDefaultsManifest>("get_factory_defaults_manifest"),
+  factoryResetSystem: (adminPassword: string, recoveryCode: string) =>
+    invoke<FactoryResetResult>("factory_reset_system", { adminPassword, recoveryCode }),
   checkDatabaseIntegrity: () => invoke<string>("check_database_integrity"),
   writeAppLog: (level: "INFO" | "WARN" | "ERROR" | "AUDIT", module: string, message: string) =>
     invoke<void>("write_app_log", { level, module, message }).catch(() => {}),

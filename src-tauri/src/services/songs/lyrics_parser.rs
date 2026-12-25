@@ -119,9 +119,16 @@ pub fn import_migration_package_json(
                 .and_then(|v| v.as_str())
                 .map(String::from),
             title: title.to_string(),
+            alt_title: None,
             song_type_uuid: None,
+            music_genre_uuid: None,
             language_uuid: None,
             tone_id: None,
+            year: None,
+            album: None,
+            version_label: None,
+            version_group_uuid: None,
+            linked_version_song_uuid: None,
             number: item
                 .get("numero")
                 .or_else(|| item.get("number"))

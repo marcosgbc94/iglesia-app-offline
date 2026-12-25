@@ -41,6 +41,36 @@ pub struct UserDailyActivityStats {
     pub days: Vec<DailyActivityPoint>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CcliReportRow {
+    pub song_uuid: String,
+    pub ccli_song: Option<String>,
+    pub title: String,
+    pub alt_title: Option<String>,
+    pub authors: String,
+    pub copyright: Option<String>,
+    pub public_domain: bool,
+    pub album: Option<String>,
+    pub year: Option<i64>,
+    pub usages_in_period: i64,
+    pub last_used_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CcliReport {
+    pub church_name: String,
+    pub church_ccli_number: Option<String>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub total_songs: usize,
+    pub total_usages: i64,
+    pub songs_with_ccli: usize,
+    pub rows: Vec<CcliReportRow>,
+    pub csv_content: String,
+}
+
 pub fn ensure_user_activity_table(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
         r#"
@@ -462,6 +492,216 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         total_setlists,
         total_local_media_bytes,
         total_users,
+    })
+}
+
+fn escape_csv_cell(val: &str) -> String {
+    if val.contains(',') || val.contains('"') || val.contains('\n') || val.contains('\r') {
+        format!("\"{}\"", val.replace('"', "\"\""))
+    } else {
+        val.to_string()
+    }
+}
+
+/// Generates a CCLI usage report (summary rows + Excel-compatible UTF-8 BOM CSV).
+/// Restricted to Administrators at the command layer.
+pub fn generate_ccli_report(
+    conn: &Connection,
+    start_date: Option<&str>,
+    end_date: Option<&str>,
+    exclude_public_domain: bool,
+) -> AppResult<CcliReport> {
+    ensure_user_activity_table(conn)?;
+
+    let (church_name, church_ccli_number): (String, Option<String>) = conn
+        .query_row(
+            "SELECT nombre, ccli_numero FROM configuracion_iglesia LIMIT 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap_or_else(|_| ("Iglesia Local".to_string(), None));
+
+    let clean_start = start_date
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let clean_end = end_date
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+
+    let rows: Vec<CcliReportRow> = if clean_start.is_some() || clean_end.is_some() {
+        let mut sql = String::from(
+            r#"
+            SELECT
+                c.uuid,
+                c.ccli_cancion,
+                c.titulo,
+                c.titulo_alternativo,
+                COALESCE((
+                    SELECT GROUP_CONCAT(a.nombre, '; ')
+                    FROM autores a INNER JOIN cancion_autores ca ON ca.autor_uuid = a.uuid
+                    WHERE ca.cancion_uuid = c.uuid
+                ), '') AS autores,
+                c.copyright,
+                c.dominio_publico,
+                c.album,
+                c.anio,
+                COUNT(act.id) AS usos,
+                MAX(act.fecha) AS ultima_fecha
+            FROM actividad_diaria_usuario act
+            INNER JOIN canciones c ON c.uuid = act.referencia_id
+            WHERE act.tipo = 'cancion'
+              AND c.vigencia = 1
+            "#,
+        );
+        let mut bind_vals: Vec<rusqlite::types::Value> = Vec::new();
+        if let Some(ref s) = clean_start {
+            bind_vals.push(s.clone().into());
+            sql.push_str(&format!(" AND act.fecha >= ?{} ", bind_vals.len()));
+        }
+        if let Some(ref e) = clean_end {
+            bind_vals.push(e.clone().into());
+            sql.push_str(&format!(" AND act.fecha <= ?{} ", bind_vals.len()));
+        }
+        if exclude_public_domain {
+            sql.push_str(" AND c.dominio_publico = 0 ");
+        }
+        sql.push_str(" GROUP BY c.uuid ORDER BY usos DESC, c.titulo COLLATE NOCASE ASC ");
+
+        let mut stmt = conn.prepare(&sql)?;
+        let mapped = stmt
+            .query_map(rusqlite::params_from_iter(bind_vals.iter()), |row| {
+                Ok(CcliReportRow {
+                    song_uuid: row.get(0)?,
+                    ccli_song: row.get(1)?,
+                    title: row.get(2)?,
+                    alt_title: row.get(3)?,
+                    authors: row.get(4)?,
+                    copyright: row.get(5)?,
+                    public_domain: row.get::<_, i64>(6)? != 0,
+                    album: row.get(7)?,
+                    year: row.get(8)?,
+                    usages_in_period: row.get(9)?,
+                    last_used_date: row.get(10)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        mapped
+    } else {
+        // Full history: use max of recorded daily activity count and song.views
+        let mut sql = String::from(
+            r#"
+            SELECT
+                c.uuid,
+                c.ccli_cancion,
+                c.titulo,
+                c.titulo_alternativo,
+                COALESCE((
+                    SELECT GROUP_CONCAT(a.nombre, '; ')
+                    FROM autores a INNER JOIN cancion_autores ca ON ca.autor_uuid = a.uuid
+                    WHERE ca.cancion_uuid = c.uuid
+                ), '') AS autores,
+                c.copyright,
+                c.dominio_publico,
+                c.album,
+                c.anio,
+                MAX(c.vistas, COALESCE((
+                    SELECT COUNT(1) FROM actividad_diaria_usuario act
+                    WHERE act.tipo = 'cancion' AND act.referencia_id = c.uuid
+                ), 0)) AS usos,
+                (
+                    SELECT MAX(act.fecha) FROM actividad_diaria_usuario act
+                    WHERE act.tipo = 'cancion' AND act.referencia_id = c.uuid
+                ) AS ultima_fecha
+            FROM canciones c
+            WHERE c.vigencia = 1
+              AND c.borrador = 0
+            "#,
+        );
+        if exclude_public_domain {
+            sql.push_str(" AND c.dominio_publico = 0 ");
+        }
+        sql.push_str(" ORDER BY usos DESC, c.titulo COLLATE NOCASE ASC ");
+
+        let mut stmt = conn.prepare(&sql)?;
+        let mapped = stmt
+            .query_map([], |row| {
+                Ok(CcliReportRow {
+                    song_uuid: row.get(0)?,
+                    ccli_song: row.get(1)?,
+                    title: row.get(2)?,
+                    alt_title: row.get(3)?,
+                    authors: row.get(4)?,
+                    copyright: row.get(5)?,
+                    public_domain: row.get::<_, i64>(6)? != 0,
+                    album: row.get(7)?,
+                    year: row.get(8)?,
+                    usages_in_period: row.get(9)?,
+                    last_used_date: row.get(10)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .filter(|r| r.usages_in_period > 0)
+            .collect();
+        mapped
+    };
+
+    let total_songs = rows.len();
+    let total_usages: i64 = rows.iter().map(|r| r.usages_in_period).sum();
+    let songs_with_ccli = rows
+        .iter()
+        .filter(|r| r.ccli_song.as_deref().is_some_and(|s| !s.trim().is_empty()))
+        .count();
+
+    let period_label = match (&clean_start, &clean_end) {
+        (Some(s), Some(e)) => format!("{s} a {e}"),
+        (Some(s), None) => format!("Desde {s}"),
+        (None, Some(e)) => format!("Hasta {e}"),
+        (None, None) => "Todo el historial".to_string(),
+    };
+
+    // Build UTF-8 BOM CSV for direct opening in Excel / Google Sheets / CCLI Reporting
+    let mut csv = String::from("\u{FEFF}");
+    csv.push_str(&format!(
+        "Iglesia,{}\nLicencia CCLI Iglesia,{}\nPeríodo,{}\n\n",
+        escape_csv_cell(&church_name),
+        escape_csv_cell(church_ccli_number.as_deref().unwrap_or("No configurado")),
+        escape_csv_cell(&period_label)
+    ));
+    csv.push_str(
+        "N° CCLI Canción,Título,Segundo Título,Autores,Copyright / Licencia,Dominio Público,Álbum,Año,Usos en Período,Última Fecha de Uso\n",
+    );
+
+    for r in &rows {
+        let line = [
+            escape_csv_cell(r.ccli_song.as_deref().unwrap_or("")),
+            escape_csv_cell(&r.title),
+            escape_csv_cell(r.alt_title.as_deref().unwrap_or("")),
+            escape_csv_cell(&r.authors),
+            escape_csv_cell(r.copyright.as_deref().unwrap_or("")),
+            if r.public_domain { "Sí" } else { "No" }.to_string(),
+            escape_csv_cell(r.album.as_deref().unwrap_or("")),
+            r.year.map(|y| y.to_string()).unwrap_or_default(),
+            r.usages_in_period.to_string(),
+            escape_csv_cell(r.last_used_date.as_deref().unwrap_or("")),
+        ]
+        .join(",");
+        csv.push_str(&line);
+        csv.push('\n');
+    }
+
+    Ok(CcliReport {
+        church_name,
+        church_ccli_number,
+        start_date: clean_start,
+        end_date: clean_end,
+        total_songs,
+        total_usages,
+        songs_with_ccli,
+        rows,
+        csv_content: csv,
     })
 }
 

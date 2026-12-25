@@ -8,11 +8,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
+  Compass,
+  Disc3,
   EyeOff,
   Film,
   Globe,
   Home,
   Info,
+  Keyboard,
   KeyRound,
   Laptop,
   Layers,
@@ -21,6 +24,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquareText,
   Mic2,
   Monitor,
   MonitorOff,
@@ -29,6 +33,7 @@ import {
   Palette,
   Pause,
   Play,
+  Power,
   RotateCcw,
   Search,
   Settings,
@@ -54,7 +59,10 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import {
   applyAccentPalette,
+  applyCardGradients,
   getSavedAccentPalette,
+  getSavedCardGradients,
+  getSavedLiveBarDock,
   getSavedLiveBarGlass,
   getSavedNavSolidBackground,
   resolveLiveBarStyle,
@@ -71,6 +79,16 @@ import { SettingsWorkspace } from "@/features/settings/SettingsWorkspace";
 import { CatalogWorkspace } from "@/features/catalogs/CatalogWorkspace";
 import { SourcesWorkspace } from "@/features/catalogs/SourcesWorkspace";
 import { Button, RoundIconButton } from "@/components/ui/button";
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { PageContainer } from "@/components/ui/page-container";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -90,8 +108,16 @@ import {
   CountdownPopoverContent,
   GlobalCommandPalette,
   LowerThirdPopoverContent,
+  StageMessagePopoverContent,
 } from "@/components/live/LiveToolsOverlay";
+import { ShortcutsGuideDialog } from "@/components/live/ShortcutsGuideDialog";
+import {
+  OnboardingTour,
+  hasCompletedTour,
+  markTourCompleted,
+} from "@/components/live/OnboardingTour";
 import { AboutLegalDialog } from "@/components/legal/AboutLegalDialog";
+import { SongAvatar } from "@/components/songs/SongAvatar";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   comboHasModifier,
@@ -122,10 +148,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     navHistory,
     navHistoryIndex,
     setActiveTab,
+    openSettingsSection,
     goBack,
     goForward,
     uiTheme,
     setUiTheme,
+    breadcrumbSubLabel,
   } = useAppStore();
 
   const canGoBack = navHistoryIndex > 0;
@@ -145,6 +173,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     tags: "Etiquetas",
     languages: "Idiomas",
     songTypes: "Tipos de canción",
+    musicGenres: "Estilos / Géneros",
     sources: "Fuentes",
     settings: "Configuración",
   };
@@ -160,8 +189,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     autoplayActive,
     autoplayRemainingSeconds,
     mediaOverlay,
+    songTypeColor,
+    songIsMix,
     lowerThird,
+    stageMessage,
     countdown,
+    screensaverLogo,
     setlistPlayback,
     setPreferences,
     setSlideLineLimits,
@@ -189,12 +222,16 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [commandPaletteSeedQuery, setCommandPaletteSeedQuery] = useState("");
   const [lowerThirdOpen, setLowerThirdOpen] = useState(false);
+  const [stageMessageOpen, setStageMessageOpen] = useState(false);
   const [countdownOpen, setCountdownOpen] = useState(false);
+  const [shortcutsGuideOpen, setShortcutsGuideOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [aboutLegalOpen, setAboutLegalOpen] = useState(false);
   const [navSolidBackground, setNavSolidBackground] = useState<boolean>(() =>
     getSavedNavSolidBackground()
   );
   const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
+  const [liveBarDock, setLiveBarDock] = useState<boolean>(() => getSavedLiveBarDock());
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem("himnario.sidebarOpen") === "true";
@@ -213,21 +250,43 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     });
   };
 
-  // Apply saved accent palette & subscribe to live-bar glass toggle on mount
+  // Apply active user's saved accent palette & card gradients whenever user changes
   useEffect(() => {
-    applyAccentPalette(getSavedAccentPalette());
+    applyAccentPalette(getSavedAccentPalette(activeUser?.uuid), activeUser?.uuid);
+    applyCardGradients(getSavedCardGradients(activeUser?.uuid), activeUser?.uuid);
+  }, [activeUser?.uuid]);
+
+  // Auto-launch the accessible welcome tour the first time a user logs in
+  useEffect(() => {
+    if (!activeUser?.uuid) return;
+    if (hasCompletedTour(activeUser.uuid)) return;
+    const timer = window.setTimeout(() => {
+      setTourOpen(true);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [activeUser?.uuid]);
+
+  // Run due auto-backup silently & subscribe to live-bar toggles on mount
+  useEffect(() => {
+    void api.checkAndRunAutoBackup().catch(() => {});
     const onGlassChanged = (e: Event) => {
       const enabled = (e as CustomEvent<boolean>).detail;
       setLiveBarGlass(Boolean(enabled));
+    };
+    const onDockChanged = (e: Event) => {
+      const enabled = (e as CustomEvent<boolean>).detail;
+      setLiveBarDock(Boolean(enabled));
     };
     const onNavSolidChanged = (e: Event) => {
       const enabled = (e as CustomEvent<boolean>).detail;
       setNavSolidBackground(Boolean(enabled));
     };
     window.addEventListener("himnario:live-bar-glass-changed", onGlassChanged);
+    window.addEventListener("himnario:live-bar-dock-changed", onDockChanged);
     window.addEventListener("himnario:nav-solid-changed", onNavSolidChanged);
     return () => {
       window.removeEventListener("himnario:live-bar-glass-changed", onGlassChanged);
+      window.removeEventListener("himnario:live-bar-dock-changed", onDockChanged);
       window.removeEventListener("himnario:nav-solid-changed", onNavSolidChanged);
     };
   }, []);
@@ -425,6 +484,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         e.preventDefault();
         setCommandPaletteSeedQuery("");
         setCommandPaletteOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === "F1" || (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "?")) {
+        e.preventDefault();
+        setShortcutsGuideOpen((v) => !v);
         return;
       }
 
@@ -660,19 +725,39 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     { id: "tags", label: "Etiquetas", icon: <Tags className="h-4 w-4 shrink-0" /> },
     { id: "languages", label: "Idiomas", icon: <Globe className="h-4 w-4 shrink-0" /> },
     { id: "songTypes", label: "Tipos de canción", icon: <Layers className="h-4 w-4 shrink-0" /> },
+    { id: "musicGenres", label: "Estilos / Géneros", icon: <Disc3 className="h-4 w-4 shrink-0" /> },
     ...(isAdmin
       ? [{ id: "sources" as ActiveNavTab, label: "Fuentes", icon: <BookMarked className="h-4 w-4 shrink-0" /> }]
       : []),
   ];
 
+  const viewProgress = useAppStore((s) => s.viewProgress);
   const currentSlide = slides[slideIndex];
   const isLiveActive = source !== "none" && panicMode !== "screensaver";
   const hasMediaOverlay = Boolean(mediaOverlay && panicMode === "normal");
   const liveBarStyle = resolveLiveBarStyle(preferences.liveBarStyle);
-  const progressPct =
-    isLiveActive && slides.length > 0
-      ? Math.round(((slideIndex + 1) / slides.length) * 100)
-      : 0;
+  const activeProgress =
+    hasMediaOverlay && viewProgress && viewProgress.tab === "alerts" && viewProgress.total > 0
+      ? { current: viewProgress.current, total: viewProgress.total }
+      : isLiveActive && slides.length > 0
+        ? { current: slideIndex + 1, total: slides.length }
+        : null;
+  const progressPct = activeProgress
+    ? Math.min(100, Math.max(0, Math.round((activeProgress.current / activeProgress.total) * 100)))
+    : 0;
+
+  // Screen-reader live region announcement for real-time projection state changes
+  const liveScreenReaderAnnouncement = React.useMemo(() => {
+    if (panicMode === "blackout") return "Pantalla en negro activada.";
+    if (panicMode === "clear_text") return "Modo solo fondo activado.";
+    if (hasMediaOverlay && mediaOverlay) {
+      return `Proyectando multimedia: ${mediaOverlay.label}.`;
+    }
+    if (!isLiveActive || !currentSlide) return "";
+    const titlePart = songTitle || currentSlide.title || "Proyección";
+    const sectionPart = currentSlide.section ? `, ${currentSlide.section}` : "";
+    return `Al aire: ${titlePart}${sectionPart}, diapositiva ${slideIndex + 1} de ${slides.length}.`;
+  }, [panicMode, hasMediaOverlay, mediaOverlay?.label, isLiveActive, currentSlide?.id, currentSlide?.title, currentSlide?.section, songTitle, slideIndex, slides.length]);
 
   const handleBarPrev = () => {
     if (hasMediaOverlay && mediaOverlay) {
@@ -814,6 +899,19 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         navSolidBackground ? "bg-chrome" : "bg-background"
       }`}
     >
+      {/* Skip link for keyboard & screen-reader users */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+      >
+        Saltar al contenido principal
+      </a>
+
+      {/* Polite live region announcing active projection slides & panic modes */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveScreenReaderAnnouncement}
+      </div>
+
       {/* FIXED TOP HEADER (compact h-12 = 48px, seamlessly unified with left sidebar) */}
       <header
         className="h-12 pr-2.5 pl-0 grid grid-cols-[1fr_minmax(220px,380px)_1fr] items-center gap-3 shrink-0 bg-transparent transition-colors duration-200"
@@ -828,8 +926,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           >
             <div className="w-14 h-12 flex items-center justify-center shrink-0">
               <img
-                src="/logo.png"
-                alt="Himnario"
+                src={screensaverLogo?.dataUrl || "/logo.png"}
+                alt={screensaverLogo?.dataUrl ? "Logo de la iglesia" : "Himnario"}
                 className="h-[22px] w-[22px] rounded-sm object-contain"
               />
             </div>
@@ -911,6 +1009,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         {/* Center: Centered Global Search Bar (opens Command Palette on click or typing) */}
         <div className="flex items-center justify-center min-w-0">
           <div
+            data-tour="command-palette"
             onClick={() => {
               setCommandPaletteSeedQuery("");
               setCommandPaletteOpen(true);
@@ -936,12 +1035,16 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
         {/* Right: Uniform RoundIconButtons + Concentric Profile pill */}
         <div className="flex items-center justify-end gap-1">
+          <div data-tour="live-tools" className="flex items-center gap-1">
           {/* Lower Third (Non-intrusive Banner) */}
           <Popover
             open={lowerThirdOpen}
             onOpenChange={(open) => {
               setLowerThirdOpen(open);
-              if (open) setCountdownOpen(false);
+              if (open) {
+                setStageMessageOpen(false);
+                setCountdownOpen(false);
+              }
             }}
             align="end"
             className="w-[340px]"
@@ -953,6 +1056,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     active={Boolean(lowerThird?.active) || lowerThirdOpen}
                     tone="amber"
                     onClick={() => {
+                      setStageMessageOpen(false);
                       setCountdownOpen(false);
                       setLowerThirdOpen((prev) => !prev);
                     }}
@@ -974,15 +1078,60 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <LowerThirdPopoverContent onClose={() => setLowerThirdOpen(false)} />
           </Popover>
 
+          {/* Private Stage Message (Operator -> Stage / Musicians ONLY) */}
+          <Popover
+            open={stageMessageOpen}
+            onOpenChange={(open) => {
+              setStageMessageOpen(open);
+              if (open) {
+                setLowerThirdOpen(false);
+                setCountdownOpen(false);
+              }
+            }}
+            align="end"
+            className="w-[340px]"
+            trigger={
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <RoundIconButton
+                    aria-label="Mensaje privado a Escenario"
+                    active={Boolean(stageMessage?.active) || stageMessageOpen}
+                    tone="primary"
+                    onClick={() => {
+                      setLowerThirdOpen(false);
+                      setCountdownOpen(false);
+                      setStageMessageOpen((prev) => !prev);
+                    }}
+                  >
+                    <MessageSquareText className="h-4 w-4" />
+                    {stageMessage?.active && (
+                      <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background" />
+                    )}
+                  </RoundIconButton>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {stageMessage?.active
+                    ? "Mensaje privado activo en Escenario (clic para editar/quitar)"
+                    : "Mensaje privado a Escenario (solo músicos)"}
+                </TooltipContent>
+              </Tooltip>
+            }
+          >
+            <StageMessagePopoverContent onClose={() => setStageMessageOpen(false)} />
+          </Popover>
+
           {/* Screensaver Countdown Timer */}
           <Popover
             open={countdownOpen}
             onOpenChange={(open) => {
               setCountdownOpen(open);
-              if (open) setLowerThirdOpen(false);
+              if (open) {
+                setLowerThirdOpen(false);
+                setStageMessageOpen(false);
+              }
             }}
             align="end"
-            className="w-[320px]"
+            className="w-[330px]"
             trigger={
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -992,6 +1141,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     tone="sky"
                     onClick={() => {
                       setLowerThirdOpen(false);
+                      setStageMessageOpen(false);
                       setCountdownOpen((prev) => !prev);
                     }}
                   >
@@ -1011,6 +1161,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           >
             <CountdownPopoverContent onClose={() => setCountdownOpen(false)} />
           </Popover>
+          </div>
 
           {/* Cloud Sync Button — ONLY rendered when compiled with feature flag `cloud-sync` */}
           {cloudSyncEnabled && (
@@ -1021,6 +1172,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           <div className="h-5 w-px bg-border/80 mx-1 shrink-0" />
 
+          <div data-tour="displays" className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
               <RoundIconButton
@@ -1054,6 +1206,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <ShortcutKbd combo={shortcuts.toggle_stage} />
             </TooltipContent>
           </Tooltip>
+          </div>
 
           {activeUser && (
             <DropdownMenu>
@@ -1100,6 +1253,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   </span>
                   <ShortcutKbd combo={shortcuts.nav_settings} />
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShortcutsGuideOpen(true)} className="justify-between">
+                  <span className="inline-flex items-center gap-2">
+                    <Keyboard className="h-4 w-4 text-muted-foreground" />
+                    <span>Guía rápida de atajos</span>
+                  </span>
+                  <ShortcutKbd combo="F1" />
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setTourOpen(true)}>
+                  <Compass className="h-4 w-4 text-muted-foreground" />
+                  <span>Tour de bienvenida</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setAboutLegalOpen(true)}>
                   <Info className="h-4 w-4 text-muted-foreground" />
                   <span>Acerca de y legal</span>
@@ -1128,6 +1292,28 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   <LogOut className="h-4 w-4" />
                   <span>Cerrar sesión</span>
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={async () => {
+                    const confirmed = await confirmAction({
+                      title: "¿Cerrar la aplicación?",
+                      description:
+                        "Se cerrará Himnario Desktop junto con las ventanas de proyección activas. Si tienes cambios sin guardar, podrías perderlos antes de salir.",
+                      confirmLabel: "Salir de la aplicación",
+                      variant: "destructive",
+                    });
+                    if (!confirmed) return;
+                    try {
+                      await api.exitApp();
+                    } catch {
+                      window.close();
+                    }
+                  }}
+                  className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                >
+                  <Power className="h-4 w-4" />
+                  <span>Salir de la aplicación</span>
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -1135,13 +1321,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       </header>
 
       {/* BODY: Unified L-shaped Sidebar + Rounded Top-Left Main Workspace */}
-      <div className="flex-1 min-h-0 flex overflow-hidden bg-transparent transition-colors duration-200">
+      <div className="relative flex-1 min-h-0 flex overflow-hidden bg-transparent transition-colors duration-200">
         <aside
+          data-tour="sidebar"
+          aria-label="Menú lateral de navegación"
           className={`${
             sidebarOpen ? "w-48" : "w-14"
-          } bg-transparent flex flex-col py-2.5 px-2 gap-1.5 shrink-0 transition-[width,background-color] duration-200 overflow-hidden`}
+          } bg-transparent flex flex-col pt-2.5 ${
+            liveBarDock ? "pb-3" : "pb-[74px]"
+          } px-2 gap-1.5 shrink-0 transition-[width,background-color,padding] duration-200 overflow-hidden`}
         >
-          <nav className="flex flex-col gap-1.5 overflow-y-auto">
+          <nav aria-label="Módulos principales" className="flex flex-col gap-1.5 overflow-y-auto">
             {mainNavItems.map((item) => {
               const active = activeTab === item.id;
               const isLiveOnProjector =
@@ -1155,6 +1345,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   <TooltipTrigger asChild>
                     <button
                       type="button"
+                      aria-current={active ? "page" : undefined}
                       onClick={() => setActiveTab(item.id)}
                       className={`relative h-10 rounded-xl flex items-center transition-all duration-200 ease-out ${
                         sidebarOpen ? "px-3 gap-2.5 justify-start" : "justify-center px-0"
@@ -1266,12 +1457,98 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         </aside>
 
         <main
-          className={`flex-1 h-full overflow-hidden relative bg-shell-gradient transition-all duration-200 ${
+          id="main-content"
+          tabIndex={-1}
+          aria-label="Contenido principal"
+          className={`flex-1 h-full overflow-hidden relative flex flex-col bg-shell-gradient transition-all duration-200 focus:outline-none ${
             navSolidBackground
               ? "bg-background rounded-tl-2xl border-t border-l border-border/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]"
               : "bg-[hsl(var(--workspace-surface))] bg-workspace-surface rounded-tl-3xl border-t border-l border-border/50"
           }`}
         >
+          {/* Responsive shadcn/ui Breadcrumb bar across all screens */}
+          <div className="shrink-0 px-6 pt-3.5 pb-0.5">
+            <PageContainer>
+              {(() => {
+                const isCatalogTab = [
+                  "authors",
+                  "tags",
+                  "languages",
+                  "songTypes",
+                  "musicGenres",
+                  "sources",
+                ].includes(activeTab);
+                const subLabel =
+                  breadcrumbSubLabel && breadcrumbSubLabel.tab === activeTab
+                    ? breadcrumbSubLabel.label
+                    : null;
+                const currentTabLabel =
+                  activeTab === "alerts" ? "Alertas y Media" : TAB_LABELS[activeTab];
+
+                return (
+                  <Breadcrumb>
+                    <BreadcrumbList>
+                      <BreadcrumbItem>
+                        {activeTab === "dashboard" ? (
+                          <BreadcrumbPage className="inline-flex items-center gap-1.5">
+                            <Home className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <span>Inicio</span>
+                          </BreadcrumbPage>
+                        ) : (
+                          <BreadcrumbLink onClick={() => setActiveTab("dashboard")}>
+                            <Home className="h-3.5 w-3.5 shrink-0" />
+                            <span>Inicio</span>
+                          </BreadcrumbLink>
+                        )}
+                      </BreadcrumbItem>
+
+                      {activeTab !== "dashboard" && isCatalogTab && (
+                        <>
+                          <BreadcrumbSeparator />
+                          <BreadcrumbItem className="hidden sm:inline-flex">
+                            <span className="text-muted-foreground">Catálogos</span>
+                          </BreadcrumbItem>
+                          <BreadcrumbItem className="sm:hidden">
+                            <BreadcrumbEllipsis />
+                          </BreadcrumbItem>
+                          <BreadcrumbSeparator />
+                          <BreadcrumbItem>
+                            <BreadcrumbPage>{currentTabLabel}</BreadcrumbPage>
+                          </BreadcrumbItem>
+                        </>
+                      )}
+
+                      {activeTab !== "dashboard" && !isCatalogTab && (
+                        <>
+                          <BreadcrumbSeparator />
+                          {subLabel ? (
+                            <>
+                              <BreadcrumbItem className="hidden sm:inline-flex">
+                                <span className="text-muted-foreground">{currentTabLabel}</span>
+                              </BreadcrumbItem>
+                              <BreadcrumbItem className="sm:hidden">
+                                <BreadcrumbEllipsis />
+                              </BreadcrumbItem>
+                              <BreadcrumbSeparator />
+                              <BreadcrumbItem>
+                                <BreadcrumbPage>{subLabel}</BreadcrumbPage>
+                              </BreadcrumbItem>
+                            </>
+                          ) : (
+                            <BreadcrumbItem>
+                              <BreadcrumbPage>{currentTabLabel}</BreadcrumbPage>
+                            </BreadcrumbItem>
+                          )}
+                        </>
+                      )}
+                    </BreadcrumbList>
+                  </Breadcrumb>
+                );
+              })()}
+            </PageContainer>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-hidden">
           {activeTab === "dashboard" && (
             <DashboardWorkspace
               onToggleProjector={() => void handleToggleProjector()}
@@ -1295,26 +1572,34 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           {activeTab === "tags" && canManageCatalogs && <CatalogWorkspace kind="tags" />}
           {activeTab === "languages" && canManageCatalogs && <CatalogWorkspace kind="languages" />}
           {activeTab === "songTypes" && canManageCatalogs && <CatalogWorkspace kind="songTypes" />}
+          {activeTab === "musicGenres" && canManageCatalogs && <CatalogWorkspace kind="musicGenres" />}
           {activeTab === "sources" && isAdmin && <SourcesWorkspace />}
           {activeTab === "settings" && <SettingsWorkspace />}
+          </div>
         </main>
-      </div>
 
-      {/* FIXED BOTTOM LIVE PLAYER BAR (always linked to External Projector & Stage Monitor) */}
-      <footer
-        className={`relative h-16 px-4 flex items-center justify-between gap-4 shrink-0 overflow-hidden transition-all duration-300 ${
-          liveBarGlass ? liveBarStyle.barClass : liveBarStyle.solidBarClass
-        }`}
-      >
+        {/* BOTTOM LIVE PLAYER BAR (Full-width or Floating Dock) */}
+        <footer
+          data-tour="live-bar"
+          aria-label="Barra de control de proyección en vivo"
+          className={`absolute z-30 flex items-center justify-between gap-4 shrink-0 overflow-hidden transition-all duration-300 ${
+            liveBarDock
+              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-3rem),940px)] h-14 px-4 rounded-2xl border border-white/25 shadow-2xl"
+              : "inset-x-0 bottom-0 h-16 px-4"
+          } ${liveBarGlass ? liveBarStyle.barClass : liveBarStyle.solidBarClass}`}
+        >
         {/* Subtle mirror top highlight sheen (only in Glass mode) */}
         {liveBarGlass && (
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent" />
         )}
-        {/* Live progress bar along the very top edge */}
-        {isLiveActive && slides.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-current/15">
+        {/* Slide completion progress bar along the very top edge */}
+        {activeProgress && (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-white/20"
+            title={`Progreso: ${activeProgress.current} / ${activeProgress.total} (${progressPct}%)`}
+          >
             <div
-              className="h-full bg-current/85 transition-all duration-300"
+              className="h-full bg-white/95 shadow-[0_0_8px_rgba(255,255,255,0.65)] transition-all duration-300 ease-out"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -1333,29 +1618,39 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             }
             className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 transition-colors enabled:hover:bg-white/10 disabled:cursor-default"
           >
-            <div
-              className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
-                (isLiveActive || hasMediaOverlay) && panicMode === "normal"
-                  ? "bg-white/20 shadow-inner"
-                  : "bg-white/10"
-              }`}
-            >
-              {hasMediaOverlay ? (
-                mediaOverlay?.kind === "youtube" ? (
-                  <Youtube className="h-5 w-5" />
+            {!hasMediaOverlay && isLiveActive && source === "song" ? (
+              <SongAvatar
+                title={songTitle || currentSlide?.title || "C"}
+                color={songTypeColor}
+                isMix={songIsMix}
+                size="md"
+                className="h-10 w-10 rounded-xl border border-white/25 shadow-md"
+              />
+            ) : (
+              <div
+                className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
+                  (isLiveActive || hasMediaOverlay) && panicMode === "normal"
+                    ? "bg-white/20 shadow-inner"
+                    : "bg-white/10"
+                }`}
+              >
+                {hasMediaOverlay ? (
+                  mediaOverlay?.kind === "youtube" ? (
+                    <Youtube className="h-5 w-5" />
+                  ) : (
+                    <Film className="h-5 w-5" />
+                  )
+                ) : !isLiveActive ? (
+                  <MonitorOff className="h-5 w-5 opacity-70" />
+                ) : source === "alert" ? (
+                  <Bell className="h-5 w-5" />
+                ) : source === "bible" ? (
+                  <BookOpen className="h-5 w-5" />
                 ) : (
-                  <Film className="h-5 w-5" />
-                )
-              ) : !isLiveActive ? (
-                <MonitorOff className="h-5 w-5 opacity-70" />
-              ) : source === "alert" ? (
-                <Bell className="h-5 w-5" />
-              ) : source === "bible" ? (
-                <BookOpen className="h-5 w-5" />
-              ) : (
-                <Music className="h-5 w-5" />
-              )}
-            </div>
+                  <Music className="h-5 w-5" />
+                )}
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span
@@ -1561,6 +1856,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     type="button"
                     onClick={() => updateMediaOverlay({ muted: !mediaOverlay.muted })}
                     aria-label={mediaOverlay.muted ? "Activar sonido" : "Silenciar video"}
+                    aria-pressed={mediaOverlay.muted}
                     className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 transition-all"
                   >
                     {mediaOverlay.muted ? (
@@ -1597,6 +1893,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <button
                 type="button"
                 aria-label="Negro total"
+                aria-pressed={panicMode === "blackout"}
                 onClick={() => togglePanicMode("blackout")}
                 className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
                   panicMode === "blackout"
@@ -1618,6 +1915,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <button
                 type="button"
                 aria-label="Ocultar letra / Solo fondo"
+                aria-pressed={panicMode === "clear_text"}
                 onClick={() => togglePanicMode("clear_text")}
                 className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
                   panicMode === "clear_text"
@@ -1639,6 +1937,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <button
                 type="button"
                 aria-label="Limpiar pantalla / Salvapantallas"
+                aria-pressed={panicMode === "screensaver"}
                 onClick={clearScreen}
                 className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
                   panicMode === "screensaver"
@@ -1748,7 +2047,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </TooltipContent>
           </Tooltip>
         </div>
-      </footer>
+        </footer>
+      </div>
 
       {/* Edit My Account Drawer (shadcn/ui Sheet) */}
       <Sheet open={accountModalOpen && Boolean(activeUser)} onOpenChange={setAccountModalOpen}>
@@ -1884,12 +2184,33 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         }}
         initialQuery={commandPaletteSeedQuery}
         onOpenLowerThird={() => {
+          setStageMessageOpen(false);
           setCountdownOpen(false);
           setLowerThirdOpen(true);
         }}
+        onOpenStageMessage={() => {
+          setLowerThirdOpen(false);
+          setCountdownOpen(false);
+          setStageMessageOpen(true);
+        }}
         onOpenCountdown={() => {
           setLowerThirdOpen(false);
+          setStageMessageOpen(false);
           setCountdownOpen(true);
+        }}
+        onOpenShortcutsGuide={() => setShortcutsGuideOpen(true)}
+      />
+      <ShortcutsGuideDialog
+        open={shortcutsGuideOpen}
+        onOpenChange={setShortcutsGuideOpen}
+        onOpenShortcutsSettings={() => openSettingsSection("shortcuts")}
+      />
+      <OnboardingTour
+        open={tourOpen}
+        userName={activeUser?.displayName}
+        onFinish={() => {
+          markTourCompleted(activeUser?.uuid);
+          setTourOpen(false);
         }}
       />
       <AboutLegalDialog open={aboutLegalOpen} onOpenChange={setAboutLegalOpen} />

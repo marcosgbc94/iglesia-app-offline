@@ -301,6 +301,30 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
         </>
       )}
 
+      {/* Private Operator -> Stage Message Banner (NEVER shown on main Projector) */}
+      {payload.stageMessage?.active && payload.stageMessage.text.trim() && (
+        <div
+          className={`relative z-30 rounded-xl border-2 border-emerald-400/75 bg-emerald-950/90 backdrop-blur-md text-white shadow-[0_6px_28px_rgba(16,185,129,0.35)] flex items-center gap-3 shrink-0 ${
+            compact ? "px-2.5 py-1.5" : "px-5 py-3.5"
+          }`}
+        >
+          <span
+            className={`rounded-full bg-emerald-400 text-slate-950 font-extrabold uppercase tracking-wider shrink-0 ${
+              compact ? "px-1.5 py-0.5 text-[8px]" : "px-2.5 py-1 text-xs"
+            }`}
+          >
+            Cabina
+          </span>
+          <p
+            className={`font-bold leading-snug break-words flex-1 ${
+              compact ? "text-[11px]" : "text-2xl"
+            }`}
+          >
+            {payload.stageMessage.text}
+          </p>
+        </div>
+      )}
+
       {/* Local Video / YouTube Media Overlay (always muted on Stage Monitor) */}
       {payload.mediaOverlay && panicMode === "normal" && (
         <MediaOverlayPlayer overlay={payload.mediaOverlay} visorTarget="stage" />

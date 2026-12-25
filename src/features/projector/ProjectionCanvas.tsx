@@ -428,87 +428,150 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
       )}
 
       {/* Screensaver Church Logo */}
-      {panicMode === "screensaver" && payload.screensaverLogo?.dataUrl && (
-        payload.screensaverLogo.position === "center" ? (
-          !payload.countdown?.active && (
-            <img
-              src={payload.screensaverLogo.dataUrl}
-              alt="Logo iglesia"
-              className="relative z-10 max-h-[38%] max-w-[50%] object-contain drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
-            />
-          )
-        ) : (
-          <img
-            src={payload.screensaverLogo.dataUrl}
-            alt="Logo iglesia"
-            className={`absolute z-10 max-h-[16%] max-w-[22%] object-contain opacity-90 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] ${
-              payload.screensaverLogo.position === "top-left"
-                ? "top-[4%] left-[4%]"
-                : "bottom-[4%] right-[4%]"
-            }`}
-          />
-        )
-      )}
+      {(() => {
+        const cd = payload.countdown;
+        const cdRemaining =
+          cd?.active && cd.mode !== "clock"
+            ? Math.max(0, Math.ceil((cd.targetEpochMs - countdownNow) / 1000))
+            : null;
+        const isCountdownHiddenOnFinish =
+          cd?.active &&
+          cd.mode !== "clock" &&
+          cdRemaining === 0 &&
+          cd.finishAction === "hide_to_screensaver";
+        const isCountdownVisible = Boolean(cd?.active && !isCountdownHiddenOnFinish);
 
-      {/* Screensaver Countdown Timer or Live Clock */}
-      {panicMode === "screensaver" && payload.countdown?.active && (() => {
-        const isClock = payload.countdown.mode === "clock";
-        let formatted: string;
-        if (isClock) {
-          const nowDate = new Date(countdownNow);
-          const showSecs = Boolean(payload.countdown.showSeconds);
-          const use24h = payload.countdown.use24Hour !== false;
-          formatted = new Intl.DateTimeFormat("es", {
-            hour: "2-digit",
-            minute: "2-digit",
-            ...(showSecs ? { second: "2-digit" } : {}),
-            hour12: !use24h,
-          }).format(nowDate);
-        } else {
-          const remainingSec = Math.max(
-            0,
-            Math.ceil((payload.countdown.targetEpochMs - countdownNow) / 1000)
-          );
-          const hrs = Math.floor(remainingSec / 3600);
-          const mins = Math.floor((remainingSec % 3600) / 60);
-          const secs = remainingSec % 60;
-          formatted =
-            hrs > 0
-              ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
-              : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-        }
-        const scale = dims.width / 1280;
         return (
-          <div className="relative z-10 flex flex-col items-center justify-center text-center px-8 projection-slide-fade">
-            {payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
-              <img
-                src={payload.screensaverLogo.dataUrl}
-                alt="Logo iglesia"
-                className="max-h-[22vh] max-w-[32%] object-contain mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
-              />
+          <>
+            {panicMode === "screensaver" && payload.screensaverLogo?.dataUrl && (
+              payload.screensaverLogo.position === "center" ? (
+                !isCountdownVisible && (
+                  <img
+                    src={payload.screensaverLogo.dataUrl}
+                    alt="Logo iglesia"
+                    className="relative z-10 max-h-[38%] max-w-[50%] object-contain drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
+                  />
+                )
+              ) : (
+                <img
+                  src={payload.screensaverLogo.dataUrl}
+                  alt="Logo iglesia"
+                  className={`absolute z-10 max-h-[16%] max-w-[22%] object-contain opacity-90 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] ${
+                    payload.screensaverLogo.position === "top-left"
+                      ? "top-[4%] left-[4%]"
+                      : "bottom-[4%] right-[4%]"
+                  }`}
+                />
+              )
             )}
-            {payload.countdown.label.trim() && (
-              <div
-                style={{
-                  color: style.accentColor,
-                  fontSize: `${Math.max(14, Math.round(36 * scale))}px`,
-                }}
-                className="font-semibold tracking-wide uppercase mb-2 drop-shadow-md"
-              >
-                {payload.countdown.label}
-              </div>
-            )}
-            <div
-              style={{
-                color: style.textColor,
-                fontSize: `${Math.max(28, Math.round(112 * scale))}px`,
-                textShadow: "0 4px 20px rgba(0,0,0,0.65)",
-              }}
-              className="font-bold tabular-nums tracking-wider leading-none"
-            >
-              {formatted}
-            </div>
-          </div>
+
+            {/* Screensaver Countdown Timer or Live Clock */}
+            {panicMode === "screensaver" && isCountdownVisible && cd && (() => {
+              const isClock = cd.mode === "clock";
+              const remainingSec = isClock ? 1 : (cdRemaining ?? 0);
+              const showFinishMessage =
+                !isClock && remainingSec === 0 && cd.finishAction === "show_message";
+
+              let formatted = "";
+              if (isClock) {
+                const nowDate = new Date(countdownNow);
+                const showSecs = Boolean(cd.showSeconds);
+                const use24h = cd.use24Hour !== false;
+                formatted = new Intl.DateTimeFormat("es", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  ...(showSecs ? { second: "2-digit" } : {}),
+                  hour12: !use24h,
+                }).format(nowDate);
+              } else {
+                const hrs = Math.floor(remainingSec / 3600);
+                const mins = Math.floor((remainingSec % 3600) / 60);
+                const secs = remainingSec % 60;
+                formatted =
+                  hrs > 0
+                    ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+                    : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+              }
+
+              const progressPct =
+                !isClock && cd.totalDurationMs && cd.totalDurationMs > 0
+                  ? Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        Math.round(
+                          ((cd.totalDurationMs - Math.max(0, cd.targetEpochMs - countdownNow)) /
+                            cd.totalDurationMs) *
+                            100
+                        )
+                      )
+                    )
+                  : null;
+
+              const scale = dims.width / 1280;
+              return (
+                <div className="relative z-10 flex flex-col items-center justify-center text-center px-8 projection-slide-fade max-w-[85%]">
+                  {payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
+                    <img
+                      src={payload.screensaverLogo.dataUrl}
+                      alt="Logo iglesia"
+                      className="max-h-[22vh] max-w-[32%] object-contain mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
+                    />
+                  )}
+                  {showFinishMessage ? (
+                    <div
+                      style={{
+                        color: style.textColor,
+                        fontSize: `${Math.max(22, Math.round(64 * scale))}px`,
+                        textShadow: "0 4px 20px rgba(0,0,0,0.65)",
+                      }}
+                      className="font-bold tracking-wide leading-tight"
+                    >
+                      {cd.finishMessage?.trim() || "¡Bienvenidos!"}
+                    </div>
+                  ) : (
+                    <>
+                      {cd.label.trim() && (
+                        <div
+                          style={{
+                            color: style.accentColor,
+                            fontSize: `${Math.max(14, Math.round(36 * scale))}px`,
+                          }}
+                          className="font-semibold tracking-wide uppercase mb-2 drop-shadow-md"
+                        >
+                          {cd.label}
+                        </div>
+                      )}
+                      <div
+                        style={{
+                          color: style.textColor,
+                          fontSize: `${Math.max(28, Math.round(112 * scale))}px`,
+                          textShadow: "0 4px 20px rgba(0,0,0,0.65)",
+                        }}
+                        className="font-bold tabular-nums tracking-wider leading-none"
+                      >
+                        {formatted}
+                      </div>
+                      {progressPct !== null && (
+                        <div
+                          className="mt-5 w-64 max-w-[60vw] h-1.5 rounded-full overflow-hidden bg-white/20"
+                          style={{ minWidth: `${Math.max(96, Math.round(280 * scale))}px` }}
+                        >
+                          <div
+                            className="h-full rounded-full transition-all duration-500 ease-linear"
+                            style={{
+                              width: `${progressPct}%`,
+                              backgroundColor: style.accentColor,
+                            }}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+          </>
         );
       })()}
 

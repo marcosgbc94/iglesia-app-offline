@@ -8,6 +8,8 @@
     --accent-primary-dark: 208 96% 56%;
     --accent-primary-fg-light: 0 0% 100%;
     --accent-primary-fg-dark: 0 0% 100%;
+    --accent-gradient: none;
+    --accent-gradient-glass: none;
 
     --background: 225 32% 95%;
     --workspace-surface: 225 35% 97%;
@@ -131,7 +133,7 @@
 
 @layer components {
   .page-shell {
-    @apply h-full w-full p-6 flex flex-col gap-5 overflow-hidden bg-transparent;
+    @apply h-full w-full pt-3 px-6 pb-[84px] flex flex-col gap-5 overflow-hidden bg-transparent;
   }
   .page-container {
     width: 100%;
@@ -205,6 +207,27 @@ html.no-card-gradients .bg-shell-gradient {
 
 html.no-card-gradients .card-glow-orb {
   display: none !important;
+}
+
+/* Hybrid gradient accent theme: applies linear-gradient to filled primary surfaces
+   while keeping solid --primary for text, icons, borders, and focus rings */
+html[data-accent-gradient="true"] .bg-primary,
+html[data-accent-gradient="true"] [data-state="checked"].data-\[state\=checked\]\:bg-primary {
+  background-image: var(--accent-gradient);
+  background-origin: border-box;
+}
+
+html[data-accent-gradient="true"] button.bg-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+html[data-accent-gradient="true"] .live-bar-accent-glass {
+  background-color: transparent;
+  background-image: var(--accent-gradient-glass);
+}
+
+html[data-accent-gradient="true"] .live-bar-accent-solid {
+  background-image: var(--accent-gradient);
 }
 
 /* Dynamic alpha scroll-fade masks (applied only when content actually overflows) */

@@ -61,6 +61,18 @@ pub struct Tag {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MusicGenre {
+    pub uuid: String,
+    pub name: String,
+    pub active: bool,
+    pub song_count: i64,
+    pub deleted_at: Option<String>,
+    pub deleted_by_name: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectorPreferences {
     pub user_uuid: String,
     pub is_church_default: bool,

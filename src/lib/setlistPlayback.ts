@@ -88,6 +88,8 @@ export async function projectSetlistSequenceItem(
         {
           songTitle: song.title,
           songTone: song.toneName,
+          songTypeColor: song.songTypeColor ?? null,
+          songIsMix: song.isMix,
           transposeSemitones: item.transposeSemitones,
           preserveSetlistPlayback: true,
         }

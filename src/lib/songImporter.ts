@@ -1,11 +1,11 @@
 import { hasChordTokens } from "@/lib/chordpro";
 import { splitTextIntoSlides } from "@/lib/slideEditorParser";
-import type { SongSlideInput } from "@/types/models";
+import type { SongSlideInput, SongSummary } from "@/types/models";
 
 export interface ParsedImportedSong {
   id: string;
   fileName: string;
-  format: "txt" | "chordpro" | "openlyrics";
+  format: "txt" | "chordpro" | "openlyrics" | "holyrics";
   title: string;
   authors: string[];
   toneName: string | null;
@@ -17,6 +17,7 @@ export interface ParsedImportedSong {
 function cleanFileNameTitle(fileName: string): string {
   return fileName
     .replace(/\.[^.]+$/, "")
+    .replace(/^\d+\s*[-_.]\s*/, "")
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -203,12 +204,56 @@ function parsePlainTextSong(
   const normalized = content.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
   const lines = normalized.split("\n");
   let title = cleanFileNameTitle(fileName);
+  const authors: string[] = [];
+  let toneName: string | null = null;
+  let copyright: string | null = null;
+  let ccliSong: string | null = null;
   let bodyStart = 0;
 
-  const explicitTitle = lines[0]?.match(/^(?:t[ií]tulo|title)\s*:\s*(.+)$/i);
-  if (explicitTitle) {
-    title = explicitTitle[1].trim();
-    bodyStart = 1;
+  // Parse optional metadata header lines at top of .txt
+  while (bodyStart < Math.min(lines.length, 8)) {
+    const raw = lines[bodyStart]?.trim() ?? "";
+    if (!raw) {
+      if (bodyStart > 0) {
+        bodyStart += 1;
+        break;
+      }
+      bodyStart += 1;
+      continue;
+    }
+    const titleMatch = raw.match(/^(?:t[ií]tulo|title)\s*:\s*(.+)$/i);
+    if (titleMatch) {
+      title = titleMatch[1].trim();
+      bodyStart += 1;
+      continue;
+    }
+    const authorMatch = raw.match(/^(?:autor(?:es)?|artista|author|artist)\s*:\s*(.+)$/i);
+    if (authorMatch) {
+      for (const a of authorMatch[1].split(/[,;/]/).map((s) => s.trim()).filter(Boolean)) {
+        if (!authors.includes(a)) authors.push(a);
+      }
+      bodyStart += 1;
+      continue;
+    }
+    const toneMatch = raw.match(/^(?:tono|tonalidad|key)\s*:\s*(.+)$/i);
+    if (toneMatch) {
+      toneName = toneMatch[1].trim() || null;
+      bodyStart += 1;
+      continue;
+    }
+    const ccliMatch = raw.match(/^ccli\s*(?:#|n[°o]\.?)?\s*:\s*(.+)$/i);
+    if (ccliMatch) {
+      ccliSong = ccliMatch[1].trim() || null;
+      bodyStart += 1;
+      continue;
+    }
+    const copyMatch = raw.match(/^(?:copyright|derechos)\s*:\s*(.+)$/i);
+    if (copyMatch) {
+      copyright = copyMatch[1].trim() || null;
+      bodyStart += 1;
+      continue;
+    }
+    break;
   }
 
   const body = lines.slice(bodyStart).join("\n").trim();
@@ -219,10 +264,10 @@ function parsePlainTextSong(
     fileName,
     format: "txt",
     title: title || "Canción sin título",
-    authors: [],
-    toneName: null,
-    copyright: null,
-    ccliSong: null,
+    authors,
+    toneName,
+    copyright,
+    ccliSong,
     slides: parsedSlides.map((s, idx) => ({
       sortOrder: idx + 1,
       section: s.section,
@@ -233,6 +278,167 @@ function parsePlainTextSong(
       tone: null,
     })),
   };
+}
+
+function parseHolyricsSongObject(
+  fileName: string,
+  obj: Record<string, unknown>,
+  maxCharsPerLine?: number
+): ParsedImportedSong | null {
+  const titleRaw =
+    (typeof obj.title === "string" && obj.title.trim()) ||
+    (typeof obj.titulo === "string" && obj.titulo.trim()) ||
+    (typeof obj.name === "string" && obj.name.trim()) ||
+    "";
+
+  const authors: string[] = [];
+  const rawAuthor = obj.artist ?? obj.author ?? obj.autor ?? obj.compositor;
+  if (typeof rawAuthor === "string" && rawAuthor.trim()) {
+    for (const a of rawAuthor.split(/[,;/]/).map((s) => s.trim()).filter(Boolean)) {
+      if (!authors.includes(a)) authors.push(a);
+    }
+  } else if (Array.isArray(rawAuthor)) {
+    for (const item of rawAuthor) {
+      if (typeof item === "string" && item.trim() && !authors.includes(item.trim())) {
+        authors.push(item.trim());
+      }
+    }
+  }
+
+  const toneRaw = obj.tone ?? obj.key ?? obj.tono;
+  const toneName = typeof toneRaw === "string" && toneRaw.trim() ? toneRaw.trim() : null;
+  const copyRaw = obj.copyright;
+  const copyright = typeof copyRaw === "string" && copyRaw.trim() ? copyRaw.trim() : null;
+  const ccliRaw = obj.ccli ?? obj.ccli_number ?? obj.ccliSong;
+  const ccliSong =
+    typeof ccliRaw === "string" || typeof ccliRaw === "number"
+      ? String(ccliRaw).trim() || null
+      : null;
+
+  const slides: SongSlideInput[] = [];
+  let sortIdx = 0;
+
+  if (Array.isArray(obj.lyrics)) {
+    for (const entry of obj.lyrics) {
+      if (!entry || typeof entry !== "object") continue;
+      const rec = entry as Record<string, unknown>;
+      const rawText =
+        typeof rec.text === "string"
+          ? rec.text
+          : typeof rec.texto === "string"
+            ? rec.texto
+            : "";
+      const desc =
+        typeof rec.description === "string" && rec.description.trim()
+          ? rec.description.trim()
+          : typeof rec.section === "string" && rec.section.trim()
+            ? rec.section.trim()
+            : `Estrofa ${sortIdx + 1}`;
+      if (!rawText.trim()) continue;
+      const parts = splitTextIntoSlides(rawText, {
+        defaultSection: desc,
+        maxCharsPerLine,
+      });
+      for (const p of parts) {
+        sortIdx += 1;
+        slides.push({
+          sortOrder: sortIdx,
+          section: p.section || desc,
+          text: p.text,
+          chordText: hasChordTokens(p.text) ? p.text : null,
+          durationSeconds: null,
+          mixTitle: null,
+          tone: null,
+        });
+      }
+    }
+  } else if (typeof obj.lyrics === "string" && obj.lyrics.trim()) {
+    const parts = splitTextIntoSlides(obj.lyrics, { maxCharsPerLine });
+    for (const p of parts) {
+      sortIdx += 1;
+      slides.push({
+        sortOrder: sortIdx,
+        section: p.section,
+        text: p.text,
+        chordText: hasChordTokens(p.text) ? p.text : null,
+        durationSeconds: null,
+        mixTitle: null,
+        tone: null,
+      });
+    }
+  } else if (typeof obj.text === "string" && obj.text.trim()) {
+    const parts = splitTextIntoSlides(obj.text, { maxCharsPerLine });
+    for (const p of parts) {
+      sortIdx += 1;
+      slides.push({
+        sortOrder: sortIdx,
+        section: p.section,
+        text: p.text,
+        chordText: hasChordTokens(p.text) ? p.text : null,
+        durationSeconds: null,
+        mixTitle: null,
+        tone: null,
+      });
+    }
+  }
+
+  if (slides.length === 0) return null;
+
+  return {
+    id: crypto.randomUUID(),
+    fileName,
+    format: "holyrics",
+    title: titleRaw || cleanFileNameTitle(fileName) || "Canción sin título",
+    authors,
+    toneName,
+    copyright,
+    ccliSong,
+    slides,
+  };
+}
+
+function parseHolyricsJson(
+  fileName: string,
+  content: string,
+  maxCharsPerLine?: number
+): ParsedImportedSong[] {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    const list: unknown[] = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === "object" && Array.isArray((parsed as Record<string, unknown>).songs)
+        ? ((parsed as Record<string, unknown>).songs as unknown[])
+        : [parsed];
+
+    const out: ParsedImportedSong[] = [];
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const song = parseHolyricsSongObject(fileName, item as Record<string, unknown>, maxCharsPerLine);
+      if (song) out.push(song);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Parses a `.txt`, `.cho`/`.chordpro`, OpenLyrics `.xml`, or Holyrics `.json` file
+ * into one or more structured songs ready to save.
+ */
+export function parseSongFilesContent(
+  fileName: string,
+  content: string,
+  maxCharsPerLine?: number
+): ParsedImportedSong[] {
+  const lower = fileName.toLowerCase();
+  const trimmed = content.trim();
+  if (lower.endsWith(".json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    const jsonSongs = parseHolyricsJson(fileName, content, maxCharsPerLine);
+    if (jsonSongs.length > 0) return jsonSongs;
+  }
+  const single = parseSongFile(fileName, content, maxCharsPerLine);
+  return single.slides.length > 0 ? [single] : [];
 }
 
 /**
@@ -258,4 +464,77 @@ export function parseSongFile(
     return parseChordProSong(fileName, content, maxCharsPerLine);
   }
   return parsePlainTextSong(fileName, content, maxCharsPerLine);
+}
+
+export interface DuplicateSongGroup {
+  id: string;
+  reason: "exact" | "similar";
+  similarityPct: number;
+  songs: SongSummary[];
+}
+
+function diceSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
+  if (a.length < 2 || b.length < 2) return 0;
+  const bigramsA = new Map<string, number>();
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    bigramsA.set(bg, (bigramsA.get(bg) ?? 0) + 1);
+  }
+  let intersection = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const bg = b.slice(i, i + 2);
+    const count = bigramsA.get(bg) ?? 0;
+    if (count > 0) {
+      bigramsA.set(bg, count - 1);
+      intersection += 1;
+    }
+  }
+  return (2 * intersection) / (a.length - 1 + (b.length - 1));
+}
+
+/**
+ * Finds groups of active songs with identical or highly similar normalized titles,
+ * skipping pairs that are already linked under the same `versionGroupUuid`.
+ */
+export function findDuplicateSongGroups(songs: SongSummary[]): DuplicateSongGroup[] {
+  const activeSongs = songs.filter((s) => s.active);
+  const keys = activeSongs.map((s) => normalizeSongTitleKey(s.title));
+  const visited = new Set<number>();
+  const groups: DuplicateSongGroup[] = [];
+
+  for (let i = 0; i < activeSongs.length; i++) {
+    if (visited.has(i) || !keys[i]) continue;
+    const base = activeSongs[i];
+    const baseKey = keys[i];
+    const cluster: number[] = [i];
+    let minSim = 1;
+
+    for (let j = i + 1; j < activeSongs.length; j++) {
+      if (visited.has(j) || !keys[j]) continue;
+      const cand = activeSongs[j];
+      // Skip if already explicitly linked as versions of the same song
+      if (base.versionGroupUuid && base.versionGroupUuid === cand.versionGroupUuid) {
+        continue;
+      }
+      const candKey = keys[j];
+      const sim = baseKey === candKey ? 1 : diceSimilarity(baseKey, candKey);
+      if (sim >= 0.84) {
+        cluster.push(j);
+        if (sim < minSim) minSim = sim;
+      }
+    }
+
+    if (cluster.length >= 2) {
+      for (const idx of cluster) visited.add(idx);
+      groups.push({
+        id: `dup-${base.uuid}`,
+        reason: minSim >= 0.999 ? "exact" : "similar",
+        similarityPct: Math.round(minSim * 100),
+        songs: cluster.map((idx) => activeSongs[idx]),
+      });
+    }
+  }
+
+  return groups.sort((a, b) => b.similarityPct - a.similarityPct);
 }

@@ -1,9 +1,64 @@
+use crate::db::factory_defaults::{
+    factory_reset_database, get_factory_defaults_manifest as build_factory_defaults_manifest,
+    FactoryDefaultsManifest, FactoryResetResult,
+};
 use crate::error::AppResult;
-use crate::services::backup_service;
+use crate::services::backup_service::{self, AutoBackupStatus};
 use crate::state::AppState;
 use crate::sync::{self, SyncStatusSummary};
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{AppHandle, State};
+
+#[tauri::command]
+pub fn check_and_run_auto_backup(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
+    state.with_db(|conn| {
+        backup_service::run_auto_backup_if_due(
+            conn,
+            &state.db_path,
+            &state.bibles_dir,
+            &state.default_media_dir,
+            false,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn get_auto_backup_status(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
+    state.with_db(|conn| backup_service::get_auto_backup_status(conn, &state.db_path))
+}
+
+#[tauri::command]
+pub fn run_auto_backup_now(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
+    state.with_admin(|conn, admin| {
+        let media_dir = state.resolve_media_dir(conn, &admin.uuid);
+        backup_service::run_auto_backup_if_due(
+            conn,
+            &state.db_path,
+            &state.bibles_dir,
+            &media_dir,
+            true,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn open_auto_backups_folder(state: State<'_, AppState>) -> AppResult<()> {
+    let dir = backup_service::resolve_auto_backups_dir(&state.db_path);
+    std::fs::create_dir_all(&dir)?;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(&dir).spawn()?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer").arg(&dir).spawn()?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open").arg(&dir).spawn()?;
+    }
+    Ok(())
+}
 
 #[tauri::command]
 pub fn export_backup(
@@ -49,4 +104,40 @@ pub fn check_database_integrity(state: State<'_, AppState>) -> AppResult<String>
             conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         Ok(result)
     })
+}
+
+#[tauri::command]
+pub fn get_factory_defaults_manifest(
+    state: State<'_, AppState>,
+) -> AppResult<FactoryDefaultsManifest> {
+    state.with_admin(|_, _| Ok(build_factory_defaults_manifest()))
+}
+
+#[tauri::command]
+pub fn factory_reset_system(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    admin_password: String,
+    recovery_code: String,
+) -> AppResult<FactoryResetResult> {
+    let result = state.with_admin(|conn, admin| {
+        let logs_dir = state.resolve_logs_dir(conn);
+        factory_reset_database(
+            conn,
+            &state.db_path,
+            &logs_dir,
+            admin,
+            &admin_password,
+            &recovery_code,
+        )
+    })?;
+
+    // Clear active session and close secondary display windows cleanly
+    if let Ok(mut active) = state.active_user.lock() {
+        *active = None;
+    }
+    let _ = crate::windows::close_display_window(&app, "projector");
+    let _ = crate::windows::close_display_window(&app, "stage");
+
+    Ok(result)
 }

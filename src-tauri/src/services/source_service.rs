@@ -11,9 +11,8 @@ pub const DEFAULT_HYMNAL_SOURCE_UUID: &str = "source-default-hymnal";
 pub const DEFAULT_PAGE_FIELD_UUID: &str = "field-default-page";
 pub const DEFAULT_NUMBER_FIELD_UUID: &str = "field-default-number";
 
-/// Ensures `fuentes_cancion`, `fuente_campos`, and `cancion_fuentes` exist,
-/// seeds the default "Himnario Impreso" source (Página + Número), and backfills
-/// any existing songs that have `pagina` or `numero` into `cancion_fuentes`.
+/// Ensures `fuentes_cancion`, `fuente_campos`, and `cancion_fuentes` exist.
+/// Does NOT seed any default physical hymnal source so each church creates only the sources it uses.
 pub fn ensure_song_sources_tables_and_seed(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
         r#"
@@ -66,33 +65,8 @@ pub fn ensure_song_sources_tables_and_seed(conn: &Connection) -> AppResult<()> {
     );
 
     let now = Utc::now().to_rfc3339();
-    let total_sources: i64 =
-        conn.query_row("SELECT COUNT(1) FROM fuentes_cancion", [], |r| r.get(0))?;
-    if total_sources == 0 {
-        conn.execute(
-            r#"
-            INSERT OR IGNORE INTO fuentes_cancion (uuid, nombre, tipo, url_base, activo, eliminado, actualizado_en)
-            VALUES (?1, 'Himnario Impreso', 'fisica', NULL, 1, 0, ?2)
-            "#,
-            params![DEFAULT_HYMNAL_SOURCE_UUID, &now],
-        )?;
-        conn.execute(
-            r#"
-            INSERT OR IGNORE INTO fuente_campos (uuid, fuente_uuid, nombre, tipo_dato, orden, es_buscable, mostrar_en_listado)
-            VALUES (?1, ?2, 'Página', 'number', 1, 1, 1)
-            "#,
-            params![DEFAULT_PAGE_FIELD_UUID, DEFAULT_HYMNAL_SOURCE_UUID],
-        )?;
-        conn.execute(
-            r#"
-            INSERT OR IGNORE INTO fuente_campos (uuid, fuente_uuid, nombre, tipo_dato, orden, es_buscable, mostrar_en_listado)
-            VALUES (?1, ?2, 'Número', 'number', 2, 1, 1)
-            "#,
-            params![DEFAULT_NUMBER_FIELD_UUID, DEFAULT_HYMNAL_SOURCE_UUID],
-        )?;
-    }
 
-    // Backfill existing songs that have legacy `pagina` or `numero` but no `cancion_fuentes` link yet
+    // Backfill existing songs that have legacy `pagina` or `numero` ONLY if a legacy default source already exists
     let default_exists: i64 = conn.query_row(
         "SELECT COUNT(1) FROM fuentes_cancion WHERE uuid = ?1",
         params![DEFAULT_HYMNAL_SOURCE_UUID],
@@ -712,12 +686,10 @@ mod tests {
     }
 
     #[test]
-    fn seeds_default_hymnal_source_and_enforces_admin_only_crud() {
+    fn starts_without_default_sources_and_enforces_admin_only_crud() {
         let conn = DatabaseManager::in_memory().open_and_migrate().unwrap();
         let initial = list_song_sources(&conn, true, false).unwrap();
-        assert_eq!(initial.len(), 1);
-        assert_eq!(initial[0].name, "Himnario Impreso");
-        assert_eq!(initial[0].fields.len(), 2);
+        assert_eq!(initial.len(), 0);
 
         let editor = mock_editor();
         assert!(save_song_source(
@@ -761,7 +733,7 @@ mod tests {
         assert!(!created.fields[0].show_in_list);
 
         delete_song_source(&conn, &admin, &created.uuid).unwrap();
-        assert_eq!(list_song_sources(&conn, true, false).unwrap().len(), 1);
+        assert_eq!(list_song_sources(&conn, true, false).unwrap().len(), 0);
     }
 
     #[test]
@@ -776,8 +748,36 @@ mod tests {
             params![&admin.uuid, &admin.username, &admin.display_name, &admin.updated_at],
         )
         .unwrap();
-        let sources = list_song_sources(&conn, true, false).unwrap();
-        let hymnal = &sources[0];
+        let hymnal = save_song_source(
+            &conn,
+            &admin,
+            SongSourceInput {
+                uuid: None,
+                name: "Himnario Impreso".to_string(),
+                kind: "fisica".to_string(),
+                base_url: None,
+                active: true,
+                fields: vec![
+                    SongSourceFieldInput {
+                        uuid: None,
+                        name: "Página".to_string(),
+                        data_type: "number".to_string(),
+                        sort_order: 1,
+                        searchable: true,
+                        show_in_list: true,
+                    },
+                    SongSourceFieldInput {
+                        uuid: None,
+                        name: "Número".to_string(),
+                        data_type: "number".to_string(),
+                        sort_order: 2,
+                        searchable: true,
+                        show_in_list: true,
+                    },
+                ],
+            },
+        )
+        .unwrap();
         let page_field = hymnal.fields.iter().find(|f| f.name == "Página").unwrap();
         let num_field = hymnal.fields.iter().find(|f| f.name == "Número").unwrap();
 
@@ -792,9 +792,16 @@ mod tests {
                 uuid: None,
                 code: Some("S0001".to_string()),
                 title: "Cántico de Prueba".to_string(),
+                alt_title: None,
                 song_type_uuid: None,
+                music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
+                year: None,
+                album: None,
+                version_label: None,
+                version_group_uuid: None,
+                linked_version_song_uuid: None,
                 number: Some("994".to_string()),
                 page: Some("887".to_string()),
                 notes: None,
@@ -837,6 +844,7 @@ mod tests {
             SongFilter {
                 query: Some("887".to_string()),
                 song_type_uuid: None,
+                music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
                 tag_uuid: None,
@@ -854,6 +862,7 @@ mod tests {
             SongFilter {
                 query: Some("994".to_string()),
                 song_type_uuid: None,
+                music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
                 tag_uuid: None,
@@ -904,6 +913,7 @@ mod tests {
             SongFilter {
                 query: Some("887".to_string()),
                 song_type_uuid: None,
+                music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
                 tag_uuid: None,
@@ -921,6 +931,7 @@ mod tests {
             SongFilter {
                 query: Some("994".to_string()),
                 song_type_uuid: None,
+                music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
                 tag_uuid: None,
@@ -939,6 +950,7 @@ mod tests {
             SongFilter {
                 query: Some("Cántico".to_string()),
                 song_type_uuid: None,
+                music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
                 tag_uuid: None,

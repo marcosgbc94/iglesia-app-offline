@@ -62,10 +62,12 @@ const ROUND_ICON_TONE_ACTIVE: Record<NonNullable<RoundIconButtonProps["tone"]>, 
 
 const RoundIconButton = React.forwardRef<HTMLButtonElement, RoundIconButtonProps>(
   ({ className, size = "md", active = false, tone = "default", type = "button", ...props }, ref) => {
+    const resolvedAriaLabel = props["aria-label"] ?? props.title;
     return (
       <button
         ref={ref}
         type={type}
+        aria-label={resolvedAriaLabel}
         className={cn(
           "relative rounded-full inline-flex items-center justify-center shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30 disabled:pointer-events-none",
           size === "sm" ? "h-7 w-7" : "h-8 w-8",

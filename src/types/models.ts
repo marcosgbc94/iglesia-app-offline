@@ -87,6 +87,25 @@ export interface Tag {
   updatedAt: string;
 }
 
+export interface MusicGenre {
+  uuid: string;
+  name: string;
+  active: boolean;
+  songCount: number;
+  deletedAt?: string | null;
+  deletedByName?: string | null;
+  updatedAt: string;
+}
+
+export interface RelatedSongVersion {
+  uuid: string;
+  title: string;
+  versionLabel?: string | null;
+  toneName?: string | null;
+  year?: number | null;
+  album?: string | null;
+}
+
 export interface SongSlide {
   uuid: string;
   songUuid: string;
@@ -173,13 +192,21 @@ export interface Song {
   uuid: string;
   code?: string | null;
   title: string;
+  altTitle?: string | null;
   songTypeUuid?: string | null;
   songTypeName?: string | null;
   songTypeColor?: string | null;
+  musicGenreUuid?: string | null;
+  musicGenreName?: string | null;
   languageUuid?: string | null;
   languageName?: string | null;
   toneId?: number | null;
   toneName?: string | null;
+  year?: number | null;
+  album?: string | null;
+  versionLabel?: string | null;
+  versionGroupUuid?: string | null;
+  relatedVersions?: RelatedSongVersion[];
   number?: string | null;
   page?: string | null;
   notes?: string | null;
@@ -220,12 +247,20 @@ export interface SongSummary {
   uuid: string;
   code?: string | null;
   title: string;
+  altTitle?: string | null;
   songTypeUuid?: string | null;
   songTypeName?: string | null;
   songTypeColor?: string | null;
+  musicGenreUuid?: string | null;
+  musicGenreName?: string | null;
   languageUuid?: string | null;
   toneId?: number | null;
   toneName?: string | null;
+  year?: number | null;
+  album?: string | null;
+  versionLabel?: string | null;
+  versionGroupUuid?: string | null;
+  versionCount?: number;
   number?: string | null;
   page?: string | null;
   isMix: boolean;
@@ -246,6 +281,7 @@ export interface SongSummary {
 export interface SongFilter {
   query?: string;
   songTypeUuid?: string;
+  musicGenreUuid?: string;
   languageUuid?: string;
   toneId?: number;
   tagUuid?: string;
@@ -269,9 +305,16 @@ export interface SongInput {
   uuid?: string;
   code?: string | null;
   title: string;
+  altTitle?: string | null;
   songTypeUuid?: string | null;
+  musicGenreUuid?: string | null;
   languageUuid?: string | null;
   toneId?: number | null;
+  year?: number | null;
+  album?: string | null;
+  versionLabel?: string | null;
+  versionGroupUuid?: string | null;
+  linkedVersionSongUuid?: string | null;
   number?: string | null;
   page?: string | null;
   notes?: string | null;
@@ -399,7 +442,13 @@ export type LiveBarStyleId =
   | "violet_glass"
   | "emerald_glass"
   | "amber_glass"
-  | "accent_glass";
+  | "accent_glass"
+  | "aurora_gradient"
+  | "sunset_gradient"
+  | "ocean_gradient"
+  | "royal_gradient"
+  | "dawn_gradient"
+  | "crimson_night_gradient";
 
 export interface ProjectorPreferences {
   userUuid: string;
@@ -600,6 +649,14 @@ export interface LiveLowerThird {
   active: boolean;
 }
 
+export interface LiveStageMessage {
+  text: string;
+  active: boolean;
+  sentAtEpochMs?: number;
+}
+
+export type CountdownFinishAction = "show_message" | "hide_to_screensaver" | "keep_zero";
+
 export interface LiveCountdown {
   mode?: "countdown" | "clock";
   label: string;
@@ -607,6 +664,21 @@ export interface LiveCountdown {
   active: boolean;
   showSeconds?: boolean;
   use24Hour?: boolean;
+  finishAction?: CountdownFinishAction;
+  finishMessage?: string;
+  totalDurationMs?: number;
+}
+
+export interface AutoBackupStatus {
+  enabled: boolean;
+  interval: "diario" | "semanal" | "mensual" | string;
+  retention: number;
+  directory: string;
+  lastBackupAt: string | null;
+  backupCount: number;
+  totalBytes: number;
+  latestFile: string | null;
+  ranNow?: boolean;
 }
 
 export interface LiveNextSetlistItem {
@@ -636,6 +708,7 @@ export interface LiveProjectionPayload {
   maxLinesPerSlide?: number;
   mediaOverlay?: LiveMediaOverlay | null;
   lowerThird?: LiveLowerThird | null;
+  stageMessage?: LiveStageMessage | null;
   countdown?: LiveCountdown | null;
   screensaverLogo?: LiveScreensaverLogo | null;
   nextSetlistItem?: LiveNextSetlistItem | null;
@@ -651,7 +724,8 @@ export interface LyricsApiSource {
   providerType: LyricsApiProviderType;
   baseUrl: string;
   searchPath: string;
-  apiKey?: string | null;
+  hasApiKey: boolean;
+  apiKeyMasked?: string | null;
   authHeader?: string | null;
   authPrefix?: string | null;
   timeoutSeconds: number;
@@ -671,6 +745,7 @@ export interface SaveLyricsApiSourceInput {
   baseUrl: string;
   searchPath: string;
   apiKey?: string | null;
+  clearApiKey?: boolean;
   authHeader?: string | null;
   authPrefix?: string | null;
   timeoutSeconds?: number;
@@ -706,4 +781,45 @@ export interface LyricsApiTestResult {
   latencyMs: number;
   sampleCount: number;
   message: string;
+}
+
+export interface CcliReportRow {
+  songUuid: string;
+  ccliSong?: string | null;
+  title: string;
+  altTitle?: string | null;
+  authors: string;
+  copyright?: string | null;
+  publicDomain: boolean;
+  album?: string | null;
+  year?: number | null;
+  usagesInPeriod: number;
+  lastUsedDate?: string | null;
+}
+
+export interface CcliReport {
+  churchName: string;
+  churchCcliNumber?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  totalSongs: number;
+  totalUsages: number;
+  songsWithCcli: number;
+  rows: CcliReportRow[];
+  csvContent: string;
+}
+
+export interface FactoryDefaultItem {
+  category: string;
+  label: string;
+  details: string;
+}
+
+export interface FactoryDefaultsManifest {
+  items: FactoryDefaultItem[];
+}
+
+export interface FactoryResetResult {
+  backupPath?: string | null;
+  restoredItems: FactoryDefaultItem[];
 }

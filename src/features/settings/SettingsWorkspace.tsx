@@ -1,17 +1,23 @@
 import React, { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Archive,
   AtSign,
   BookOpen,
   Building2,
+  Check,
   Church,
   Clock,
+  Copy,
+  Eye,
+  EyeOff,
   FolderOpen,
   Globe,
   HardDrive,
   Hash,
   Keyboard,
   KeyRound,
+  Loader2,
   Lock,
   MapPin,
   Monitor,
@@ -23,6 +29,7 @@ import {
   Shield,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   SquarePen,
   Trash2,
   Upload,
@@ -47,8 +54,12 @@ import {
   applyCardGradients,
   getSavedAccentPalette,
   getSavedCardGradients,
+  getSavedLiveBarDock,
   getSavedLiveBarGlass,
   getSavedNavSolidBackground,
+  saveChurchDefaultAccentPalette,
+  saveChurchDefaultCardGradients,
+  saveLiveBarDock,
   saveLiveBarGlass,
   saveNavSolidBackground,
   type AccentPaletteId,
@@ -86,6 +97,7 @@ import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
 import { LyricsApiSourcesPanel } from "@/features/settings/LyricsApiSourcesPanel";
+import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   DEFAULT_SHORTCUTS,
@@ -95,10 +107,15 @@ import {
   type ShortcutActionId,
 } from "@/stores/useShortcutsStore";
 import type {
+  AutoBackupStatus,
   BibleVersion,
+  FactoryDefaultItem,
   Language,
   MonitorDescriptor,
+  SongSummary,
+  SongType,
   SystemParameter,
+  Tone,
   User,
   UserRole,
 } from "@/types/models";
@@ -116,7 +133,7 @@ type SettingsSectionId =
   | "backups";
 
 export const SettingsWorkspace: React.FC = () => {
-  const { activeUser, church, setChurch } = useAppStore();
+  const { activeUser, church, setChurch, setSession } = useAppStore();
   const { preferences, setPreferences, slideTransition, setSlideTransition } = useProjectionStore();
   const {
     shortcuts,
@@ -159,12 +176,17 @@ export const SettingsWorkspace: React.FC = () => {
       setShortcutRecordingGlobal(false);
     };
   }, [recordingAction, setShortcutRecordingGlobal]);
-  const [accentPalette, setAccentPalette] = useState<AccentPaletteId>(() => getSavedAccentPalette());
+  const [accentPalette, setAccentPalette] = useState<AccentPaletteId>(() =>
+    getSavedAccentPalette(activeUser?.uuid)
+  );
   const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
+  const [liveBarDock, setLiveBarDock] = useState<boolean>(() => getSavedLiveBarDock());
   const [navSolidBackground, setNavSolidBackground] = useState<boolean>(() =>
     getSavedNavSolidBackground()
   );
-  const [cardGradients, setCardGradients] = useState<boolean>(() => getSavedCardGradients());
+  const [cardGradients, setCardGradients] = useState<boolean>(() =>
+    getSavedCardGradients(activeUser?.uuid)
+  );
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -175,9 +197,16 @@ export const SettingsWorkspace: React.FC = () => {
   const [paramSearch, setParamSearch] = useState("");
   const [savingParams, setSavingParams] = useState(false);
 
+  const [churchAdminPassInput, setChurchAdminPassInput] = useState("");
   const [churchPassInput, setChurchPassInput] = useState("");
   const [churchPassConfirm, setChurchPassConfirm] = useState("");
   const [includeMediaInBackup, setIncludeMediaInBackup] = useState(false);
+  const [autoBackupStatus, setAutoBackupStatus] = useState<AutoBackupStatus | null>(null);
+  const [runningAutoBackup, setRunningAutoBackup] = useState(false);
+  const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [batchExistingSongs, setBatchExistingSongs] = useState<SongSummary[]>([]);
+  const [batchTones, setBatchTones] = useState<Tone[]>([]);
+  const [batchSongTypes, setBatchSongTypes] = useState<SongType[]>([]);
   const [remoteStatus, setRemoteStatus] = useState<{
     running: boolean;
     port: number;
@@ -209,12 +238,22 @@ export const SettingsWorkspace: React.FC = () => {
     }
   };
 
+  const refreshAutoBackupStatus = async () => {
+    try {
+      const st = await api.getAutoBackupStatus();
+      setAutoBackupStatus(st);
+    } catch {
+      // ignore in non-tauri preview
+    }
+  };
+
   useEffect(() => {
     void api
       .getRemoteServerStatus()
       .then(setRemoteStatus)
       .catch(() => {});
     void refreshLogsInfo();
+    void refreshAutoBackupStatus();
   }, []);
 
   const [churchName, setChurchName] = useState(church?.name ?? "");
@@ -260,6 +299,91 @@ export const SettingsWorkspace: React.FC = () => {
   const [editBibleCopyright, setEditBibleCopyright] = useState("");
   const [editBibleActive, setEditBibleActive] = useState(true);
   const [savingBible, setSavingBible] = useState(false);
+
+  // Factory Reset modal state (Admin only, double secret verification)
+  const [factoryResetOpen, setFactoryResetOpen] = useState(false);
+  const [factoryManifest, setFactoryManifest] = useState<FactoryDefaultItem[]>([]);
+  const [factoryAdminPass, setFactoryAdminPass] = useState("");
+  const [factoryRecoveryCode, setFactoryRecoveryCode] = useState("");
+  const [showFactoryAdminPass, setShowFactoryAdminPass] = useState(false);
+  const [showFactoryRecovery, setShowFactoryRecovery] = useState(false);
+  const [resettingFactory, setResettingFactory] = useState(false);
+
+  // Regenerate Church Recovery Code modal (Admin only)
+  const [regenRecoveryOpen, setRegenRecoveryOpen] = useState(false);
+  const [regenAdminPass, setRegenAdminPass] = useState("");
+  const [showRegenAdminPass, setShowRegenAdminPass] = useState(false);
+  const [regeneratingRecovery, setRegeneratingRecovery] = useState(false);
+  const [generatedRecoveryCode, setGeneratedRecoveryCode] = useState<string | null>(null);
+
+  const openRegenRecoveryModal = () => {
+    setRegenAdminPass("");
+    setShowRegenAdminPass(false);
+    setGeneratedRecoveryCode(null);
+    setRegenRecoveryOpen(true);
+  };
+
+  const handleRegenerateRecoveryCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regenAdminPass) return;
+    setRegeneratingRecovery(true);
+    try {
+      const code = await api.regenerateRecoveryCode(regenAdminPass);
+      setGeneratedRecoveryCode(code);
+      setRegenAdminPass("");
+      notifySuccess(
+        "Nueva clave de recuperación generada",
+        "Guárdala en un lugar seguro. La clave anterior quedó invalidada."
+      );
+    } catch (err) {
+      showErrorDialog("No se pudo regenerar la clave", err);
+    } finally {
+      setRegeneratingRecovery(false);
+    }
+  };
+
+  const openFactoryResetModal = () => {
+    setFactoryAdminPass("");
+    setFactoryRecoveryCode("");
+    setShowFactoryAdminPass(false);
+    setShowFactoryRecovery(false);
+    setFactoryResetOpen(true);
+    void api
+      .getFactoryDefaultsManifest()
+      .then((res) => setFactoryManifest(res.items))
+      .catch(() => setFactoryManifest([]));
+  };
+
+  const handleConfirmFactoryReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!factoryAdminPass || !factoryRecoveryCode.trim()) {
+      showErrorDialog(
+        "Campos obligatorios",
+        "Ingresa la contraseña de administrador y la clave secreta de recuperación."
+      );
+      return;
+    }
+    setResettingFactory(true);
+    try {
+      await api.factoryResetSystem(factoryAdminPass, factoryRecoveryCode.trim());
+      // Clear local UI preferences so theme/dock/glass also return to defaults
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("himnario.")) {
+            localStorage.removeItem(k);
+          }
+        }
+      } catch {}
+      setFactoryResetOpen(false);
+      setSession(null, null);
+      window.location.reload();
+    } catch (err) {
+      showErrorDialog("No se pudo restaurar el sistema", err);
+    } finally {
+      setResettingFactory(false);
+    }
+  };
 
   const reloadAll = async () => {
     const [bb, langs, usersList, mons, usage, paramsList] = await Promise.all([
@@ -363,6 +487,25 @@ export const SettingsWorkspace: React.FC = () => {
   ];
 
   const visibleSections = sections.filter((s) => !s.adminOnly || isAdmin);
+  const setBreadcrumbSubLabel = useAppStore((s) => s.setBreadcrumbSubLabel);
+  const requestedSettingsSection = useAppStore((s) => s.requestedSettingsSection);
+  const clearRequestedSettingsSection = useAppStore((s) => s.clearRequestedSettingsSection);
+
+  useEffect(() => {
+    if (!requestedSettingsSection) return;
+    if (visibleSections.some((s) => s.id === requestedSettingsSection)) {
+      setActiveSection(requestedSettingsSection as SettingsSectionId);
+    }
+    clearRequestedSettingsSection();
+  }, [requestedSettingsSection, visibleSections, clearRequestedSettingsSection]);
+
+  useEffect(() => {
+    const current = sections.find((s) => s.id === activeSection);
+    if (current) {
+      setBreadcrumbSubLabel({ tab: "settings", label: current.label });
+    }
+    return () => setBreadcrumbSubLabel(null);
+  }, [activeSection, setBreadcrumbSubLabel]);
 
   const handleOpenImportBibleModal = () => {
     setImportBibleName("");
@@ -485,157 +628,351 @@ export const SettingsWorkspace: React.FC = () => {
                   <Palette className="h-4 w-4 text-primary" />
                   <h2 className="text-sm font-bold">Apariencia y Tema</h2>
                 </div>
+                <Button
+                  size="sm"
+                  variant="outlinePrimary"
+                  onClick={async () => {
+                    const ok = await confirmAction({
+                      title: "¿Restaurar apariencia predeterminada?",
+                      description:
+                        "Se restablecerán el color de énfasis (Santuario), el estilo y opciones de la barra inferior, la ventana y la transición entre diapositivas a sus valores iniciales.",
+                      confirmLabel: "Restaurar",
+                    });
+                    if (!ok) return;
+                    setAccentPalette("blue");
+                    applyAccentPalette("blue", activeUser?.uuid);
+                    if (activeUser?.isChurchAccount) saveChurchDefaultAccentPalette("blue");
+                    setLiveBarGlass(true);
+                    saveLiveBarGlass(true);
+                    setLiveBarDock(false);
+                    saveLiveBarDock(false);
+                    setNavSolidBackground(true);
+                    saveNavSolidBackground(true);
+                    setCardGradients(true);
+                    applyCardGradients(true, activeUser?.uuid);
+                    if (activeUser?.isChurchAccount) saveChurchDefaultCardGradients(true);
+                    setSlideTransition("fade");
+                    const next = { ...preferences, liveBarStyle: "blue_glass" as const };
+                    setPreferences(next);
+                    await api.savePreferences(next, false).catch(() => {});
+                    notifySuccess(
+                      "Apariencia restaurada",
+                      "Todos los ajustes visuales volvieron a sus valores predeterminados."
+                    );
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Restaurar predeterminados
+                </Button>
               </div>
+
               <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto">
-                <div className="space-y-2.5">
+                {/* 1. Accent Color */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold flex items-center gap-2">
+                        <Palette className="h-3.5 w-3.5 text-primary" />
+                        <span>Color de Énfasis de la Interfaz</span>
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Define el acento principal de botones, switches, indicadores y selecciones activas.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Solid accents */}
+                  <div className="space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Sólidos
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {ACCENT_PALETTES.filter((p) => p.category === "solid").map((palette) => {
+                        const active = accentPalette === palette.id;
+                        return (
+                          <button
+                            key={palette.id}
+                            type="button"
+                            onClick={() => {
+                              setAccentPalette(palette.id);
+                              applyAccentPalette(palette.id, activeUser?.uuid);
+                              if (activeUser?.isChurchAccount) {
+                                saveChurchDefaultAccentPalette(palette.id);
+                              }
+                              notifySuccess("Tema actualizado", `Color de énfasis cambiado a ${palette.label}.`);
+                            }}
+                            className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
+                              active
+                                ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/20 shadow-sm"
+                                : "border-border/80 bg-background/80 hover:bg-accent/50 text-foreground/90"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className="h-4 w-4 rounded-full shrink-0 ring-1 ring-black/15 dark:ring-white/20 shadow-inner"
+                                style={{ backgroundColor: palette.swatchHex }}
+                              />
+                              <span className="truncate">{palette.label}</span>
+                            </span>
+                            {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Gradient accents */}
+                  <div className="space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Degradados
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {ACCENT_PALETTES.filter((p) => p.category === "gradient").map((palette) => {
+                        const active = accentPalette === palette.id;
+                        return (
+                          <button
+                            key={palette.id}
+                            type="button"
+                            onClick={() => {
+                              setAccentPalette(palette.id);
+                              applyAccentPalette(palette.id, activeUser?.uuid);
+                              if (activeUser?.isChurchAccount) {
+                                saveChurchDefaultAccentPalette(palette.id);
+                              }
+                              notifySuccess(
+                                "Tema actualizado",
+                                `Énfasis degradado cambiado a ${palette.label}.`
+                              );
+                            }}
+                            className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
+                              active
+                                ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/20 shadow-sm"
+                                : "border-border/80 bg-background/80 hover:bg-accent/50 text-foreground/90"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className="h-4 w-7 rounded-md shrink-0 ring-1 ring-black/15 dark:ring-white/20 shadow-inner"
+                                style={{ backgroundImage: palette.gradientCss }}
+                              />
+                              <span className="truncate">{palette.label}</span>
+                            </span>
+                            {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+
+                {/* 2. Bottom Live Player Bar */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-4">
                   <div>
-                    <div className="text-xs font-semibold">Color de Énfasis de la Interfaz</div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      <span>Barra Inferior (Reproductor en Vivo)</span>
+                    </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Cambia el color primario de botones, switches, indicadores y acentos desde una paleta centralizada.
+                      Elige un tema clásico o un degradado en CSS puro (sin consumo extra de recursos).
                     </p>
                   </div>
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    {ACCENT_PALETTES.map((palette) => {
-                      const active = accentPalette === palette.id;
-                      return (
-                        <button
-                          key={palette.id}
-                          type="button"
-                          onClick={() => {
-                            setAccentPalette(palette.id);
-                            applyAccentPalette(palette.id);
-                            notifySuccess("Tema actualizado", `Color de énfasis cambiado a ${palette.label}.`);
-                          }}
-                          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all ${
-                            active
-                              ? "border-primary bg-primary/15 text-primary ring-2 ring-primary/25"
-                              : "border-border bg-background hover:bg-accent/60"
-                          }`}
-                        >
-                          <span
-                            className="h-3.5 w-3.5 rounded-full shrink-0"
-                            style={{ backgroundColor: palette.swatchHex }}
-                          />
-                          <span>{palette.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
 
-                <div className="pt-5 border-t space-y-2.5">
+                  {/* Classic themes */}
+                  <div className="space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Clásicos
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {LIVE_BAR_STYLES.filter((s) => s.category === "classic").map((style) => {
+                        const active = (preferences.liveBarStyle || "blue_glass") === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            type="button"
+                            onClick={async () => {
+                              const next = { ...preferences, liveBarStyle: style.id };
+                              setPreferences(next);
+                              await api.savePreferences(next, false).catch(() => {});
+                              notifySuccess("Barra inferior actualizada", `Tema cambiado a ${style.label}.`);
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
+                              active
+                                ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/20 shadow-sm"
+                                : "border-border/80 bg-background/80 hover:bg-accent/50 text-foreground/90"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`h-4 w-7 rounded-md shrink-0 ring-1 ring-black/15 dark:ring-white/20 ${style.swatchClass}`}
+                              />
+                              <span className="truncate">{style.label}</span>
+                            </span>
+                            {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Gradient themes */}
+                  <div className="space-y-2">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Degradados
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {LIVE_BAR_STYLES.filter((s) => s.category === "gradient").map((style) => {
+                        const active = (preferences.liveBarStyle || "blue_glass") === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            type="button"
+                            onClick={async () => {
+                              const next = { ...preferences, liveBarStyle: style.id };
+                              setPreferences(next);
+                              await api.savePreferences(next, false).catch(() => {});
+                              notifySuccess("Barra inferior actualizada", `Degradado cambiado a ${style.label}.`);
+                            }}
+                            className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
+                              active
+                                ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/20 shadow-sm"
+                                : "border-border/80 bg-background/80 hover:bg-accent/50 text-foreground/90"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`h-4 w-7 rounded-md shrink-0 ring-1 ring-black/15 dark:ring-white/20 ${style.swatchClass}`}
+                              />
+                              <span className="truncate">{style.label}</span>
+                            </span>
+                            {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Bar behavior toggles */}
+                  <div className="rounded-xl border border-border/70 bg-background/70 divide-y divide-border/60 overflow-hidden">
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">Efecto cristal (Glass)</div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Aplica translucidez, desenfoque y brillo superior en la barra reproductora.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={liveBarGlass}
+                        onCheckedChange={(checked) => {
+                          setLiveBarGlass(checked);
+                          saveLiveBarGlass(checked);
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">Estilo Dock flotante</div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Muestra la barra más angosta, redondeada y flotando centrada en la parte inferior.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={liveBarDock}
+                        onCheckedChange={(checked) => {
+                          setLiveBarDock(checked);
+                          saveLiveBarDock(checked);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* 3. Window & Visual Performance */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
                   <div>
-                    <div className="text-xs font-semibold">Estilo de la Barra Inferior (Reproductor en Vivo)</div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
+                      <span>Ventana y Rendimiento Visual</span>
+                    </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Persistido en la base de datos local por usuario (o heredado de la configuración de iglesia).
+                      Ajusta la superficie de navegación y los efectos visuales en tarjetas.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    {LIVE_BAR_STYLES.map((style) => {
-                      const active = (preferences.liveBarStyle || "blue_glass") === style.id;
-                      return (
-                        <button
-                          key={style.id}
-                          type="button"
-                          onClick={async () => {
-                            const next = { ...preferences, liveBarStyle: style.id };
-                            setPreferences(next);
-                            await api.savePreferences(next, false).catch(() => {});
-                            notifySuccess("Barra inferior actualizada", `Estilo cambiado a ${style.label}.`);
-                          }}
-                          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium border transition-all ${
-                            active
-                              ? "border-primary bg-primary/15 text-primary ring-2 ring-primary/25"
-                              : "border-border bg-background hover:bg-accent/60"
-                          }`}
-                        >
-                          <span className={`h-3.5 w-3.5 rounded-full shrink-0 ${style.swatchClass}`} />
-                          <span>{style.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
-                    <div>
-                      <div className="text-xs font-medium">Efecto cristal (Glass) en la barra inferior</div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Aplica translucidez, desenfoque y brillo especular exclusivamente en la barra reproductora inferior.
-                      </p>
+                  <div className="rounded-xl border border-border/70 bg-background/70 divide-y divide-border/60 overflow-hidden">
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">Barra superior y menú lateral con fondo sólido</div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Mantiene la navegación con su fondo diferenciado; al desactivarlo se integra al fondo general.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={navSolidBackground}
+                        onCheckedChange={(checked) => {
+                          setNavSolidBackground(checked);
+                          saveNavSolidBackground(checked);
+                        }}
+                      />
                     </div>
-                    <Switch
-                      checked={liveBarGlass}
-                      onCheckedChange={(checked) => {
-                        setLiveBarGlass(checked);
-                        saveLiveBarGlass(checked);
-                      }}
-                    />
-                  </div>
-
-                  <div className="mt-2.5 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
-                    <div>
-                      <div className="text-xs font-medium">Barra superior y menú lateral con fondo sólido</div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Mantiene la barra superior y el menú lateral con su fondo sólido diferenciado; al desactivarlo quedan integrados al fondo de la ventana.
-                      </p>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">Degradados y brillos en tarjetas</div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Fondos degradados suaves y brillos en tarjetas. Desactívalo en equipos con pocos recursos gráficos.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={cardGradients}
+                        onCheckedChange={(checked) => {
+                          setCardGradients(checked);
+                          applyCardGradients(checked, activeUser?.uuid);
+                          if (activeUser?.isChurchAccount) {
+                            saveChurchDefaultCardGradients(checked);
+                          }
+                        }}
+                      />
                     </div>
-                    <Switch
-                      checked={navSolidBackground}
-                      onCheckedChange={(checked) => {
-                        setNavSolidBackground(checked);
-                        saveNavSolidBackground(checked);
-                      }}
-                    />
                   </div>
+                </section>
 
-                  <div className="mt-2.5 flex items-center justify-between gap-4 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
-                    <div>
-                      <div className="text-xs font-medium">Degradados y brillos en tarjetas</div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Aplica fondos degradados suaves y efectos de brillo en las tarjetas del sistema. Desactívalo para ahorrar recursos gráficos.
-                      </p>
-                    </div>
-                    <Switch
-                      checked={cardGradients}
-                      onCheckedChange={(checked) => {
-                        setCardGradients(checked);
-                        applyCardGradients(checked);
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
+                {/* 4. Slide Transitions (External Visor) */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
                   <div>
-                    <div className="text-xs font-semibold">Transición entre diapositivas (Visor Externo)</div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Monitor className="h-3.5 w-3.5 text-primary" />
+                      <span>Transición entre Diapositivas (Visor Externo)</span>
+                    </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
                       Efecto visual al cambiar de diapositiva, versículo o alerta en proyección.
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {SLIDE_TRANSITION_OPTIONS.map((opt) => {
                       const active = slideTransition === opt.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
-                          title={opt.description}
                           onClick={() => {
                             setSlideTransition(opt.id);
                             notifySuccess("Transición actualizada", `Modo: ${opt.label}`);
                           }}
-                          className={`h-8 px-3.5 rounded-full text-xs font-medium border transition-all ${
+                          className={`rounded-xl px-3 py-2.5 text-left border transition-all ${
                             active
-                              ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                              : "border-border bg-background hover:bg-accent/60 text-muted-foreground hover:text-foreground"
+                              ? "border-primary bg-primary/10 ring-2 ring-primary/20 shadow-sm"
+                              : "border-border/80 bg-background/80 hover:bg-accent/50"
                           }`}
                         >
-                          {opt.label}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-foreground">{opt.label}</span>
+                            {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                          </div>
+                          <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-snug">
+                            {opt.description}
+                          </p>
                         </button>
                       );
                     })}
                   </div>
-                </div>
+                </section>
               </div>
             </div>
           )}
@@ -677,21 +1014,30 @@ export const SettingsWorkspace: React.FC = () => {
               </div>
 
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
-                <p className="text-muted-foreground">
+                <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-muted-foreground leading-relaxed">
                   Haz clic en cualquier combinación y presiona la tecla o atajo que deseas asignar (por
                   ejemplo <ShortcutKbd combo="B" className="mx-0.5 align-middle" /> o{" "}
                   <ShortcutKbd combo="Mod+K" className="mx-0.5 align-middle" />). Los cambios se
                   reflejan inmediatamente en los tooltips y cajas de búsqueda.
-                </p>
+                </div>
 
                 {(["Búsqueda y Navegación", "Proyección en Vivo"] as const).map((category) => {
                   const categoryActions = SHORTCUT_ACTIONS.filter((a) => a.category === category);
                   return (
-                    <div key={category} className="space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        {category}
+                    <section
+                      key={category}
+                      className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold flex items-center gap-2">
+                          <Keyboard className="h-3.5 w-3.5 text-primary" />
+                          <span>{category}</span>
+                        </h3>
+                        <span className="rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+                          {categoryActions.length}
+                        </span>
                       </div>
-                      <div className="rounded-xl border divide-y divide-border/60 overflow-hidden">
+                      <div className="rounded-xl border border-border/70 bg-background/70 divide-y divide-border/60 overflow-hidden">
                         {categoryActions.map((action) => {
                           const isRecordingThis = recordingAction === action.id;
                           const combo = draftShortcuts[action.id];
@@ -703,7 +1049,7 @@ export const SettingsWorkspace: React.FC = () => {
                           return (
                             <div
                               key={action.id}
-                              className="px-4 py-2.5 flex items-center justify-between gap-4 hover:bg-accent/30 transition-colors"
+                              className="px-3.5 py-2.5 flex items-center justify-between gap-4 hover:bg-accent/30 transition-colors"
                             >
                               <div className="min-w-0">
                                 <div className="font-semibold text-xs">{action.label}</div>
@@ -738,7 +1084,7 @@ export const SettingsWorkspace: React.FC = () => {
                           );
                         })}
                       </div>
-                    </div>
+                    </section>
                   );
                 })}
               </div>
@@ -782,119 +1128,157 @@ export const SettingsWorkspace: React.FC = () => {
                   <Monitor className="h-4 w-4 text-primary" />
                   <h2 className="text-sm font-bold">Monitores y Seguridad de Sesión</h2>
                 </div>
+                <Badge variant="outline">
+                  {monitors.length} {monitors.length === 1 ? "pantalla detectada" : "pantallas detectadas"}
+                </Badge>
               </div>
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label>Monitor Proyector Externo</Label>
-                    <Select
-                      value={preferences.projectorMonitor ?? "__auto__"}
-                      onValueChange={async (val) => {
-                        const next = {
-                          ...preferences,
-                          projectorMonitor: val === "__auto__" ? null : val,
-                        };
-                        setPreferences(next);
-                        await api.savePreferences(next, false);
-                        notifySuccess("Monitor actualizado", "Preferencia de Proyector Externo guardada.");
-                      }}
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue placeholder="Automático (monitor secundario)" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__auto__">Automático (monitor secundario)</SelectItem>
-                        {monitors.map((m) => (
-                          <SelectItem key={m.name} value={m.name}>
-                            {m.name} ({m.width}×{m.height}){m.isPrimary ? " [Principal]" : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                {/* 1. Projection Displays */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Monitor className="h-3.5 w-3.5 text-primary" />
+                      <span>Pantallas de Proyección</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Asigna en qué monitor físico se abrirán el proyector de congregación y el retorno de escenario.
+                    </p>
                   </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-2">
+                      <Label className="text-xs font-semibold">Monitor Proyector Externo</Label>
+                      <Select
+                        value={preferences.projectorMonitor ?? "__auto__"}
+                        onValueChange={async (val) => {
+                          const next = {
+                            ...preferences,
+                            projectorMonitor: val === "__auto__" ? null : val,
+                          };
+                          setPreferences(next);
+                          await api.savePreferences(next, false);
+                          notifySuccess("Monitor actualizado", "Preferencia de Proyector Externo guardada.");
+                        }}
+                      >
+                        <SelectTrigger className="h-9 bg-background">
+                          <SelectValue placeholder="Automático (monitor secundario)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__auto__">Automático (monitor secundario)</SelectItem>
+                          {monitors.map((m) => (
+                            <SelectItem key={m.name} value={m.name}>
+                              {m.name} ({m.width}×{m.height}){m.isPrimary ? " [Principal]" : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                  <div className="space-y-1.5">
-                    <Label>Monitor Retorno de Escenario</Label>
-                    <Select
-                      value={preferences.stageMonitor ?? "__auto__"}
-                      onValueChange={async (val) => {
-                        const next = {
-                          ...preferences,
-                          stageMonitor: val === "__auto__" ? null : val,
-                        };
-                        setPreferences(next);
-                        await api.savePreferences(next, false);
-                        notifySuccess("Monitor actualizado", "Preferencia de Retorno guardada.");
-                      }}
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue placeholder="Automático" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__auto__">Automático</SelectItem>
-                        {monitors.map((m) => (
-                          <SelectItem key={m.name} value={m.name}>
-                            {m.name} ({m.width}×{m.height})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-2">
+                      <Label className="text-xs font-semibold">Monitor Retorno de Escenario</Label>
+                      <Select
+                        value={preferences.stageMonitor ?? "__auto__"}
+                        onValueChange={async (val) => {
+                          const next = {
+                            ...preferences,
+                            stageMonitor: val === "__auto__" ? null : val,
+                          };
+                          setPreferences(next);
+                          await api.savePreferences(next, false);
+                          notifySuccess("Monitor actualizado", "Preferencia de Retorno guardada.");
+                        }}
+                      >
+                        <SelectTrigger className="h-9 bg-background">
+                          <SelectValue placeholder="Automático" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__auto__">Automático</SelectItem>
+                          {monitors.map((m) => (
+                            <SelectItem key={m.name} value={m.name}>
+                              {m.name} ({m.width}×{m.height})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
-                </div>
+                </section>
 
-                <label className="space-y-1.5 block max-w-xs">
-                  <span className="font-medium">Auto-bloqueo por inactividad (minutos, 0 = desactivado)</span>
-                  <Input
-                    leftIcon={<Clock />}
-                    type="number"
-                    min={0}
-                    max={240}
-                    value={preferences.autoLockMinutes}
-                    onChange={async (e) => {
-                      const next = { ...preferences, autoLockMinutes: Math.max(0, Number(e.target.value)) };
-                      setPreferences(next);
-                      await api.savePreferences(next, false);
-                    }}
-                  />
-                  <span className="text-[11px] text-muted-foreground block">
-                    Nunca interrumpe una proyección activa en curso.
-                  </span>
-                </label>
-              </div>
-
-              {isAdmin && (
-                <div className="surface-card-footer justify-between">
-                    <div>
-                      <div className="text-xs font-semibold">Valores predeterminados de la Iglesia</div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Aplica tu apariencia y configuración actual como base para todos los perfiles.
+                {/* 2. Session Security */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Shield className="h-3.5 w-3.5 text-primary" />
+                      <span>Seguridad de Sesión</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Bloquea automáticamente la consola tras un periodo sin actividad. Nunca interrumpe una proyección activa en curso.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-3 flex items-center justify-between gap-4 flex-wrap">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium">Auto-bloqueo por inactividad</div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Minutos antes de solicitar contraseña nuevamente (0 = desactivado).
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        const ok = await confirmAction({
-                          title: "¿Guardar como predeterminado de la Iglesia?",
-                          description: "Los usuarios que hereden la apariencia de la iglesia usarán estos valores.",
-                          confirmLabel: "Guardar",
-                        });
-                        if (!ok) return;
-                        await api.savePreferences(preferences, true);
-                        notifySuccess(
-                          "Predeterminados guardados",
-                          "Se actualizaron los valores base de la iglesia."
-                        );
+                    <Input
+                      leftIcon={<Clock />}
+                      type="number"
+                      min={0}
+                      max={240}
+                      groupClassName="w-32"
+                      value={preferences.autoLockMinutes}
+                      onChange={async (e) => {
+                        const next = { ...preferences, autoLockMinutes: Math.max(0, Number(e.target.value)) };
+                        setPreferences(next);
+                        await api.savePreferences(next, false);
                       }}
-                    >
-                      Guardar como predeterminado
-                    </Button>
+                    />
                   </div>
+                </section>
+
+                {/* 3. Church Default Preferences (Admin only) */}
+                {isAdmin && (
+                  <section className="rounded-xl border border-border/70 bg-muted/20 p-4">
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-xs font-semibold flex items-center gap-2">
+                          <Church className="h-3.5 w-3.5 text-primary" />
+                          <span>Valores Predeterminados de la Iglesia</span>
+                        </h3>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Aplica tu apariencia y configuración de pantallas actual como base para todos los perfiles que hereden la configuración de iglesia.
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: "¿Guardar como predeterminado de la Iglesia?",
+                            description: "Los usuarios que hereden la apariencia de la iglesia usarán estos valores.",
+                            confirmLabel: "Guardar",
+                          });
+                          if (!ok) return;
+                          await api.savePreferences(preferences, true);
+                          saveChurchDefaultAccentPalette(accentPalette);
+                          saveChurchDefaultCardGradients(cardGradients);
+                          notifySuccess(
+                            "Predeterminados guardados",
+                            "Se actualizaron los valores base de la iglesia (también visibles en el inicio de sesión)."
+                          );
+                        }}
+                      >
+                        Guardar como predeterminado
+                      </Button>
+                    </div>
+                  </section>
                 )}
+              </div>
             </div>
           )}
 
           {activeSection === "media" && (
-            <div className="surface-card overflow-hidden">
+            <div className="surface-card h-full flex flex-col">
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <HardDrive className="h-4 w-4 text-primary" />
@@ -920,37 +1304,102 @@ export const SettingsWorkspace: React.FC = () => {
                       : "Abrir carpeta"}
                 </Button>
               </div>
-              <div className="p-5 space-y-4 text-xs">
-                <div className="rounded-xl bg-muted/40 p-4 space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Directorio en disco
+              <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <FolderOpen className="h-3.5 w-3.5 text-primary" />
+                      <span>Directorio en Disco</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Los archivos adjuntados a canciones se copian localmente en subcarpetas aisladas <code>audio/</code> y <code>video/</code>.
+                    </p>
                   </div>
-                  <div className="font-mono text-xs break-all">
+                  <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-3 font-mono text-xs break-all">
                     {mediaUsage[0] || "Documentos/HimnarioBiblioteca"}
                   </div>
-                </div>
-                <p className="text-muted-foreground leading-relaxed">
-                  Los archivos adjuntados se copian dentro de subcarpetas aisladas <code>audio/</code> y{" "}
-                  <code>video/</code>. Los videos son 100% locales y nunca se suben a la nube. Para mejor
-                  rendimiento en equipos de iglesia se recomienda <strong>MP4 H.264</strong> para video y{" "}
-                  <strong>MP3 / AAC</strong> para audio.
-                </p>
+                </section>
+
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <HardDrive className="h-3.5 w-3.5 text-primary" />
+                      <span>Almacenamiento Offline y Formatos Recomendados</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Todo el contenido multimedia permanece 100% local en este equipo y nunca se sube a servidores externos.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-1">
+                      <div className="font-semibold text-xs">Video de fondo y reproducción</div>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        Se recomienda <strong>MP4 (H.264)</strong> en 720p o 1080p para una reproducción fluida y bajo consumo de CPU.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-1">
+                      <div className="font-semibold text-xs">Pistas de audio</div>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        Se recomienda <strong>MP3</strong> o <strong>AAC (M4A)</strong> para máxima compatibilidad y tamaño ligero en respaldos.
+                      </p>
+                    </div>
+                  </div>
+                </section>
               </div>
             </div>
           )}
 
           {activeSection === "church" && isAdmin && (
-            <div className="h-full min-h-0 overflow-y-auto space-y-5 pr-1">
-              <div className="surface-card overflow-hidden">
-                <div className="surface-card-header">
-                  <div className="flex items-center gap-2.5">
-                    <Church className="h-4 w-4 text-primary" />
-                    <h2 className="text-sm font-bold">Mi Iglesia</h2>
-                  </div>
-                  <Badge variant="secondary">Administrador</Badge>
+            <div className="surface-card h-full flex flex-col">
+              <div className="surface-card-header">
+                <div className="flex items-center gap-2.5">
+                  <Church className="h-4 w-4 text-primary" />
+                  <h2 className="text-sm font-bold">Mi Iglesia</h2>
                 </div>
-                <div className="p-5 space-y-4 text-xs">
-                  <div className="grid grid-cols-2 gap-4">
+                <Badge variant="secondary">Administrador</Badge>
+              </div>
+
+              <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
+                {/* 1. Church Identity */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-4">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div>
+                      <h3 className="text-xs font-semibold flex items-center gap-2">
+                        <Building2 className="h-3.5 w-3.5 text-primary" />
+                        <span>Información de la Iglesia</span>
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Datos generales usados en la pantalla de inicio, reportes CCLI e impresiones.
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        const ok = await confirmAction({
+                          title: "¿Guardar datos de Mi Iglesia?",
+                          description: `Se actualizará la información de "${churchName}".`,
+                          confirmLabel: "Guardar",
+                        });
+                        if (!ok) return;
+                        try {
+                          const updated = await api.updateChurchConfig(
+                            churchName,
+                            churchAddress || undefined,
+                            churchPastor || undefined,
+                            churchCcli || undefined
+                          );
+                          setChurch(updated);
+                          notifySuccess("Iglesia actualizada", "Datos guardados en SQLite.");
+                        } catch (err) {
+                          showErrorDialog("Error al guardar datos de iglesia", err);
+                        }
+                      }}
+                    >
+                      Guardar datos
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <label className="space-y-1.5">
                       <span className="font-medium">Nombre de la Iglesia *</span>
                       <Input leftIcon={<Church />} value={churchName} onChange={(e) => setChurchName(e.target.value)} />
@@ -973,9 +1422,20 @@ export const SettingsWorkspace: React.FC = () => {
                       <Input leftIcon={<Hash />} value={churchCcli} onChange={(e) => setChurchCcli(e.target.value)} />
                     </label>
                   </div>
+                </section>
 
-                  {/* Church Logo for Screensaver */}
-                  <div className="mt-4 pt-4 border-t border-border/70 flex flex-wrap items-center justify-between gap-3">
+                {/* 2. Church Logo */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Upload className="h-3.5 w-3.5 text-primary" />
+                      <span>Logo de la Iglesia</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Se muestra en la barra superior junto a HIMNARIO, en el inicio de sesión y en el salvapantallas del proyector.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       {screensaverLogo?.dataUrl ? (
                         <img
@@ -989,13 +1449,15 @@ export const SettingsWorkspace: React.FC = () => {
                         </div>
                       )}
                       <div className="min-w-0">
-                        <div className="font-semibold text-xs">Logo de la Iglesia en Salvapantallas</div>
+                        <div className="font-semibold text-xs">
+                          {screensaverLogo?.dataUrl ? "Logo cargado" : "Sin logo personalizado"}
+                        </div>
                         <div className="text-[11px] text-muted-foreground">
-                          Sube un PNG transparente o imagen para mostrarla en el salvapantallas.
+                          PNG transparente, WebP, JPG o SVG (máx. 300×300 px y 2 MB).
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
                       {screensaverLogo?.dataUrl && (
                         <select
                           className="h-8 rounded-md border border-input bg-background px-2 text-xs"
@@ -1019,6 +1481,7 @@ export const SettingsWorkspace: React.FC = () => {
                           className="hidden"
                           onChange={(e) => {
                             const file = e.target.files?.[0];
+                            e.target.value = "";
                             if (!file) return;
                             if (file.size > 2 * 1024 * 1024) {
                               showErrorDialog("Archivo demasiado grande", "El logo debe pesar menos de 2 MB.");
@@ -1026,13 +1489,27 @@ export const SettingsWorkspace: React.FC = () => {
                             }
                             const reader = new FileReader();
                             reader.onload = () => {
-                              if (typeof reader.result === "string") {
+                              if (typeof reader.result !== "string") return;
+                              const dataUrl = reader.result;
+                              const img = new Image();
+                              img.onload = () => {
+                                if (img.naturalWidth > 300 || img.naturalHeight > 300) {
+                                  showErrorDialog(
+                                    "Dimensiones excedidas",
+                                    `El logo no debe superar los 300×300 px (tu imagen mide ${img.naturalWidth}×${img.naturalHeight} px).`
+                                  );
+                                  return;
+                                }
                                 setScreensaverLogo({
-                                  dataUrl: reader.result,
+                                  dataUrl,
                                   position: screensaverLogo?.position ?? "center",
                                 });
-                                notifySuccess("Logo actualizado", "Visible en el salvapantallas.");
-                              }
+                                notifySuccess("Logo actualizado", "Visible en la barra superior, inicio de sesión y salvapantallas.");
+                              };
+                              img.onerror = () => {
+                                showErrorDialog("Imagen no válida", "No se pudo leer el archivo seleccionado.");
+                              };
+                              img.src = dataUrl;
                             };
                             reader.readAsDataURL(file);
                           }}
@@ -1058,221 +1535,286 @@ export const SettingsWorkspace: React.FC = () => {
                       )}
                     </div>
                   </div>
-                </div>
-                <div className="surface-card-footer">
-                  <Button
-                    size="sm"
-                    onClick={async () => {
+                </section>
+
+                {/* 3. Shared Church Account Password */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Lock className="h-3.5 w-3.5 text-primary" />
+                      <span>Contraseña de Cuenta Común &quot;Mi Iglesia&quot;</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Por defecto permite ingreso en 1 clic sin clave. Asigna una contraseña segura o deja los campos vacíos para quitarla.
+                    </p>
+                  </div>
+                  <form
+                    className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-3"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!churchAdminPassInput) {
+                        showErrorDialog(
+                          "Verificación requerida",
+                          "Ingresa tu contraseña actual de administrador para continuar."
+                        );
+                        return;
+                      }
+                      const trimmed = churchPassInput.trim();
+                      const hasNew = Boolean(trimmed);
+                      if (hasNew && isPasswordWeak(trimmed)) {
+                        showErrorDialog(
+                          "Contraseña demasiado débil",
+                          "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+                        );
+                        return;
+                      }
+                      if (hasNew && trimmed !== churchPassConfirm.trim()) {
+                        showErrorDialog("Contraseñas no coinciden", "Verifica que ambas contraseñas sean iguales.");
+                        return;
+                      }
                       const ok = await confirmAction({
-                        title: "¿Guardar datos de Mi Iglesia?",
-                        description: `Se actualizará la información de "${churchName}".`,
-                        confirmLabel: "Guardar",
+                        title: hasNew ? "¿Asignar clave a Mi Iglesia?" : "¿Quitar clave a Mi Iglesia?",
+                        description: hasNew
+                          ? "Se solicitará esta contraseña cada vez que alguien ingrese con la cuenta común Mi Iglesia."
+                          : "La cuenta común Mi Iglesia volverá a permitir acceso en 1 clic sin contraseña.",
+                        confirmLabel: "Aplicar",
                       });
                       if (!ok) return;
                       try {
-                        const updated = await api.updateChurchConfig(
-                          churchName,
-                          churchAddress || undefined,
-                          churchPastor || undefined,
-                          churchCcli || undefined
-                        );
-                        setChurch(updated);
-                        notifySuccess("Iglesia actualizada", "Datos guardados en SQLite.");
+                        await api.setChurchAccountPassword(churchAdminPassInput, trimmed || null);
+                        setChurchAdminPassInput("");
+                        setChurchPassInput("");
+                        setChurchPassConfirm("");
+                        notifySuccess("Cuenta Mi Iglesia actualizada", "Política de contraseña aplicada.");
+                        await reloadAll();
                       } catch (err) {
-                        showErrorDialog("Error al guardar datos de iglesia", err);
+                        showErrorDialog("Error al actualizar clave", err);
                       }
                     }}
                   >
-                    Guardar cambios
-                  </Button>
-                </div>
-              </div>
+                    <div className="space-y-1 max-w-sm">
+                      <label className="text-xs font-medium">Tu contraseña de administrador *</label>
+                      <Input
+                        leftIcon={<ShieldCheck />}
+                        type="password"
+                        value={churchAdminPassInput}
+                        onChange={(e) => setChurchAdminPassInput(e.target.value)}
+                        placeholder="Confirma tu clave actual"
+                        required
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium">Nueva contraseña (opcional)</label>
+                        <Input
+                          leftIcon={<Lock />}
+                          type="password"
+                          value={churchPassInput}
+                          onChange={(e) => setChurchPassInput(e.target.value)}
+                          placeholder="Vacío para dejar en 1 clic"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium">Confirmar contraseña</label>
+                        <Input
+                          leftIcon={<KeyRound />}
+                          type="password"
+                          value={churchPassConfirm}
+                          onChange={(e) => setChurchPassConfirm(e.target.value)}
+                          rightAddon={
+                            <Button
+                              type="submit"
+                              size="sm"
+                              className="h-full rounded-none shrink-0 px-4"
+                              disabled={
+                                !churchAdminPassInput ||
+                                (churchPassInput.trim().length > 0 &&
+                                  (isPasswordWeak(churchPassInput.trim()) ||
+                                    churchPassInput.trim() !== churchPassConfirm.trim())) ||
+                                (churchPassInput.trim().length === 0 && churchPassConfirm.trim().length > 0)
+                              }
+                            >
+                              Aplicar
+                            </Button>
+                          }
+                        />
+                      </div>
+                    </div>
+                    <PasswordStrengthMeter password={churchPassInput} />
+                    {churchPassInput.length > 0 &&
+                      churchPassConfirm.length > 0 &&
+                      churchPassInput !== churchPassConfirm && (
+                        <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                      )}
+                  </form>
+                </section>
 
-              <div className="surface-card overflow-hidden">
-                <div className="surface-card-header">
-                  <div className="flex items-center gap-2.5">
-                    <KeyRound className="h-4 w-4 text-primary" />
-                    <h2 className="text-sm font-bold">Contraseña de cuenta común &quot;Mi Iglesia&quot;</h2>
-                  </div>
-                </div>
-                <form
-                  className="p-5 space-y-3 text-xs"
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const trimmed = churchPassInput.trim();
-                    const hasNew = Boolean(trimmed);
-                    if (hasNew && isPasswordWeak(trimmed)) {
-                      showErrorDialog(
-                        "Contraseña demasiado débil",
-                        "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
-                      );
-                      return;
-                    }
-                    if (hasNew && trimmed !== churchPassConfirm.trim()) {
-                      showErrorDialog("Contraseñas no coinciden", "Verifica que ambas contraseñas sean iguales.");
-                      return;
-                    }
-                    const ok = await confirmAction({
-                      title: hasNew ? "¿Asignar clave a Mi Iglesia?" : "¿Quitar clave a Mi Iglesia?",
-                      description: hasNew
-                        ? "Se solicitará esta contraseña cada vez que alguien ingrese con la cuenta común Mi Iglesia."
-                        : "La cuenta común Mi Iglesia volverá a permitir acceso en 1 clic sin contraseña.",
-                      confirmLabel: "Aplicar",
-                    });
-                    if (!ok) return;
-                    try {
-                      await api.setChurchAccountPassword(trimmed || null);
-                      setChurchPassInput("");
-                      setChurchPassConfirm("");
-                      notifySuccess("Cuenta Mi Iglesia actualizada", "Política de contraseña aplicada.");
-                      await reloadAll();
-                    } catch (err) {
-                      showErrorDialog("Error al actualizar clave", err);
-                    }
-                  }}
-                >
-                  <p className="text-muted-foreground">
-                    Por defecto permite ingreso en 1 clic sin clave. Puedes asignarle una contraseña segura o dejar los campos vacíos para quitarla.
-                  </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium">Nueva contraseña</label>
-                      <Input
-                        leftIcon={<Lock />}
-                        type="password"
-                        value={churchPassInput}
-                        onChange={(e) => setChurchPassInput(e.target.value)}
-                      />
+                {/* 4. Secret Recovery Code */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <div className="space-y-0.5 min-w-0 flex-1">
+                      <h3 className="text-xs font-semibold flex items-center gap-2">
+                        <KeyRound className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span>Clave Secreta de Recuperación</span>
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Se usa para restablecer la contraseña de administrador o restaurar el sistema de fábrica. Si la olvidaste, genera una nueva confirmando tu contraseña actual.
+                      </p>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium">Confirmar contraseña</label>
-                      <Input
-                        leftIcon={<KeyRound />}
-                        type="password"
-                        value={churchPassConfirm}
-                        onChange={(e) => setChurchPassConfirm(e.target.value)}
-                        rightAddon={
-                          <Button
-                            type="submit"
-                            size="sm"
-                            className="h-full rounded-none shrink-0 px-4"
-                            disabled={
-                              (churchPassInput.trim().length > 0 &&
-                                (isPasswordWeak(churchPassInput.trim()) ||
-                                  churchPassInput.trim() !== churchPassConfirm.trim())) ||
-                              (churchPassInput.trim().length === 0 && churchPassConfirm.trim().length > 0)
-                            }
-                          >
-                            Aplicar
-                          </Button>
-                        }
-                      />
-                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={openRegenRecoveryModal}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Regenerar clave
+                    </Button>
                   </div>
-                  <PasswordStrengthMeter password={churchPassInput} />
-                  {churchPassInput.length > 0 &&
-                    churchPassConfirm.length > 0 &&
-                    churchPassInput !== churchPassConfirm && (
-                      <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
-                    )}
-                </form>
+                </section>
               </div>
             </div>
           )}
 
           {activeSection === "users" && isAdmin && (
             <div className="surface-card h-full flex flex-col">
-                <div className="surface-card-header">
-                  <div className="flex items-center gap-2.5">
-                    <Users className="h-4 w-4 text-primary" />
-                    <h2 className="text-sm font-bold">Usuarios</h2>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
-                      {users.length}
-                    </span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outlinePrimary"
-                    onClick={() => {
-                      setNewUsername("");
-                      setNewDisplay("");
-                      setNewPassword("");
-                      setNewPasswordConfirm("");
-                      setNewRole("Editor");
-                      setCreateUserOpen(true);
-                    }}
-                  >
-                    <UserPlus className="h-3.5 w-3.5" /> Nuevo usuario
-                  </Button>
+              <div className="surface-card-header">
+                <div className="flex items-center gap-2.5">
+                  <Users className="h-4 w-4 text-primary" />
+                  <h2 className="text-sm font-bold">Usuarios</h2>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+                    {users.length}
+                  </span>
                 </div>
-
-                <div className="surface-table-header grid grid-cols-[1fr_130px_110px_130px_70px]">
-                  <div>Usuario</div>
-                  <div>Rol</div>
-                  <div className="text-center">Estado</div>
-                  <div className="text-center">Acceso</div>
-                  <div className="text-right">Acciones</div>
-                </div>
-                <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
-                  {users.map((u) => (
-                    <div
-                      key={u.uuid}
-                      className="px-5 py-3 grid grid-cols-[1fr_130px_110px_130px_70px] items-center gap-2 hover:bg-accent/40 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold truncate">{u.displayName}</div>
-                        <div className="text-[11px] text-muted-foreground">@{u.username}</div>
-                      </div>
-                      <div>
-                        <Badge variant={u.role === "Administrator" ? "default" : "secondary"}>
-                          {u.role === "Administrator"
-                            ? "Administrador"
-                            : u.role === "Editor"
-                              ? "Editor"
-                              : "Visualizador"}
-                        </Badge>
-                      </div>
-                      <div className="flex justify-center">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium border ${
-                            u.active
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                              : "bg-muted text-muted-foreground border-border"
-                          }`}
-                        >
-                          {u.active ? "Activo" : "Inactivo"}
-                        </span>
-                      </div>
-                      <div className="flex justify-center">
-                        <Badge variant="outline">
-                          {u.hasPassword ? "Con clave" : "1 clic"}
-                        </Badge>
-                      </div>
-                      <div className="flex justify-end">
-                        {!u.isChurchAccount && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                            title="Editar usuario"
-                            onClick={() => {
-                              setEditingUser(u);
-                              setEditUserDisplay(u.displayName);
-                              setEditUserRole(u.role);
-                              setEditUserActive(u.active);
-                              setEditUserCurrentPassword("");
-                              setEditUserPassword("");
-                              setEditUserPasswordConfirm("");
-                            }}
-                          >
-                            <SquarePen className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <Button
+                  size="sm"
+                  variant="outlinePrimary"
+                  onClick={() => {
+                    setNewUsername("");
+                    setNewDisplay("");
+                    setNewPassword("");
+                    setNewPasswordConfirm("");
+                    setNewRole("Editor");
+                    setCreateUserOpen(true);
+                  }}
+                >
+                  <UserPlus className="h-3.5 w-3.5" /> Nuevo usuario
+                </Button>
               </div>
+
+              <div className="p-5 flex-1 min-h-0 flex flex-col overflow-hidden">
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                      <span>Cuentas Locales y Permisos</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Administra los perfiles del equipo de proyección y la política de contraseña de la cuenta común Mi Iglesia.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <div className="surface-table-header grid grid-cols-[1fr_130px_110px_120px_64px]">
+                      <div>Usuario</div>
+                      <div>Rol</div>
+                      <div className="text-center">Estado</div>
+                      <div className="text-center">Acceso</div>
+                      <div className="text-right">Acciones</div>
+                    </div>
+                    <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
+                      {users.map((u) => {
+                        const initials = (u.displayName || u.username || "?")
+                          .trim()
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((w) => w[0]?.toUpperCase() ?? "")
+                          .join("");
+                        return (
+                          <div
+                            key={u.uuid}
+                            className="px-4 py-3 grid grid-cols-[1fr_130px_110px_120px_64px] items-center gap-2 hover:bg-accent/40 transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`h-8 w-8 rounded-full shrink-0 flex items-center justify-center text-[11px] font-bold border ${
+                                  u.isChurchAccount
+                                    ? "bg-primary/15 text-primary border-primary/30"
+                                    : "bg-muted text-foreground/80 border-border/80"
+                                }`}
+                              >
+                                {u.isChurchAccount ? <Church className="h-3.5 w-3.5" /> : initials}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="font-semibold truncate">{u.displayName}</div>
+                                <div className="text-[11px] text-muted-foreground truncate">@{u.username}</div>
+                              </div>
+                            </div>
+                            <div>
+                              <Badge variant={u.role === "Administrator" ? "default" : "secondary"}>
+                                {u.role === "Administrator"
+                                  ? "Administrador"
+                                  : u.role === "Editor"
+                                    ? "Editor"
+                                    : "Visualizador"}
+                              </Badge>
+                            </div>
+                            <div className="flex justify-center">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium border ${
+                                  u.active
+                                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                                    : "bg-muted text-muted-foreground border-border"
+                                }`}
+                              >
+                                {u.active ? "Activo" : "Inactivo"}
+                              </span>
+                            </div>
+                            <div className="flex justify-center">
+                              <Badge variant="outline">
+                                {u.hasPassword ? "Con clave" : "1 clic"}
+                              </Badge>
+                            </div>
+                            <div className="flex justify-end">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                title={
+                                  u.isChurchAccount
+                                    ? "Configurar contraseña de Mi Iglesia"
+                                    : "Editar usuario"
+                                }
+                                aria-label={
+                                  u.isChurchAccount
+                                    ? "Configurar contraseña de Mi Iglesia"
+                                    : `Editar usuario ${u.displayName}`
+                                }
+                                onClick={() => {
+                                  setEditingUser(u);
+                                  setEditUserDisplay(u.displayName);
+                                  setEditUserRole(u.role);
+                                  setEditUserActive(u.active);
+                                  setEditUserCurrentPassword("");
+                                  setEditUserPassword("");
+                                  setEditUserPasswordConfirm("");
+                                }}
+                              >
+                                {u.isChurchAccount ? (
+                                  <KeyRound className="h-3.5 w-3.5" />
+                                ) : (
+                                  <SquarePen className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
           )}
 
           {activeSection === "parameters" && isAdmin && (
@@ -1322,9 +1864,9 @@ export const SettingsWorkspace: React.FC = () => {
                 </Button>
               </div>
 
-              <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
-                <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <p className="text-muted-foreground max-w-lg">
+              <div className="p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
+                <section className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
+                  <p className="text-[11px] text-muted-foreground max-w-lg leading-relaxed">
                     Configura los parámetros internos del sistema almacenados en SQLite. Cada
                     parámetro conserva su valor por defecto para restablecerlo cuando lo necesites.
                   </p>
@@ -1336,12 +1878,12 @@ export const SettingsWorkspace: React.FC = () => {
                         <ShortcutKbd combo={shortcuts.focus_search} />
                       </InputGroupAddon>
                     }
-                    groupClassName="w-64 rounded-full"
+                    groupClassName="w-64 rounded-full bg-background"
                     value={paramSearch}
                     onChange={(e) => setParamSearch(e.target.value)}
                     placeholder="Filtrar parámetros..."
                   />
-                </div>
+                </section>
 
                 {(() => {
                   const q = paramSearch.trim().toLowerCase();
@@ -1599,128 +2141,144 @@ export const SettingsWorkspace: React.FC = () => {
                   <Upload className="h-3.5 w-3.5" /> Importar Biblia JSON
                 </Button>
               </div>
-              <div className="surface-table-header grid grid-cols-[1fr_130px_110px_88px]">
-                <div>Versión</div>
-                <div>Formato</div>
-                <div className="text-center">Estado</div>
-                <div className="text-right">Acciones</div>
-              </div>
-              <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
-                {bibles.length === 0 ? (
-                  <EmptyState
-                    compact
-                    icon={<BookOpen className="h-5 w-5" />}
-                    title="Sin Biblias cargadas"
-                    description="Importa una Biblia en formato JSON para indexarla offline."
-                  />
-                ) : (
-                  bibles.map((b) => (
-                    <div key={b.code} className="px-5 py-3 grid grid-cols-[1fr_130px_110px_88px] items-center gap-2 hover:bg-accent/40 transition-colors">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold truncate">
-                            {b.name} <span className="text-muted-foreground">({b.code})</span>
-                          </span>
-                          <Badge
-                            variant={b.isPublicDomain ? "secondary" : "outline"}
-                            className="text-[10px] shrink-0"
-                          >
-                            {b.isPublicDomain ? "Dominio público" : "Licenciada"}
-                          </Badge>
-                        </div>
-                        {b.attribution && (
-                          <div className="text-[11px] text-muted-foreground truncate">{b.attribution}</div>
-                        )}
-                        {b.certifiedAt && (
-                          <div className="text-[10.5px] text-muted-foreground truncate">
-                            Certificada el {formatLocalDateTimeEs(b.certifiedAt)}
-                            {b.certifiedByName ? ` por ${b.certifiedByName}` : ""}
-                          </div>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-muted-foreground font-mono">{b.format}</div>
-                      <div className="flex justify-center">
-                        <Switch
-                          checked={b.active}
-                          onCheckedChange={async (checked) => {
-                            const ok = await confirmAction({
-                              title: checked ? `¿Activar Biblia ${b.name}?` : `¿Desactivar Biblia ${b.name}?`,
-                              description: checked
-                                ? "Volverá a estar disponible en el selector de Biblia."
-                                : "Dejará de mostrarse en el selector de Biblia.",
-                              confirmLabel: checked ? "Activar" : "Desactivar",
-                            });
-                            if (!ok) return;
-                            await api.setBibleActive(b.code, checked);
-                            notifySuccess("Biblia actualizada", `${b.name} ahora está ${checked ? "Activa" : "Inactiva"}.`);
-                            await reloadAll();
-                          }}
-                        />
-                      </div>
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                          title="Editar Biblia"
-                          onClick={() => handleOpenEditBibleModal(b)}
-                        >
-                          <SquarePen className="h-3.5 w-3.5" />
-                        </Button>
-                        {b.code !== "RV1909" && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            title="Eliminar Biblia permanentemente"
-                            onClick={async () => {
-                              const isLicensed =
-                                !b.isPublicDomain || b.licenseType === "licenciada";
-                              if (isLicensed) {
-                                setLicenseBibleDeleteTarget(b);
-                                setLicenseBiblePassword("");
-                                return;
-                              }
-                              const ok = await confirmAction({
-                                title: `¿Eliminar permanentemente la Biblia "${b.name}"?`,
-                                description:
-                                  "Se eliminarán permanentemente el archivo JSON local, todos sus libros y versículos, el índice de búsqueda FTS5 y los favoritos guardados de esta versión. Esta acción no se puede deshacer.",
-                                confirmLabel: "Eliminar permanentemente",
-                                variant: "destructive",
-                              });
-                              if (!ok) return;
-                              try {
-                                await api.deleteBible(b.code);
-                                // Close any open Bible readings referencing this deleted version
-                                const { bibleReadings, closeBibleReading } = useAppStore.getState();
-                                for (const r of bibleReadings) {
-                                  if (r.bibleCode === b.code) {
-                                    closeBibleReading(r.id);
-                                  }
-                                }
-                                notifySuccess(
-                                  "Biblia eliminada por completo",
-                                  `${b.name}, sus versículos, favoritos y archivo local fueron eliminados.`
-                                );
-                                await reloadAll();
-                              } catch (err) {
-                                showErrorDialog("No se pudo eliminar la Biblia", err);
-                              }
-                            }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                      </div>
+              <div className="p-5 flex-1 min-h-0 flex flex-col overflow-hidden">
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                  <div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <BookOpen className="h-3.5 w-3.5 text-primary" />
+                      <span>Versiones Instaladas Offline</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Activa, edita o importa traducciones bíblicas en formato JSON para proyectar sin conexión a internet.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <div className="surface-table-header grid grid-cols-[1fr_130px_110px_88px]">
+                      <div>Versión</div>
+                      <div>Formato</div>
+                      <div className="text-center">Estado</div>
+                      <div className="text-right">Acciones</div>
                     </div>
-                  ))
-                )}
+                    <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
+                      {bibles.length === 0 ? (
+                        <EmptyState
+                          compact
+                          icon={<BookOpen className="h-5 w-5" />}
+                          title="Sin Biblias cargadas"
+                          description="Importa una Biblia en formato JSON para indexarla offline."
+                        />
+                      ) : (
+                        bibles.map((b) => (
+                          <div key={b.code} className="px-4 py-3 grid grid-cols-[1fr_130px_110px_88px] items-center gap-2 hover:bg-accent/40 transition-colors">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold truncate">
+                                  {b.name} <span className="text-muted-foreground">({b.code})</span>
+                                </span>
+                                <Badge
+                                  variant={b.isPublicDomain ? "secondary" : "outline"}
+                                  className="text-[10px] shrink-0"
+                                >
+                                  {b.isPublicDomain ? "Dominio público" : "Licenciada"}
+                                </Badge>
+                              </div>
+                              {b.attribution && (
+                                <div className="text-[11px] text-muted-foreground truncate">{b.attribution}</div>
+                              )}
+                              {b.certifiedAt && (
+                                <div className="text-[10.5px] text-muted-foreground truncate">
+                                  Certificada el {formatLocalDateTimeEs(b.certifiedAt)}
+                                  {b.certifiedByName ? ` por ${b.certifiedByName}` : ""}
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground font-mono">{b.format}</div>
+                            <div className="flex justify-center">
+                              <Switch
+                                checked={b.active}
+                                onCheckedChange={async (checked) => {
+                                  const ok = await confirmAction({
+                                    title: checked ? `¿Activar Biblia ${b.name}?` : `¿Desactivar Biblia ${b.name}?`,
+                                    description: checked
+                                      ? "Volverá a estar disponible en el selector de Biblia."
+                                      : "Dejará de mostrarse en el selector de Biblia.",
+                                    confirmLabel: checked ? "Activar" : "Desactivar",
+                                  });
+                                  if (!ok) return;
+                                  await api.setBibleActive(b.code, checked);
+                                  notifySuccess("Biblia actualizada", `${b.name} ahora está ${checked ? "Activa" : "Inactiva"}.`);
+                                  await reloadAll();
+                                }}
+                              />
+                            </div>
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                title="Editar Biblia"
+                                onClick={() => handleOpenEditBibleModal(b)}
+                              >
+                                <SquarePen className="h-3.5 w-3.5" />
+                              </Button>
+                              {b.code !== "RV1909" && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                  title="Eliminar Biblia permanentemente"
+                                  onClick={async () => {
+                                    const isLicensed =
+                                      !b.isPublicDomain || b.licenseType === "licenciada";
+                                    if (isLicensed) {
+                                      setLicenseBibleDeleteTarget(b);
+                                      setLicenseBiblePassword("");
+                                      return;
+                                    }
+                                    const ok = await confirmAction({
+                                      title: `¿Eliminar permanentemente la Biblia "${b.name}"?`,
+                                      description:
+                                        "Se eliminarán permanentemente el archivo JSON local, todos sus libros y versículos, el índice de búsqueda FTS5 y los favoritos guardados de esta versión. Esta acción no se puede deshacer.",
+                                      confirmLabel: "Eliminar permanentemente",
+                                      variant: "destructive",
+                                    });
+                                    if (!ok) return;
+                                    try {
+                                      await api.deleteBible(b.code);
+                                      // Close any open Bible readings referencing this deleted version
+                                      const { bibleReadings, closeBibleReading } = useAppStore.getState();
+                                      for (const r of bibleReadings) {
+                                        if (r.bibleCode === b.code) {
+                                          closeBibleReading(r.id);
+                                        }
+                                      }
+                                      notifySuccess(
+                                        "Biblia eliminada por completo",
+                                        `${b.name}, sus versículos, favoritos y archivo local fueron eliminados.`
+                                      );
+                                      await reloadAll();
+                                    } catch (err) {
+                                      showErrorDialog("No se pudo eliminar la Biblia", err);
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </section>
               </div>
             </div>
           )}
 
           {activeSection === "backups" && isAdmin && (
-            <div className="surface-card overflow-hidden">
+            <div className="surface-card h-full flex flex-col">
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Archive className="h-4 w-4 text-primary" />
@@ -1728,41 +2286,230 @@ export const SettingsWorkspace: React.FC = () => {
                 </div>
                 <Badge variant="secondary">Portabilidad Offline</Badge>
               </div>
-              <div className="p-5 space-y-5 text-xs">
-                <div className="flex items-center justify-between rounded-xl bg-muted/40 px-4 py-3">
+              <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
+                {/* 1. Backup & Migration */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
                   <div>
-                    <div className="font-semibold">Incluir biblioteca multimedia en el respaldo</div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">
-                      Incluye audios, videos y fondos locales dentro del paquete .zip (por defecto solo BD SQLite + Biblias).
-                    </div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Archive className="h-3.5 w-3.5 text-primary" />
+                      <span>Copia de Seguridad y Migración</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Exporta o restaura tu base de datos SQLite y Biblias locales en un paquete .zip portable.
+                    </p>
                   </div>
-                  <Switch
-                    checked={includeMediaInBackup}
-                    onCheckedChange={setIncludeMediaInBackup}
-                    aria-label="Incluir biblioteca multimedia"
-                  />
-                </div>
 
-                <div className="grid grid-cols-3 gap-3">
-                  <Button onClick={handleExportBackup} className="justify-center">
-                    <Archive className="h-4 w-4" /> Exportar Respaldo (.zip)
-                  </Button>
-                  <Button variant="outline" onClick={handleImportBackup} className="justify-center">
-                    <Upload className="h-4 w-4" /> Importar Respaldo
-                  </Button>
-                  <Button variant="secondary" onClick={handleImportMigrationJson} className="justify-center">
-                    <Upload className="h-4 w-4" /> Migrar iglesia-app-online
-                  </Button>
-                </div>
+                  <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-2.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="font-medium text-xs">Incluir biblioteca multimedia en el respaldo</div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Incluye audios, videos y fondos locales dentro del .zip (por defecto solo BD SQLite + Biblias).
+                      </p>
+                    </div>
+                    <Switch
+                      checked={includeMediaInBackup}
+                      onCheckedChange={setIncludeMediaInBackup}
+                      aria-label="Incluir biblioteca multimedia"
+                    />
+                  </div>
 
-                {/* Offline LAN Remote Control Server */}
-                <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <Button onClick={handleExportBackup} className="justify-center">
+                      <Archive className="h-4 w-4" /> Exportar Respaldo (.zip)
+                    </Button>
+                    <Button variant="outline" onClick={handleImportBackup} className="justify-center">
+                      <Upload className="h-4 w-4" /> Importar Respaldo
+                    </Button>
+                    <Button variant="secondary" onClick={handleImportMigrationJson} className="justify-center">
+                      <Upload className="h-4 w-4" /> Migrar iglesia-app-online
+                    </Button>
+                    <Button
+                      variant="outlinePrimary"
+                      className="justify-center"
+                      onClick={async () => {
+                        try {
+                          const [existing, tonesList, typesList] = await Promise.all([
+                            api.searchSongs({ includeDrafts: true }).catch(() => []),
+                            api.listTones().catch(() => []),
+                            api.listSongTypes().catch(() => []),
+                          ]);
+                          setBatchExistingSongs(existing);
+                          setBatchTones(tonesList);
+                          setBatchSongTypes(typesList);
+                          setBatchImportOpen(true);
+                        } catch (err) {
+                          showErrorDialog("No se pudo abrir el importador", err);
+                        }
+                      }}
+                    >
+                      <Upload className="h-4 w-4" /> Importar lote (.txt / XML / JSON)
+                    </Button>
+                  </div>
+
+                  {/* Rotating Automatic Backups */}
+                  {(() => {
+                    const autoEnabled =
+                      (
+                        paramDrafts["respaldo_auto_habilitado"] ??
+                        systemParams.find((p) => p.key === "respaldo_auto_habilitado")?.value ??
+                        String(autoBackupStatus?.enabled ?? true)
+                      ).toLowerCase() === "true";
+                    const autoInterval =
+                      paramDrafts["respaldo_auto_intervalo"] ??
+                      systemParams.find((p) => p.key === "respaldo_auto_intervalo")?.value ??
+                      autoBackupStatus?.interval ??
+                      "semanal";
+                    const autoRetention =
+                      paramDrafts["respaldo_auto_retencion"] ??
+                      systemParams.find((p) => p.key === "respaldo_auto_retencion")?.value ??
+                      String(autoBackupStatus?.retention ?? 5);
+
+                    const saveAutoBackupParam = async (key: string, value: string) => {
+                      try {
+                        const saved = await api.saveSystemParameters([{ key, value }]);
+                        setSystemParams(saved);
+                        setParamDrafts((prev) => ({ ...prev, [key]: value }));
+                        await refreshAutoBackupStatus();
+                        notifySuccess("Respaldo automático actualizado", "Preferencia guardada.");
+                      } catch (err) {
+                        showErrorDialog("No se pudo actualizar el respaldo automático", err);
+                      }
+                    };
+
+                    return (
+                      <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-3">
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-xs flex items-center gap-2">
+                              <span>Respaldos automáticos rotativos</span>
+                              <Badge variant={autoEnabled ? "default" : "secondary"} className="text-[10px]">
+                                {autoEnabled ? "Activo" : "Desactivado"}
+                              </Badge>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground mt-0.5">
+                              Guarda copias livianas (SQLite + Biblias) automáticamente al abrir la app y conserva solo las últimas {autoRetention}.
+                            </p>
+                          </div>
+                          <Switch
+                            checked={autoEnabled}
+                            onCheckedChange={(checked) =>
+                              void saveAutoBackupParam("respaldo_auto_habilitado", checked ? "true" : "false")
+                            }
+                            aria-label="Activar respaldos automáticos rotativos"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">Frecuencia</Label>
+                            <Select
+                              value={autoInterval}
+                              disabled={!autoEnabled}
+                              onValueChange={(val) => void saveAutoBackupParam("respaldo_auto_intervalo", val)}
+                            >
+                              <SelectTrigger className="h-8 text-xs bg-background">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="diario">Cada día</SelectItem>
+                                <SelectItem value="semanal">Cada semana</SelectItem>
+                                <SelectItem value="mensual">Cada mes</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label className="text-[11px]">Copias a conservar (rotación)</Label>
+                            <Select
+                              value={autoRetention}
+                              disabled={!autoEnabled}
+                              onValueChange={(val) => void saveAutoBackupParam("respaldo_auto_retencion", val)}
+                            >
+                              <SelectTrigger className="h-8 text-xs bg-background">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {["3", "5", "7", "10", "15"].map((n) => (
+                                  <SelectItem key={n} value={n}>
+                                    Últimas {n} copias
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
+                          <div className="min-w-0 truncate">
+                            {autoBackupStatus && autoBackupStatus.backupCount > 0 ? (
+                              <>
+                                {autoBackupStatus.backupCount} copia(s) ({formatBytes(autoBackupStatus.totalBytes)})
+                                {autoBackupStatus.lastBackupAt
+                                  ? ` • Última: ${formatLocalDateTimeEs(autoBackupStatus.lastBackupAt)}`
+                                  : ""}
+                              </>
+                            ) : (
+                              "Aún no hay respaldos automáticos generados."
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px]"
+                              disabled={runningAutoBackup}
+                              onClick={async () => {
+                                setRunningAutoBackup(true);
+                                try {
+                                  const st = await api.runAutoBackupNow();
+                                  setAutoBackupStatus(st);
+                                  notifySuccess(
+                                    "Respaldo automático creado",
+                                    st.latestFile || "Copia guardada en la carpeta de respaldos."
+                                  );
+                                } catch (err) {
+                                  showErrorDialog("Error al crear respaldo automático", err);
+                                } finally {
+                                  setRunningAutoBackup(false);
+                                }
+                              }}
+                            >
+                              {runningAutoBackup ? "Creando..." : "Respaldar ahora"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-[11px]"
+                              onClick={async () => {
+                                try {
+                                  await api.openAutoBackupsFolder();
+                                } catch (err) {
+                                  showErrorDialog("No se pudo abrir la carpeta", err);
+                                }
+                              }}
+                            >
+                              <FolderOpen className="h-3.5 w-3.5" /> Abrir carpeta
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </section>
+
+                {/* 2. Offline LAN Remote Control Server */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="font-semibold text-xs">Control Remoto y Retorno LAN (100% Offline)</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">
-                        Escanea el código QR desde tu celular o tablet en la misma red Wi-Fi. Usa <code className="font-mono">/stage</code> para retorno solo lectura de músicos.
-                      </div>
+                      <h3 className="text-xs font-semibold flex items-center gap-2">
+                        <Globe className="h-3.5 w-3.5 text-primary" />
+                        <span>Control Remoto y Retorno LAN (100% Offline)</span>
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Escanea el QR desde tu celular o tablet en la misma red Wi-Fi. Usa <code className="font-mono">/stage</code> para retorno solo lectura de músicos.
+                      </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {!remoteStatus.running && (
@@ -1807,11 +2554,11 @@ export const SettingsWorkspace: React.FC = () => {
                     <div className="space-y-2">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {/* Operator Control QR */}
-                        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 flex items-center gap-3">
+                        <div className="rounded-xl border border-primary/30 bg-background/80 p-3 flex items-center gap-3">
                           <img
                             src={buildQrSvgDataUrl(remoteStatus.url)}
                             alt="QR Control Operador"
-                            className="h-20 w-20 rounded-md border border-border bg-white p-1 shrink-0"
+                            className="h-28 w-28 rounded-lg border border-border bg-white p-1 shrink-0"
                           />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="text-[11px] font-bold text-primary">
@@ -1840,11 +2587,11 @@ export const SettingsWorkspace: React.FC = () => {
 
                         {/* Musicians Read-Only Stage QR */}
                         {remoteStatus.stageUrl && (
-                          <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 flex items-center gap-3">
+                          <div className="rounded-xl border border-amber-500/30 bg-background/80 p-3 flex items-center gap-3">
                             <img
                               src={buildQrSvgDataUrl(remoteStatus.stageUrl)}
                               alt="QR Retorno Músicos"
-                              className="h-20 w-20 rounded-md border border-border bg-white p-1 shrink-0"
+                              className="h-28 w-28 rounded-lg border border-border bg-white p-1 shrink-0"
                             />
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="text-[11px] font-bold text-amber-500">
@@ -1878,168 +2625,204 @@ export const SettingsWorkspace: React.FC = () => {
                       </p>
                     </div>
                   )}
-                </div>
+                </section>
 
-                {/* SQLite Integrity Check */}
-                <div className="rounded-xl border border-border/80 bg-muted/20 p-4 flex items-center justify-between gap-3">
+                {/* 3. Diagnostics & System Logs */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
                   <div>
-                    <div className="font-semibold text-xs">Integridad de Base de Datos (SQLite)</div>
-                    <div className="text-[11px] text-muted-foreground mt-0.5">
-                      {dbHealthStatus
-                        ? dbHealthStatus === "ok"
-                          ? "Estado saludable (PRAGMA quick_check: ok)."
-                          : `Advertencia detectada: ${dbHealthStatus}`
-                        : "Verifica que la base de datos local no tenga corrupción tras cortes de energía."}
-                    </div>
+                    <h3 className="text-xs font-semibold flex items-center gap-2">
+                      <Shield className="h-3.5 w-3.5 text-primary" />
+                      <span>Diagnóstico y Registros del Sistema</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Comprueba la salud de la base de datos SQLite y revisa los archivos de registro diarios.
+                    </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={checkingDbHealth}
-                    onClick={async () => {
-                      setCheckingDbHealth(true);
-                      try {
-                        const res = await api.checkDatabaseIntegrity();
-                        setDbHealthStatus(res);
-                        if (res === "ok") {
-                          notifySuccess("Base de datos íntegra", "PRAGMA quick_check superado sin errores.");
-                        } else {
-                          showErrorDialog("Integridad SQLite", `Resultado: ${res}`);
-                        }
-                      } catch (err) {
-                        showErrorDialog("Error al verificar integridad", err);
-                      } finally {
-                        setCheckingDbHealth(false);
-                      }
-                    }}
-                  >
-                    {checkingDbHealth ? "Verificando..." : "Verificar integridad"}
-                  </Button>
-                </div>
 
-                {/* Local Rotating System Logs */}
-                <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-xs">Registros del Sistema (Logs diarios)</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5 truncate" title={logsInfo?.logsDir}>
-                        Carpeta actual:{" "}
-                        <span className="font-mono text-foreground">
-                          {logsInfo?.logsDir || "Documentos/HimnarioLogs"}
-                        </span>{" "}
-                        {logsInfo ? `(${logsInfo.totalFiles} archivo${logsInfo.totalFiles === 1 ? "" : "s"})` : ""}
+                  <div className="rounded-xl border border-border/70 bg-background/70 divide-y divide-border/60 overflow-hidden">
+                    {/* SQLite Integrity Check */}
+                    <div className="px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-xs">Integridad de Base de Datos (SQLite)</div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5">
+                          {dbHealthStatus
+                            ? dbHealthStatus === "ok"
+                              ? "Estado saludable (PRAGMA quick_check: ok)."
+                              : `Advertencia detectada: ${dbHealthStatus}`
+                            : "Verifica que la base de datos local no tenga corrupción tras cortes de energía."}
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-8 text-xs"
+                        disabled={checkingDbHealth}
                         onClick={async () => {
-                          const picked = await openFileDialog({
-                            directory: true,
-                            multiple: false,
-                            title: "Elegir carpeta para guardar los logs",
-                          });
-                          if (typeof picked === "string" && picked) {
-                            try {
-                              const next = await api.setLogsDirectory(picked);
-                              setLogsInfo(next);
-                              notifySuccess("Carpeta de logs actualizada", next.logsDir);
-                            } catch (err) {
-                              showErrorDialog("No se pudo cambiar carpeta de logs", err);
-                            }
-                          }
-                        }}
-                      >
-                        Elegir carpeta
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 text-xs"
-                        onClick={async () => {
+                          setCheckingDbHealth(true);
                           try {
-                            await api.openLogsFolder();
+                            const res = await api.checkDatabaseIntegrity();
+                            setDbHealthStatus(res);
+                            if (res === "ok") {
+                              notifySuccess("Base de datos íntegra", "PRAGMA quick_check superado sin errores.");
+                            } else {
+                              showErrorDialog("Integridad SQLite", `Resultado: ${res}`);
+                            }
                           } catch (err) {
-                            showErrorDialog("No se pudo abrir la carpeta", err);
+                            showErrorDialog("Error al verificar integridad", err);
+                          } finally {
+                            setCheckingDbHealth(false);
                           }
                         }}
                       >
-                        Abrir carpeta
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 text-xs"
-                        onClick={() => {
-                          setShowLogViewer((v) => !v);
-                          void refreshLogsInfo();
-                        }}
-                      >
-                        {showLogViewer ? "Ocultar registros" : "Ver registros"}
+                        {checkingDbHealth ? "Verificando..." : "Verificar integridad"}
                       </Button>
                     </div>
-                  </div>
 
-                  {showLogViewer && (
-                    <div className="space-y-2">
-                      <div className="rounded-lg border border-border bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">
-                        {logsInfo && logsInfo.recentLines.length > 0
-                          ? logsInfo.recentLines.join("\n")
-                          : "Sin registros aún para hoy."}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 text-[11px] text-muted-foreground"
-                          onClick={async () => {
-                            try {
-                              const removed = await api.clearOldLogs();
-                              await refreshLogsInfo();
-                              notifySuccess(
-                                "Logs antiguos limpiados",
-                                `Se eliminaron ${removed} archivo(s) de días anteriores.`
-                              );
-                            } catch (err) {
-                              showErrorDialog("Error al limpiar logs", err);
-                            }
-                          }}
-                        >
-                          Limpiar logs antiguos
-                        </Button>
-                        <div className="flex items-center gap-1.5">
+                    {/* Local Rotating System Logs */}
+                    <div className="px-3.5 py-3 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-xs">Registros del Sistema (Logs diarios)</div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5 truncate" title={logsInfo?.logsDir}>
+                            Carpeta actual:{" "}
+                            <span className="font-mono text-foreground">
+                              {logsInfo?.logsDir || "Documentos/HimnarioLogs"}
+                            </span>{" "}
+                            {logsInfo ? `(${logsInfo.totalFiles} archivo${logsInfo.totalFiles === 1 ? "" : "s"})` : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 text-[11px]"
-                            onClick={() => void refreshLogsInfo()}
-                          >
-                            Actualizar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-[11px]"
-                            disabled={!logsInfo || logsInfo.recentLines.length === 0}
+                            className="h-8 text-xs"
                             onClick={async () => {
-                              if (!logsInfo) return;
-                              try {
-                                await navigator.clipboard.writeText(logsInfo.recentLines.join("\n"));
-                                notifySuccess("Logs copiados", "Últimos registros copiados al portapapeles.");
-                              } catch {
-                                // ignore
+                              const picked = await openFileDialog({
+                                directory: true,
+                                multiple: false,
+                                title: "Elegir carpeta para guardar los logs",
+                              });
+                              if (typeof picked === "string" && picked) {
+                                try {
+                                  const next = await api.setLogsDirectory(picked);
+                                  setLogsInfo(next);
+                                  notifySuccess("Carpeta de logs actualizada", next.logsDir);
+                                } catch (err) {
+                                  showErrorDialog("No se pudo cambiar carpeta de logs", err);
+                                }
                               }
                             }}
                           >
-                            Copiar
+                            Elegir carpeta
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs"
+                            onClick={async () => {
+                              try {
+                                await api.openLogsFolder();
+                              } catch (err) {
+                                showErrorDialog("No se pudo abrir la carpeta", err);
+                              }
+                            }}
+                          >
+                            Abrir carpeta
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 text-xs"
+                            onClick={() => {
+                              setShowLogViewer((v) => !v);
+                              void refreshLogsInfo();
+                            }}
+                          >
+                            {showLogViewer ? "Ocultar registros" : "Ver registros"}
                           </Button>
                         </div>
                       </div>
+
+                      {showLogViewer && (
+                        <div className="space-y-2">
+                          <div className="rounded-lg border border-border bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">
+                            {logsInfo && logsInfo.recentLines.length > 0
+                              ? logsInfo.recentLines.join("\n")
+                              : "Sin registros aún para hoy."}
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-[11px] text-muted-foreground"
+                              onClick={async () => {
+                                try {
+                                  const removed = await api.clearOldLogs();
+                                  await refreshLogsInfo();
+                                  notifySuccess(
+                                    "Logs antiguos limpiados",
+                                    `Se eliminaron ${removed} archivo(s) de días anteriores.`
+                                  );
+                                } catch (err) {
+                                  showErrorDialog("Error al limpiar logs", err);
+                                }
+                              }}
+                            >
+                              Limpiar logs antiguos
+                            </Button>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-[11px]"
+                                onClick={() => void refreshLogsInfo()}
+                              >
+                                Actualizar
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-[11px]"
+                                disabled={!logsInfo || logsInfo.recentLines.length === 0}
+                                onClick={async () => {
+                                  if (!logsInfo) return;
+                                  try {
+                                    await navigator.clipboard.writeText(logsInfo.recentLines.join("\n"));
+                                    notifySuccess("Logs copiados", "Últimos registros copiados al portapapeles.");
+                                  } catch {
+                                    // ignore
+                                  }
+                                }}
+                              >
+                                Copiar
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+                  </div>
+                </section>
+
+                {/* 4. Factory Reset Danger Zone (Admin only) */}
+                <section className="rounded-xl border border-destructive/35 bg-destructive/5 p-4 flex items-center justify-between gap-4 flex-wrap">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <h3 className="flex items-center gap-2 text-xs font-bold text-destructive">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>Restaurar sistema a estado de fábrica</span>
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Elimina canciones, listas, usuarios, configuración de iglesia y ajustes personalizados, dejando la aplicación exactamente como la primera vez con los datos por defecto. Requiere contraseña de administrador y clave secreta de recuperación.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={openFactoryResetModal}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Restaurar de fábrica
+                  </Button>
+                </section>
               </div>
             </div>
           )}
@@ -2227,10 +3010,142 @@ export const SettingsWorkspace: React.FC = () => {
           {editingUser && (
             <>
               <DialogHeader>
-                <DialogTitle>Editar usuario</DialogTitle>
+                <DialogTitle>
+                  {editingUser.isChurchAccount
+                    ? "Contraseña de cuenta Mi Iglesia"
+                    : "Editar usuario"}
+                </DialogTitle>
                 <DialogDescription>@{editingUser.username}</DialogDescription>
               </DialogHeader>
 
+              {editingUser.isChurchAccount ? (
+                <form
+                  className="space-y-3.5"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!editUserCurrentPassword) {
+                      showErrorDialog(
+                        "Verificación requerida",
+                        "Ingresa tu contraseña actual de administrador para continuar."
+                      );
+                      return;
+                    }
+                    const trimmed = editUserPassword.trim();
+                    const hasNew = trimmed.length > 0;
+                    if (hasNew && isPasswordWeak(trimmed)) {
+                      showErrorDialog(
+                        "Contraseña demasiado débil",
+                        "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+                      );
+                      return;
+                    }
+                    if (hasNew && trimmed !== editUserPasswordConfirm.trim()) {
+                      showErrorDialog(
+                        "Contraseñas no coinciden",
+                        "Verifica que ambas contraseñas sean iguales."
+                      );
+                      return;
+                    }
+                    const ok = await confirmAction({
+                      title: hasNew
+                        ? "¿Asignar contraseña a Mi Iglesia?"
+                        : "¿Quitar contraseña a Mi Iglesia?",
+                      description: hasNew
+                        ? "Se pedirá esta contraseña al ingresar con la cuenta común Mi Iglesia."
+                        : "La cuenta común Mi Iglesia volverá a permitir ingreso en 1 clic sin contraseña.",
+                      confirmLabel: "Aplicar",
+                    });
+                    if (!ok) return;
+                    try {
+                      await api.setChurchAccountPassword(
+                        editUserCurrentPassword,
+                        hasNew ? trimmed : null
+                      );
+                      setEditingUser(null);
+                      notifySuccess(
+                        "Cuenta Mi Iglesia actualizada",
+                        hasNew
+                          ? "Contraseña asignada correctamente."
+                          : "Se quitó la contraseña; el acceso vuelve a ser en 1 clic."
+                      );
+                      await reloadAll();
+                    } catch (err) {
+                      showErrorDialog("Error al actualizar clave de Mi Iglesia", err);
+                    }
+                  }}
+                >
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Esta es la cuenta común de proyección (rol Visualizador). Deja la nueva contraseña vacía para permitir acceso en 1 clic, o ingresa una clave segura para protegerla.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-church-admin-pw">Tu contraseña de administrador *</Label>
+                    <Input
+                      id="edit-church-admin-pw"
+                      leftIcon={<ShieldCheck />}
+                      type="password"
+                      value={editUserCurrentPassword}
+                      onChange={(e) => setEditUserCurrentPassword(e.target.value)}
+                      placeholder="Confirma tu contraseña actual"
+                      required
+                      autoFocus
+                    />
+                  </div>
+                  <div className="space-y-1.5 pt-2 border-t">
+                    <Label htmlFor="edit-church-new-pw">Nueva contraseña (opcional)</Label>
+                    <Input
+                      id="edit-church-new-pw"
+                      leftIcon={<Lock />}
+                      type="password"
+                      value={editUserPassword}
+                      onChange={(e) => setEditUserPassword(e.target.value)}
+                      placeholder={
+                        editingUser.hasPassword
+                          ? "Nueva clave (o dejar vacío para quitarla)"
+                          : "Asignar contraseña segura"
+                      }
+                    />
+                  </div>
+                  <PasswordStrengthMeter password={editUserPassword} />
+                  {editUserPassword.length > 0 && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-church-confirm-pw">Confirmar contraseña *</Label>
+                      <Input
+                        id="edit-church-confirm-pw"
+                        leftIcon={<KeyRound />}
+                        type="password"
+                        value={editUserPasswordConfirm}
+                        onChange={(e) => setEditUserPasswordConfirm(e.target.value)}
+                        required
+                      />
+                      {editUserPasswordConfirm && editUserPassword !== editUserPasswordConfirm && (
+                        <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                      )}
+                    </div>
+                  )}
+                  <DialogFooter>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingUser(null)}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={
+                        !editUserCurrentPassword ||
+                        (editUserPassword.length > 0 &&
+                          (isPasswordWeak(editUserPassword) ||
+                            editUserPassword !== editUserPasswordConfirm))
+                      }
+                    >
+                      {editUserPassword.trim() ? "Guardar contraseña" : "Dejar sin contraseña"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              ) : (
               <form
                 className="space-y-3.5"
                 onSubmit={async (e) => {
@@ -2297,8 +3212,19 @@ export const SettingsWorkspace: React.FC = () => {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
-                    <span className="text-xs font-medium">Estado</span>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-medium">Estado</span>
+                      <span
+                        className={`text-[10.5px] font-semibold ${
+                          editUserActive
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {editUserActive ? "Activo" : "Inactivo"}
+                      </span>
+                    </div>
                     <Switch checked={editUserActive} onCheckedChange={setEditUserActive} />
                   </div>
                 </div>
@@ -2368,6 +3294,7 @@ export const SettingsWorkspace: React.FC = () => {
                   </Button>
                 </DialogFooter>
               </form>
+              )}
             </>
           )}
         </DialogContent>
@@ -2836,6 +3763,262 @@ export const SettingsWorkspace: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Factory Reset Double-Verification Modal (Admin only) */}
+      {isAdmin && (
+        <Dialog open={factoryResetOpen} onOpenChange={setFactoryResetOpen}>
+          <DialogContent className="max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-destructive">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                Restaurar sistema a estado de fábrica
+              </DialogTitle>
+              <DialogDescription>
+                Esta acción dejará el programa exactamente como la primera vez (volverás a la pantalla de configuración inicial). Antes de borrar, se guardará un respaldo automático de seguridad en la carpeta de respaldos.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form
+              onSubmit={(e) => void handleConfirmFactoryReset(e)}
+              className="space-y-4 flex-1 min-h-0 flex flex-col overflow-hidden text-xs"
+            >
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
+                {/* Authoritative manifest of factory defaults that will be reloaded */}
+                <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-foreground">
+                    Datos por defecto que se recargarán automáticamente:
+                  </div>
+                  <ul className="space-y-1.5">
+                    {factoryManifest.map((item) => (
+                      <li key={item.category} className="text-[11px] leading-snug">
+                        <span className="font-semibold text-foreground">{item.category}:</span>{" "}
+                        <span className="text-muted-foreground">
+                          {item.label} — {item.details}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Double credential verification */}
+                <div className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3.5">
+                  <div className="text-[11px] font-semibold text-destructive">
+                    Verificación doble obligatoria
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Contraseña actual de Administrador *</Label>
+                    <div className="relative">
+                      <Input
+                        leftIcon={<Lock />}
+                        type={showFactoryAdminPass ? "text" : "password"}
+                        value={factoryAdminPass}
+                        onChange={(e) => setFactoryAdminPass(e.target.value)}
+                        placeholder="Tu contraseña de administrador"
+                        className="pr-9"
+                        required
+                      />
+                      <button
+                        type="button"
+                        aria-label={showFactoryAdminPass ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        aria-pressed={showFactoryAdminPass}
+                        onClick={() => setShowFactoryAdminPass((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        {showFactoryAdminPass ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Clave secreta de recuperación de la iglesia *</Label>
+                    <div className="relative">
+                      <Input
+                        leftIcon={<KeyRound />}
+                        type={showFactoryRecovery ? "text" : "password"}
+                        value={factoryRecoveryCode}
+                        onChange={(e) => setFactoryRecoveryCode(e.target.value)}
+                        placeholder="Código entregado en la configuración inicial"
+                        className="pr-9 font-mono"
+                        required
+                      />
+                      <button
+                        type="button"
+                        aria-label={showFactoryRecovery ? "Ocultar clave de recuperación" : "Mostrar clave de recuperación"}
+                        aria-pressed={showFactoryRecovery}
+                        onClick={() => setShowFactoryRecovery((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        {showFactoryRecovery ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <DialogFooter className="pt-2 border-t border-border/60">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setFactoryResetOpen(false)}
+                  disabled={resettingFactory}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  disabled={
+                    resettingFactory || !factoryAdminPass || !factoryRecoveryCode.trim()
+                  }
+                >
+                  {resettingFactory ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  )}
+                  {resettingFactory ? "Restaurando..." : "Confirmar restauración total"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Regenerate Church Recovery Code Modal (Admin only) */}
+      {isAdmin && (
+        <Dialog open={regenRecoveryOpen} onOpenChange={setRegenRecoveryOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-primary" />
+                Regenerar clave de recuperación
+              </DialogTitle>
+              <DialogDescription>
+                {generatedRecoveryCode
+                  ? "Guarda esta nueva clave en un lugar seguro. Por seguridad, no volverá a mostrarse."
+                  : "Ingresa tu contraseña actual de administrador para invalidar la clave anterior y generar una nueva."}
+              </DialogDescription>
+            </DialogHeader>
+
+            {generatedRecoveryCode ? (
+              <div className="space-y-4 py-1 text-xs">
+                <div className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center space-y-2">
+                  <div className="text-[10.5px] uppercase tracking-wider text-muted-foreground font-semibold">
+                    Nueva clave secreta de recuperación
+                  </div>
+                  <div className="font-mono text-base font-bold tracking-wider select-all text-foreground">
+                    {generatedRecoveryCode}
+                  </div>
+                </div>
+                <DialogFooter className="flex items-center justify-between sm:justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(generatedRecoveryCode);
+                        notifySuccess(
+                          "Clave copiada",
+                          "La nueva clave secreta se copió al portapapeles."
+                        );
+                      } catch {}
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copiar clave
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setGeneratedRecoveryCode(null);
+                      setRegenRecoveryOpen(false);
+                    }}
+                  >
+                    Ya la guardé
+                  </Button>
+                </DialogFooter>
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => void handleRegenerateRecoveryCode(e)}
+                className="space-y-4 text-xs"
+              >
+                <div className="space-y-1.5">
+                  <Label className="text-[11px]">Contraseña actual de Administrador *</Label>
+                  <div className="relative">
+                    <Input
+                      leftIcon={<Lock />}
+                      type={showRegenAdminPass ? "text" : "password"}
+                      value={regenAdminPass}
+                      onChange={(e) => setRegenAdminPass(e.target.value)}
+                      placeholder="Ingresa tu contraseña actual"
+                      className="pr-9"
+                      autoFocus
+                      required
+                    />
+                    <button
+                      type="button"
+                      aria-label={showRegenAdminPass ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      aria-pressed={showRegenAdminPass}
+                      onClick={() => setShowRegenAdminPass((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showRegenAdminPass ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setRegenRecoveryOpen(false)}
+                    disabled={regeneratingRecovery}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={regeneratingRecovery || !regenAdminPass}
+                  >
+                    {regeneratingRecovery ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <KeyRound className="h-3.5 w-3.5" />
+                    )}
+                    {regeneratingRecovery ? "Generando..." : "Generar nueva clave"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
+      {isAdmin && (
+        <SongBatchImportDialog
+          open={batchImportOpen}
+          onOpenChange={setBatchImportOpen}
+          existingSongs={batchExistingSongs}
+          languages={languages}
+          tones={batchTones}
+          songTypes={batchSongTypes}
+          onImported={async () => {
+            await reloadAll();
+          }}
+        />
+      )}
       </PageContainer>
     </div>
   );

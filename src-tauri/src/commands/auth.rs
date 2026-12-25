@@ -96,10 +96,11 @@ pub fn update_local_user(
 #[tauri::command]
 pub fn set_church_account_password(
     state: State<'_, AppState>,
+    admin_password: String,
     new_password: Option<String>,
 ) -> AppResult<User> {
     state.with_admin(|conn, admin| {
-        auth::set_church_account_password(conn, admin, new_password.as_deref())
+        auth::set_church_account_password(conn, admin, &admin_password, new_password.as_deref())
     })
 }
 
@@ -117,6 +118,27 @@ pub fn reset_admin_password(
             &recovery_code,
             &new_password,
         )
+    })
+}
+
+#[tauri::command]
+pub fn regenerate_recovery_code(
+    state: State<'_, AppState>,
+    admin_password: String,
+) -> AppResult<String> {
+    state.with_admin(|conn, admin| {
+        let new_code = auth::regenerate_recovery_code(conn, admin, &admin_password)?;
+        let logs_dir = state.resolve_logs_dir(conn);
+        let _ = crate::services::log_service::append_log(
+            &logs_dir,
+            "WARN",
+            "security",
+            &format!(
+                "Admin '{}' regeneró la clave secreta de recuperación de la iglesia.",
+                admin.username
+            ),
+        );
+        Ok(new_code)
     })
 }
 

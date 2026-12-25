@@ -1,4 +1,5 @@
 pub mod bible_adapters;
+pub mod factory_defaults;
 pub mod schema;
 pub mod seeds;
 pub mod text_normalizer;

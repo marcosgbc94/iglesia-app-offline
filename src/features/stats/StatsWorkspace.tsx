@@ -4,24 +4,35 @@ import {
   BookOpen,
   CalendarDays,
   Clock,
+  Download,
   EyeOff,
   FileEdit,
+  FileSpreadsheet,
   HardDrive,
   Layers,
   ListMusic,
+  Loader2,
   Mic2,
   Music,
   PieChart,
   RefreshCw,
+  ShieldCheck,
   Tags,
   Trash2,
   TrendingUp,
   Users,
 } from "lucide-react";
+import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
 import { formatBytes } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
+import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,7 +46,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { DashboardStats, User } from "@/types/models";
+import type { CcliReport, DashboardStats, User } from "@/types/models";
 
 interface DailyActivityData {
   userUuid: string;
@@ -77,6 +88,82 @@ export const StatsWorkspace: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [dayDetail, setDayDetail] = useState<DailyActivityDetailData | null>(null);
   const [loadingDayDetail, setLoadingDayDetail] = useState(false);
+
+  // CCLI License Report modal (Admin only)
+  const [ccliOpen, setCcliOpen] = useState(false);
+  const [ccliPreset, setCcliPreset] = useState<"30d" | "90d" | "6m" | "1y" | "all" | "custom">("90d");
+  const [ccliStartDate, setCcliStartDate] = useState("");
+  const [ccliEndDate, setCcliEndDate] = useState("");
+  const [ccliExcludePd, setCcliExcludePd] = useState(true);
+  const [ccliReport, setCcliReport] = useState<CcliReport | null>(null);
+  const [loadingCcli, setLoadingCcli] = useState(false);
+  const [exportingCcli, setExportingCcli] = useState(false);
+
+  const computePresetRange = (preset: "30d" | "90d" | "6m" | "1y" | "all" | "custom") => {
+    if (preset === "all") return { start: null, end: null };
+    if (preset === "custom") {
+      return { start: ccliStartDate || null, end: ccliEndDate || null };
+    }
+    const end = new Date();
+    const start = new Date(end);
+    if (preset === "30d") start.setDate(end.getDate() - 30);
+    else if (preset === "90d") start.setDate(end.getDate() - 90);
+    else if (preset === "6m") start.setMonth(end.getMonth() - 6);
+    else if (preset === "1y") start.setFullYear(end.getFullYear() - 1);
+    const fmt = (d: Date) => d.toISOString().slice(0, 10);
+    return { start: fmt(start), end: fmt(end) };
+  };
+
+  const loadCcliReport = async (
+    preset = ccliPreset,
+    excludePd = ccliExcludePd,
+    customStart = ccliStartDate,
+    customEnd = ccliEndDate
+  ) => {
+    if (!isAdmin) return;
+    setLoadingCcli(true);
+    try {
+      const range =
+        preset === "custom"
+          ? { start: customStart || null, end: customEnd || null }
+          : computePresetRange(preset);
+      const data = await api.generateCcliReport(range.start, range.end, excludePd);
+      setCcliReport(data);
+    } catch (err) {
+      showErrorDialog("No se pudo generar el reporte CCLI", err);
+    } finally {
+      setLoadingCcli(false);
+    }
+  };
+
+  useEffect(() => {
+    if (ccliOpen && isAdmin) {
+      void loadCcliReport(ccliPreset, ccliExcludePd, ccliStartDate, ccliEndDate);
+    }
+  }, [ccliOpen, ccliPreset, ccliExcludePd, ccliStartDate, ccliEndDate]);
+
+  const handleExportCcliCsv = async () => {
+    if (!ccliReport) return;
+    setExportingCcli(true);
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const outPath = await saveFileDialog({
+        defaultPath: `reporte-ccli-${today}.csv`,
+        filters: [{ name: "Reporte CCLI (.csv)", extensions: ["csv"] }],
+      });
+      if (typeof outPath !== "string" || !outPath) return;
+      await writeTextFile(outPath, ccliReport.csvContent);
+      notifySuccess(
+        "Reporte CCLI exportado",
+        `Se exportaron ${ccliReport.totalSongs} canción(es) (${ccliReport.totalUsages} usos) en formato CSV.`
+      );
+      setCcliOpen(false);
+    } catch (err) {
+      showErrorDialog("Error al exportar reporte CCLI", err);
+    } finally {
+      setExportingCcli(false);
+    }
+  };
 
   useEffect(() => {
     if (activeUser?.uuid && !selectedUserUuid) {
@@ -210,10 +297,23 @@ export const StatsWorkspace: React.FC = () => {
             : "Resumen de consulta del himnario local"
         }
         action={
-          <Button size="sm" variant="outline" onClick={() => void loadStats()} disabled={loading}>
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Actualizar
-          </Button>
+          <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setCcliOpen(true)}
+                title="Exportar reporte de uso para licencia CCLI (CSV)"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
+                Exportar CCLI
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => void loadStats()} disabled={loading}>
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              Actualizar
+            </Button>
+          </div>
         }
       />
 
@@ -752,6 +852,185 @@ export const StatsWorkspace: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* CCLI License Export Dialog (Admin only) */}
+      {isAdmin && (
+        <Dialog open={ccliOpen} onOpenChange={setCcliOpen}>
+          <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                Exportar reporte de licencia CCLI
+                <Badge variant="outline" className="text-[10px]">
+                  Solo Administrador
+                </Badge>
+              </DialogTitle>
+              <DialogDescription>
+                Genera un archivo CSV compatible con Excel y el portal de reportes CCLI con las canciones proyectadas en el período elegido.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 flex-1 min-h-0 flex flex-col overflow-hidden text-xs">
+              {/* Church CCLI summary */}
+              <div className="rounded-xl border border-border/80 bg-muted/30 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <span className="text-[10.5px] text-muted-foreground block">Iglesia</span>
+                  <span className="font-semibold">{ccliReport?.churchName || "Iglesia Local"}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10.5px] text-muted-foreground block">N° Licencia CCLI</span>
+                  <span className="font-mono font-semibold">
+                    {ccliReport?.churchCcliNumber || "No configurado (Mi Iglesia)"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Period presets */}
+              <div className="space-y-2">
+                <Label className="text-[11px]">Período del reporte</Label>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      { id: "30d", label: "Últimos 30 días" },
+                      { id: "90d", label: "Últimos 90 días" },
+                      { id: "6m", label: "6 meses" },
+                      { id: "1y", label: "Último año" },
+                      { id: "all", label: "Todo el historial" },
+                      { id: "custom", label: "Personalizado" },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setCcliPreset(p.id)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-medium border transition-colors ${
+                        ccliPreset === p.id
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background hover:bg-accent/60"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {ccliPreset === "custom" && (
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Desde</Label>
+                      <Input
+                        type="date"
+                        value={ccliStartDate}
+                        onChange={(e) => setCcliStartDate(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Hasta</Label>
+                      <Input
+                        type="date"
+                        value={ccliEndDate}
+                        onChange={(e) => setCcliEndDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Exclude Public Domain toggle */}
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-2">
+                <div>
+                  <div className="font-medium">Excluir canciones de Dominio Público</div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Recomendado: CCLI solo requiere reportar canciones protegidas por derechos de autor.
+                  </p>
+                </div>
+                <Switch checked={ccliExcludePd} onCheckedChange={setCcliExcludePd} />
+              </div>
+
+              {/* Preview summary & table */}
+              {loadingCcli ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Calculando usos del período...
+                </div>
+              ) : ccliReport ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="rounded-xl border border-border/70 bg-card/70 px-3 py-2">
+                      <div className="text-[10.5px] text-muted-foreground">Canciones a reportar</div>
+                      <div className="text-base font-bold tabular-nums">{ccliReport.totalSongs}</div>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card/70 px-3 py-2">
+                      <div className="text-[10.5px] text-muted-foreground">Proyecciones totales</div>
+                      <div className="text-base font-bold tabular-nums">{ccliReport.totalUsages}</div>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card/70 px-3 py-2">
+                      <div className="text-[10.5px] text-muted-foreground">Con N° CCLI cargado</div>
+                      <div className="text-base font-bold tabular-nums">
+                        {ccliReport.songsWithCcli} / {ccliReport.totalSongs}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-border/70">
+                    {ccliReport.rows.length === 0 ? (
+                      <div className="py-10 text-center text-muted-foreground">
+                        No hay canciones proyectadas en este período con los filtros seleccionados.
+                      </div>
+                    ) : (
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead className="sticky top-0 bg-muted/80 backdrop-blur border-b border-border/70 text-[10px] uppercase text-muted-foreground">
+                          <tr>
+                            <th className="py-2 px-3">N° CCLI</th>
+                            <th className="py-2 px-3">Canción</th>
+                            <th className="py-2 px-3">Autores</th>
+                            <th className="py-2 px-3 text-right">Usos</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {ccliReport.rows.map((row) => (
+                            <tr key={row.songUuid} className="hover:bg-accent/30">
+                              <td className="py-1.5 px-3 font-mono text-muted-foreground whitespace-nowrap">
+                                {row.ccliSong || "—"}
+                              </td>
+                              <td className="py-1.5 px-3 font-medium">
+                                <div className="truncate max-w-[200px]">{row.title}</div>
+                              </td>
+                              <td className="py-1.5 px-3 text-muted-foreground">
+                                <div className="truncate max-w-[160px]">{row.authors || "—"}</div>
+                              </td>
+                              <td className="py-1.5 px-3 text-right font-semibold tabular-nums">
+                                {row.usagesInPeriod}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </>
+              ) : null}
+            </div>
+
+            <DialogFooter className="pt-2 border-t border-border/60">
+              <Button type="button" variant="ghost" onClick={() => setCcliOpen(false)}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                disabled={loadingCcli || exportingCcli || !ccliReport || ccliReport.rows.length === 0}
+                onClick={() => void handleExportCcliCsv()}
+              >
+                {exportingCcli ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+                Exportar CSV para CCLI
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       </PageContainer>
     </div>
   );

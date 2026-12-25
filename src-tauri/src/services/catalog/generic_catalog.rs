@@ -76,6 +76,18 @@ pub const TAGS_SPEC: CatalogTableSpec = CatalogTableSpec {
     has_color: true,
 };
 
+pub const MUSIC_GENRES_SPEC: CatalogTableSpec = CatalogTableSpec {
+    table: "generos_musicales",
+    song_count_list_subquery:
+        "SELECT COUNT(1) FROM canciones c WHERE c.genero_musical_uuid = t.uuid AND c.vigencia = 1",
+    song_count_single_sql:
+        "SELECT COUNT(1) FROM canciones WHERE genero_musical_uuid = ?1 AND vigencia = 1",
+    entity_label_es: "un género musical",
+    other_entity_label_es: "otro género musical",
+    entity_name_en: "Music genre",
+    has_color: false,
+};
+
 pub fn list_records(
     conn: &Connection,
     spec: &CatalogTableSpec,

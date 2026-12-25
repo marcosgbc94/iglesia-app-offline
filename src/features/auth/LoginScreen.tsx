@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { AtSign, Church, KeyRound, Lock, Power, Shield, User as UserIcon } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { confirmAction } from "@/stores/useConfirmStore";
+import { useProjectionStore } from "@/stores/useProjectionStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
@@ -21,6 +22,7 @@ function roleLabel(user: User): string {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLoggedIn }) => {
+  const churchLogoUrl = useProjectionStore((s) => s.screensaverLogo?.dataUrl ?? null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -83,11 +85,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
   return (
     <div className="h-screen w-screen flex items-center justify-center bg-background p-6 overflow-hidden">
       <div className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl space-y-5">
-        <div className="flex items-center gap-3 border-b pb-4">
+        <div className="flex items-center gap-3">
           <img
-            src="/logo.png"
-            alt="Himnario"
-            className="h-10 w-10 rounded-lg object-contain shrink-0"
+            src={churchLogoUrl || "/logo.png"}
+            alt={churchLogoUrl ? church.name : "Himnario"}
+            className="h-11 w-11 rounded-xl object-contain shrink-0 shadow-md"
           />
           <div className="min-w-0">
             <h1 className="text-lg font-bold truncate">{church.name}</h1>
@@ -155,23 +157,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                   e.preventDefault();
                   void handleLogin(selectedUser, password);
                 }}
-                className="flex gap-2 pt-2 border-t"
+                className="flex items-stretch pt-1"
               >
                 <Input
                   leftIcon={<Lock />}
                   type="password"
+                  groupClassName="flex-1 h-9 rounded-r-none border-r-0"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={`Contraseña de ${selectedUser.displayName}`}
                   autoFocus
                 />
-                <Button type="submit" disabled={loading || !password}>
+                <Button
+                  type="submit"
+                  disabled={loading || !password}
+                  className="h-9 rounded-l-none shrink-0"
+                >
                   {loading ? "Entrando..." : "Iniciar Sesión"}
                 </Button>
               </form>
             )}
 
-            <div className="flex items-center justify-between gap-3 pt-2 border-t">
+            <div className="flex items-center justify-between gap-3 pt-1">
               <Button
                 type="button"
                 variant="outline"

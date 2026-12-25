@@ -152,6 +152,80 @@ fn parse_bible_reference(raw_query: &str) -> Option<(String, i64, Option<i64>)> 
     None
 }
 
+/// Expands common Spanish Bible book abbreviations (normalized, lowercase, no accents)
+/// so shorthand queries like `"jn 2"`, `"jn 3 16"`, `"gn 1 1"`, `"1 co 13 4"` match cleanly.
+fn expand_spanish_bible_abbreviation(book_query: &str) -> &str {
+    match book_query {
+        "gn" | "gen" => "genesis",
+        "ex" | "exo" => "exodo",
+        "lv" | "lev" => "levitico",
+        "nm" | "num" => "numeros",
+        "dt" | "deut" => "deuteronomio",
+        "jos" => "josue",
+        "jue" | "juec" => "jueces",
+        "rt" => "rut",
+        "1 sm" | "1 sam" | "1s" | "1sam" => "1 samuel",
+        "2 sm" | "2 sam" | "2s" | "2sam" => "2 samuel",
+        "1 r" | "1 re" | "1 rey" | "1re" => "1 reyes",
+        "2 r" | "2 re" | "2 rey" | "2re" => "2 reyes",
+        "1 cr" | "1 cro" | "1 cron" | "1cr" => "1 cronicas",
+        "2 cr" | "2 cro" | "2 cron" | "2cr" => "2 cronicas",
+        "esd" => "esdras",
+        "neh" => "nehemias",
+        "est" => "ester",
+        "jb" => "job",
+        "sal" | "sl" => "salmos",
+        "pr" | "prv" | "prov" => "proverbios",
+        "ec" | "ecl" => "eclesiastes",
+        "cnt" | "cant" | "ct" => "cantares",
+        "is" | "isa" => "isaias",
+        "jr" | "jer" => "jeremias",
+        "lm" | "lam" => "lamentaciones",
+        "ez" | "eze" => "ezequiel",
+        "dn" | "dan" => "daniel",
+        "os" => "oseas",
+        "jl" => "joel",
+        "am" => "amos",
+        "abd" | "ab" => "abdias",
+        "jon" => "jonas",
+        "mi" | "miq" => "miqueas",
+        "nah" | "na" => "nahum",
+        "hab" => "habacuc",
+        "sof" => "sofonias",
+        "hag" | "hg" => "hageo",
+        "zac" | "zc" => "zacarias",
+        "mal" | "ml" => "malaquias",
+        "mt" | "mat" => "mateo",
+        "mc" | "mr" | "mar" => "marcos",
+        "lc" | "luc" => "lucas",
+        "jn" | "jua" => "juan",
+        "hch" | "hech" | "hc" => "hechos",
+        "rm" | "ro" | "rom" => "romanos",
+        "1 co" | "1 cor" | "1co" | "1cor" => "1 corintios",
+        "2 co" | "2 cor" | "2co" | "2cor" => "2 corintios",
+        "ga" | "gal" => "galatas",
+        "ef" | "efe" => "efesios",
+        "flp" | "fil" => "filipenses",
+        "col" => "colosenses",
+        "1 ts" | "1 tes" | "1ts" | "1tes" => "1 tesalonicenses",
+        "2 ts" | "2 tes" | "2ts" | "2tes" => "2 tesalonicenses",
+        "1 ti" | "1 tim" | "1ti" | "1tim" => "1 timoteo",
+        "2 ti" | "2 tim" | "2ti" | "2tim" => "2 timoteo",
+        "tit" | "tt" => "tito",
+        "flm" | "film" => "filemon",
+        "heb" | "he" => "hebreos",
+        "stg" | "stgo" | "sant" => "santiago",
+        "1 p" | "1 pe" | "1 ped" | "1p" | "1pe" => "1 pedro",
+        "2 p" | "2 pe" | "2 ped" | "2p" | "2pe" => "2 pedro",
+        "1 jn" | "1 jua" | "1jn" => "1 juan",
+        "2 jn" | "2 jua" | "2jn" => "2 juan",
+        "3 jn" | "3 jua" | "3jn" => "3 juan",
+        "jud" => "judas",
+        "ap" | "apo" | "apoc" => "apocalipsis",
+        other => other,
+    }
+}
+
 fn search_by_reference(
     conn: &Connection,
     bible_code: &str,
@@ -161,18 +235,19 @@ fn search_by_reference(
     limit: i64,
 ) -> AppResult<Vec<BibleVerse>> {
     let books = list_bible_books(conn, bible_code)?;
+    let expanded = expand_spanish_bible_abbreviation(book_query);
     let matched_book = books
         .iter()
-        .find(|b| normalize_for_search(&b.name) == book_query)
+        .find(|b| normalize_for_search(&b.name) == expanded)
         .or_else(|| {
             books
                 .iter()
-                .find(|b| normalize_for_search(&b.name).starts_with(book_query))
+                .find(|b| normalize_for_search(&b.name).starts_with(expanded))
         })
         .or_else(|| {
             books
                 .iter()
-                .find(|b| normalize_for_search(&b.name).contains(book_query))
+                .find(|b| normalize_for_search(&b.name).contains(expanded))
         });
 
     let Some(book) = matched_book else {

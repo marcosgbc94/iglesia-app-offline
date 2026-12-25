@@ -2,8 +2,10 @@ import React, { useEffect, useState } from "react";
 import {
   BookMarked,
   Clock,
+  Disc3,
   Eye,
   Film,
+  GitBranch,
   Globe,
   Hash,
   Info,
@@ -34,6 +36,7 @@ interface SongPropertiesDialogProps {
   onOpenChange: (open: boolean) => void;
   songUuid: string | null;
   isAdmin: boolean;
+  onOpenSongUuid?: (uuid: string) => void;
 }
 
 function formatDateTimeEs(iso?: string | null): string {
@@ -58,6 +61,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
   onOpenChange,
   songUuid,
   isAdmin,
+  onOpenSongUuid,
 }) => {
   const [song, setSong] = useState<Song | null>(null);
   const [loading, setLoading] = useState(false);
@@ -103,13 +107,30 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
             {loading ? "Cargando propiedades..." : "Sin información disponible."}
           </div>
         ) : (
-          <div className="max-h-[60vh] overflow-y-auto space-y-4 pr-1 text-xs">
+          <div
+            data-no-scroll-fade
+            className="max-h-[60vh] overflow-y-auto space-y-4 px-0.5 pt-0.5 pb-2 pr-1.5 text-xs"
+          >
             {/* General Information */}
             <div className="rounded-xl border border-border/80 bg-card p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Music className="h-4 w-4 text-primary shrink-0" />
-                  <span className="font-bold text-sm truncate">{song.title}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-sm truncate">{song.title}</span>
+                      {song.versionLabel && (
+                        <Badge variant="outline" className="text-[10px] shrink-0">
+                          {song.versionLabel}
+                        </Badge>
+                      )}
+                    </div>
+                    {song.altTitle && (
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        También conocida como: {song.altTitle}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   {song.isMix && <Badge className="text-[10px]">MIX</Badge>}
@@ -132,6 +153,13 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                   <span className="font-medium">{song.songTypeName || "Sin tipo"}</span>
                 </div>
                 <div>
+                  <span className="text-muted-foreground block text-[10.5px]">Estilo / Género</span>
+                  <span className="font-medium inline-flex items-center gap-1">
+                    <Disc3 className="h-3 w-3 text-muted-foreground" />
+                    {song.musicGenreName || "Sin género"}
+                  </span>
+                </div>
+                <div>
                   <span className="text-muted-foreground block text-[10.5px]">Idioma</span>
                   <span className="font-medium inline-flex items-center gap-1">
                     <Globe className="h-3 w-3 text-muted-foreground" />
@@ -142,6 +170,18 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                   <span className="text-muted-foreground block text-[10.5px]">Tono</span>
                   <span className="font-mono font-semibold">{song.toneName || "—"}</span>
                 </div>
+                {(song.year || song.album) && (
+                  <>
+                    <div>
+                      <span className="text-muted-foreground block text-[10.5px]">Año</span>
+                      <span className="font-medium tabular-nums">{song.year ?? "—"}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block text-[10.5px]">Álbum</span>
+                      <span className="font-medium truncate block">{song.album || "—"}</span>
+                    </div>
+                  </>
+                )}
                 <div>
                   <span className="text-muted-foreground block text-[10.5px]">Diapositivas</span>
                   <span className="font-medium inline-flex items-center gap-1 tabular-nums">
@@ -165,6 +205,32 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* Linked Versions */}
+              {song.relatedVersions && song.relatedVersions.length > 0 && (
+                <div className="pt-2 border-t border-border/60 space-y-1.5">
+                  <span className="text-muted-foreground text-[10.5px] flex items-center gap-1">
+                    <GitBranch className="h-3 w-3" /> Otras versiones vinculadas ({song.relatedVersions.length})
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {song.relatedVersions.map((ver) => (
+                      <button
+                        key={ver.uuid}
+                        type="button"
+                        onClick={() => onOpenSongUuid?.(ver.uuid)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/40 px-2.5 py-0.5 text-[11px] font-medium transition-colors"
+                      >
+                        <span>{ver.versionLabel || ver.title}</span>
+                        {ver.toneName && (
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            {ver.toneName}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Authors */}
               <div className="pt-2 border-t border-border/60 space-y-1">

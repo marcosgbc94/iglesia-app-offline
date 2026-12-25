@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 9;
+pub const CURRENT_SCHEMA_VERSION: i64 = 10;
 
 /// Applies all Spanish-named SQLite tables, indexes, and FTS5 virtual tables idempotently.
 pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
@@ -56,6 +56,16 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             activo INTEGER NOT NULL DEFAULT 1
         );
 
+        CREATE TABLE IF NOT EXISTS generos_musicales (
+            uuid TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL UNIQUE,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS autores (
             uuid TEXT PRIMARY KEY,
             nombre TEXT NOT NULL UNIQUE,
@@ -79,9 +89,15 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             iglesia_uuid TEXT,
             codigo TEXT,
             titulo TEXT NOT NULL,
+            titulo_alternativo TEXT,
             tipo_cancion_uuid TEXT REFERENCES tipos_cancion(uuid) ON DELETE SET NULL,
+            genero_musical_uuid TEXT REFERENCES generos_musicales(uuid) ON DELETE SET NULL,
             idioma_uuid TEXT REFERENCES idiomas(uuid) ON DELETE SET NULL,
             tono_id INTEGER REFERENCES tonos(id) ON DELETE SET NULL,
+            anio INTEGER,
+            album TEXT,
+            etiqueta_version TEXT,
+            grupo_version_uuid TEXT,
             numero TEXT,
             pagina TEXT,
             observaciones TEXT,
@@ -395,6 +411,12 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         ("etiquetas", "eliminado_por", "TEXT"),
         ("canciones", "eliminado_en", "TEXT"),
         ("canciones", "eliminado_por", "TEXT"),
+        ("canciones", "titulo_alternativo", "TEXT"),
+        ("canciones", "genero_musical_uuid", "TEXT"),
+        ("canciones", "anio", "INTEGER"),
+        ("canciones", "album", "TEXT"),
+        ("canciones", "etiqueta_version", "TEXT"),
+        ("canciones", "grupo_version_uuid", "TEXT"),
         (
             "biblias",
             "tipo_licencia",
@@ -425,6 +447,10 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
     ] {
         ensure_column_exists(conn, table, column, definition)?;
     }
+
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_canciones_grupo_version ON canciones(grupo_version_uuid);",
+    )?;
 
     Ok(())
 }

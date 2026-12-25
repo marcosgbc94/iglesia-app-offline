@@ -3,70 +3,142 @@ import type { LiveBarStyleId } from "@/types/models";
 export interface LiveBarStyle {
   id: LiveBarStyleId;
   label: string;
+  category: "classic" | "gradient";
   swatchClass: string;
   barClass: string;
   solidBarClass: string;
 }
 
 export const LIVE_BAR_STYLES: LiveBarStyle[] = [
+  // Clásicos (colores sólidos, sin degradado)
   {
     id: "blue_glass",
-    label: "Azul",
-    swatchClass: "bg-gradient-to-r from-sky-600 to-blue-700",
+    label: "Cielo Profundo",
+    category: "classic",
+    swatchClass: "bg-blue-600",
     barClass:
-      "bg-gradient-to-r from-sky-700/75 via-blue-700/75 to-indigo-800/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(3,105,161,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+      "bg-blue-700/80 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(29,78,216,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
     solidBarClass:
-      "bg-gradient-to-r from-sky-700 via-blue-700 to-indigo-800 border-t border-sky-500/30 text-white shadow-sm",
+      "bg-blue-700 border-t border-blue-500/30 text-white shadow-sm",
   },
   {
     id: "dark_glass",
     label: "Obsidiana",
-    swatchClass: "bg-gradient-to-r from-slate-800 to-slate-950",
+    category: "classic",
+    swatchClass: "bg-slate-900",
     barClass:
-      "bg-slate-950/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/20 text-white shadow-[0_-8px_32px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)]",
+      "bg-slate-950/85 backdrop-blur-xl backdrop-saturate-150 border-t border-white/20 text-white shadow-[0_-8px_32px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]",
     solidBarClass:
       "bg-slate-950 border-t border-slate-800 text-white shadow-sm",
   },
   {
     id: "violet_glass",
-    label: "Violeta",
-    swatchClass: "bg-gradient-to-r from-violet-600 to-indigo-700",
+    label: "Adoración",
+    category: "classic",
+    swatchClass: "bg-violet-600",
     barClass:
-      "bg-gradient-to-r from-violet-700/75 via-purple-700/75 to-indigo-800/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(109,40,217,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+      "bg-violet-700/80 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(109,40,217,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
     solidBarClass:
-      "bg-gradient-to-r from-violet-700 via-purple-700 to-indigo-800 border-t border-violet-500/30 text-white shadow-sm",
+      "bg-violet-700 border-t border-violet-500/30 text-white shadow-sm",
   },
   {
     id: "emerald_glass",
-    label: "Esmeralda",
-    swatchClass: "bg-gradient-to-r from-emerald-600 to-teal-700",
+    label: "Bosque Vivo",
+    category: "classic",
+    swatchClass: "bg-emerald-600",
     barClass:
-      "bg-gradient-to-r from-emerald-700/75 via-teal-700/75 to-cyan-800/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(4,120,87,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+      "bg-emerald-700/80 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(4,120,87,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
     solidBarClass:
-      "bg-gradient-to-r from-emerald-700 via-teal-700 to-cyan-800 border-t border-emerald-500/30 text-white shadow-sm",
+      "bg-emerald-700 border-t border-emerald-500/30 text-white shadow-sm",
   },
   {
     id: "amber_glass",
-    label: "Ámbar",
-    swatchClass: "bg-gradient-to-r from-amber-500 to-orange-600",
+    label: "Luz Dorada",
+    category: "classic",
+    swatchClass: "bg-amber-600",
     barClass:
-      "bg-gradient-to-r from-amber-600/75 via-orange-600/75 to-amber-700/80 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-white shadow-[0_-8px_32px_rgba(180,83,9,0.32),inset_0_1px_0_rgba(255,255,255,0.28)]",
+      "bg-amber-600/80 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(180,83,9,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
     solidBarClass:
-      "bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 border-t border-amber-400/30 text-white shadow-sm",
+      "bg-amber-600 border-t border-amber-400/30 text-white shadow-sm",
   },
   {
     id: "accent_glass",
-    label: "Color de Énfasis",
+    label: "Énfasis Activo",
+    category: "classic",
     swatchClass: "bg-primary",
     barClass:
-      "bg-primary/75 backdrop-blur-2xl backdrop-saturate-150 border-t border-white/30 text-primary-foreground shadow-[0_-8px_30px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.28)]",
+      "bg-primary/80 live-bar-accent-glass backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-primary-foreground shadow-[0_-8px_30px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.32)]",
     solidBarClass:
-      "bg-primary border-t border-black/10 text-primary-foreground shadow-sm",
+      "bg-primary live-bar-accent-solid border-t border-black/15 text-primary-foreground shadow-sm",
+  },
+
+  // Degradados (CSS puro, sin carga extra de GPU/CPU)
+  {
+    id: "aurora_gradient",
+    label: "Aurora Boreal",
+    category: "gradient",
+    swatchClass: "bg-gradient-to-r from-indigo-600 via-purple-600 to-teal-500",
+    barClass:
+      "bg-gradient-to-r from-indigo-600/75 via-purple-600/75 to-teal-600/75 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(79,70,229,0.30),inset_0_1px_0_rgba(255,255,255,0.32)]",
+    solidBarClass:
+      "bg-gradient-to-r from-indigo-700 via-purple-700 to-teal-600 border-t border-white/15 text-white shadow-sm",
+  },
+  {
+    id: "sunset_gradient",
+    label: "Atardecer",
+    category: "gradient",
+    swatchClass: "bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500",
+    barClass:
+      "bg-gradient-to-r from-rose-600/75 via-orange-600/75 to-amber-600/75 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(225,29,72,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
+    solidBarClass:
+      "bg-gradient-to-r from-rose-700 via-orange-600 to-amber-600 border-t border-white/15 text-white shadow-sm",
+  },
+  {
+    id: "ocean_gradient",
+    label: "Océano Vivo",
+    category: "gradient",
+    swatchClass: "bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-700",
+    barClass:
+      "bg-gradient-to-r from-cyan-600/75 via-blue-700/75 to-indigo-800/80 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(8,145,178,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
+    solidBarClass:
+      "bg-gradient-to-r from-cyan-700 via-blue-700 to-indigo-800 border-t border-white/15 text-white shadow-sm",
+  },
+  {
+    id: "royal_gradient",
+    label: "Púrpura Real",
+    category: "gradient",
+    swatchClass: "bg-gradient-to-r from-fuchsia-700 via-violet-700 to-slate-900",
+    barClass:
+      "bg-gradient-to-r from-fuchsia-700/75 via-violet-800/80 to-slate-950/85 backdrop-blur-xl backdrop-saturate-150 border-t border-white/20 text-white shadow-[0_-8px_32px_rgba(126,34,206,0.32),inset_0_1px_0_rgba(255,255,255,0.25)]",
+    solidBarClass:
+      "bg-gradient-to-r from-fuchsia-800 via-violet-800 to-slate-950 border-t border-white/15 text-white shadow-sm",
+  },
+  {
+    id: "dawn_gradient",
+    label: "Alba Serena",
+    category: "gradient",
+    swatchClass: "bg-gradient-to-r from-sky-500 via-indigo-500 to-fuchsia-600",
+    barClass:
+      "bg-gradient-to-r from-sky-600/75 via-indigo-600/75 to-fuchsia-600/75 backdrop-blur-xl backdrop-saturate-150 border-t border-white/25 text-white shadow-[0_-8px_32px_rgba(99,102,241,0.28),inset_0_1px_0_rgba(255,255,255,0.32)]",
+    solidBarClass:
+      "bg-gradient-to-r from-sky-600 via-indigo-600 to-fuchsia-700 border-t border-white/15 text-white shadow-sm",
+  },
+  {
+    id: "crimson_night_gradient",
+    label: "Noche Carmesí",
+    category: "gradient",
+    swatchClass: "bg-gradient-to-r from-slate-900 via-rose-800 to-red-600",
+    barClass:
+      "bg-gradient-to-r from-slate-900/85 via-rose-900/80 to-red-700/80 backdrop-blur-xl backdrop-saturate-150 border-t border-white/20 text-white shadow-[0_-8px_32px_rgba(159,18,57,0.32),inset_0_1px_0_rgba(255,255,255,0.22)]",
+    solidBarClass:
+      "bg-gradient-to-r from-slate-950 via-rose-900 to-red-800 border-t border-white/15 text-white shadow-sm",
   },
 ];
 
 const LIVE_BAR_GLASS_STORAGE_KEY = "himnario.liveBarGlass";
+const LIVE_BAR_DOCK_STORAGE_KEY = "himnario.liveBarDock";
 const CARD_GRADIENTS_STORAGE_KEY = "himnario.cardGradients";
+const CARD_GRADIENTS_CHURCH_KEY = "himnario.cardGradients.churchDefault";
 const NAV_SOLID_STORAGE_KEY = "himnario.navSolidBackground";
 const SLIDE_TRANSITION_STORAGE_KEY = "himnario.slideTransition";
 
@@ -116,6 +188,21 @@ export function saveLiveBarGlass(enabled: boolean): void {
   window.dispatchEvent(new CustomEvent("himnario:live-bar-glass-changed", { detail: enabled }));
 }
 
+export function getSavedLiveBarDock(): boolean {
+  try {
+    return localStorage.getItem(LIVE_BAR_DOCK_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function saveLiveBarDock(enabled: boolean): void {
+  try {
+    localStorage.setItem(LIVE_BAR_DOCK_STORAGE_KEY, String(enabled));
+  } catch {}
+  window.dispatchEvent(new CustomEvent("himnario:live-bar-dock-changed", { detail: enabled }));
+}
+
 export function getSavedNavSolidBackground(): boolean {
   try {
     const raw = localStorage.getItem(NAV_SOLID_STORAGE_KEY);
@@ -132,8 +219,14 @@ export function saveNavSolidBackground(enabled: boolean): void {
   window.dispatchEvent(new CustomEvent("himnario:nav-solid-changed", { detail: enabled }));
 }
 
-export function getSavedCardGradients(): boolean {
+export function getSavedCardGradients(userUuid?: string | null): boolean {
   try {
+    if (userUuid) {
+      const perUser = localStorage.getItem(`${CARD_GRADIENTS_STORAGE_KEY}.user.${userUuid}`);
+      if (perUser !== null) return perUser === "true";
+    }
+    const church = localStorage.getItem(CARD_GRADIENTS_CHURCH_KEY);
+    if (church !== null) return church === "true";
     const raw = localStorage.getItem(CARD_GRADIENTS_STORAGE_KEY);
     return raw === null ? true : raw === "true";
   } catch {
@@ -141,12 +234,31 @@ export function getSavedCardGradients(): boolean {
   }
 }
 
-export function applyCardGradients(enabled: boolean): void {
+export function getChurchDefaultCardGradients(): boolean {
+  try {
+    const church = localStorage.getItem(CARD_GRADIENTS_CHURCH_KEY);
+    return church === null ? true : church === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function saveChurchDefaultCardGradients(enabled: boolean): void {
+  try {
+    localStorage.setItem(CARD_GRADIENTS_CHURCH_KEY, String(enabled));
+  } catch {}
+}
+
+export function applyCardGradients(enabled: boolean, userUuid?: string | null): void {
   if (typeof document !== "undefined") {
     document.documentElement.classList.toggle("no-card-gradients", !enabled);
   }
   try {
-    localStorage.setItem(CARD_GRADIENTS_STORAGE_KEY, String(enabled));
+    if (userUuid) {
+      localStorage.setItem(`${CARD_GRADIENTS_STORAGE_KEY}.user.${userUuid}`, String(enabled));
+    } else {
+      localStorage.setItem(CARD_GRADIENTS_STORAGE_KEY, String(enabled));
+    }
   } catch {}
 }
 
@@ -154,12 +266,29 @@ export function resolveLiveBarStyle(styleId?: string | null): LiveBarStyle {
   return LIVE_BAR_STYLES.find((s) => s.id === styleId) ?? LIVE_BAR_STYLES[0];
 }
 
-export type AccentPaletteId = "blue" | "violet" | "emerald" | "amber" | "rose" | "indigo";
+export type AccentPaletteId =
+  | "blue"
+  | "indigo"
+  | "violet"
+  | "cyan"
+  | "emerald"
+  | "amber"
+  | "rose"
+  | "slate"
+  | "grad_aurora"
+  | "grad_sunset"
+  | "grad_ocean"
+  | "grad_royal"
+  | "grad_dawn"
+  | "grad_crimson";
 
 export interface AccentPalette {
   id: AccentPaletteId;
   label: string;
+  category: "solid" | "gradient";
   swatchHex: string;
+  gradientCss?: string;
+  gradientGlassCss?: string;
   lightPrimary: string;
   darkPrimary: string;
   lightForeground: string;
@@ -172,9 +301,11 @@ export interface AccentPalette {
  * badges, active sidebar items, focus rings, and soft tints across the app.
  */
 export const ACCENT_PALETTES: AccentPalette[] = [
+  // Sólidos
   {
     id: "blue",
-    label: "Azul Himnario",
+    label: "Santuario",
+    category: "solid",
     swatchHex: "#0070d2",
     lightPrimary: "208 100% 41%",
     darkPrimary: "208 92% 52%",
@@ -182,17 +313,9 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     darkForeground: "0 0% 100%",
   },
   {
-    id: "violet",
-    label: "Violeta",
-    swatchHex: "#7c3aed",
-    lightPrimary: "262 83% 58%",
-    darkPrimary: "263 82% 62%",
-    lightForeground: "0 0% 100%",
-    darkForeground: "0 0% 100%",
-  },
-  {
     id: "indigo",
-    label: "Índigo",
+    label: "Noche Real",
+    category: "solid",
     swatchHex: "#4f46e5",
     lightPrimary: "239 84% 60%",
     darkPrimary: "239 82% 64%",
@@ -200,8 +323,29 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     darkForeground: "0 0% 100%",
   },
   {
+    id: "violet",
+    label: "Adoración",
+    category: "solid",
+    swatchHex: "#7c3aed",
+    lightPrimary: "262 83% 58%",
+    darkPrimary: "263 82% 62%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
+    id: "cyan",
+    label: "Aguas Claras",
+    category: "solid",
+    swatchHex: "#0891b2",
+    lightPrimary: "192 91% 36%",
+    darkPrimary: "192 84% 48%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
     id: "emerald",
-    label: "Esmeralda",
+    label: "Bosque Vivo",
+    category: "solid",
     swatchHex: "#10b981",
     lightPrimary: "160 84% 39%",
     darkPrimary: "160 78% 48%",
@@ -210,7 +354,8 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "amber",
-    label: "Ámbar",
+    label: "Oro Fino",
+    category: "solid",
     swatchHex: "#f59e0b",
     lightPrimary: "38 92% 48%",
     darkPrimary: "38 95% 55%",
@@ -219,20 +364,112 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "rose",
-    label: "Rosa",
+    label: "Carmesí",
+    category: "solid",
     swatchHex: "#e11d48",
     lightPrimary: "347 77% 50%",
     darkPrimary: "347 80% 58%",
     lightForeground: "0 0% 100%",
     darkForeground: "0 0% 100%",
   },
+  {
+    id: "slate",
+    label: "Grafito",
+    category: "solid",
+    swatchHex: "#475569",
+    lightPrimary: "215 19% 35%",
+    darkPrimary: "215 20% 52%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+
+  // Degradados (enfoque híbrido: degradado en superficies rellenas + color sólido base en texto/bordes)
+  {
+    id: "grad_aurora",
+    label: "Aurora Boreal",
+    category: "gradient",
+    swatchHex: "#7c3aed",
+    gradientCss: "linear-gradient(135deg, #4f46e5 0%, #9333ea 52%, #0d9488 100%)",
+    gradientGlassCss:
+      "linear-gradient(90deg, rgba(79,70,229,0.78) 0%, rgba(147,51,234,0.78) 52%, rgba(13,148,136,0.78) 100%)",
+    lightPrimary: "262 80% 55%",
+    darkPrimary: "263 82% 64%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
+    id: "grad_sunset",
+    label: "Atardecer",
+    category: "gradient",
+    swatchHex: "#ea580c",
+    gradientCss: "linear-gradient(135deg, #e11d48 0%, #f97316 55%, #f59e0b 100%)",
+    gradientGlassCss:
+      "linear-gradient(90deg, rgba(225,29,72,0.78) 0%, rgba(249,115,22,0.78) 55%, rgba(245,158,11,0.78) 100%)",
+    lightPrimary: "21 90% 48%",
+    darkPrimary: "24 94% 56%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
+    id: "grad_ocean",
+    label: "Océano Vivo",
+    category: "gradient",
+    swatchHex: "#2563eb",
+    gradientCss: "linear-gradient(135deg, #06b6d4 0%, #2563eb 52%, #4338ca 100%)",
+    gradientGlassCss:
+      "linear-gradient(90deg, rgba(6,182,212,0.78) 0%, rgba(37,99,235,0.78) 52%, rgba(67,56,202,0.82) 100%)",
+    lightPrimary: "217 91% 50%",
+    darkPrimary: "213 92% 58%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
+    id: "grad_royal",
+    label: "Púrpura Real",
+    category: "gradient",
+    swatchHex: "#7e22ce",
+    gradientCss: "linear-gradient(135deg, #a21caf 0%, #6d28d9 58%, #312e81 100%)",
+    gradientGlassCss:
+      "linear-gradient(90deg, rgba(162,28,175,0.78) 0%, rgba(109,40,217,0.80) 58%, rgba(49,46,129,0.84) 100%)",
+    lightPrimary: "272 72% 48%",
+    darkPrimary: "274 78% 62%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
+    id: "grad_dawn",
+    label: "Alba Serena",
+    category: "gradient",
+    swatchHex: "#6366f1",
+    gradientCss: "linear-gradient(135deg, #0ea5e9 0%, #6366f1 52%, #c026d3 100%)",
+    gradientGlassCss:
+      "linear-gradient(90deg, rgba(14,165,233,0.78) 0%, rgba(99,102,241,0.78) 52%, rgba(192,38,211,0.78) 100%)",
+    lightPrimary: "239 84% 60%",
+    darkPrimary: "239 86% 67%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
+  {
+    id: "grad_crimson",
+    label: "Noche Carmesí",
+    category: "gradient",
+    swatchHex: "#be123c",
+    gradientCss: "linear-gradient(135deg, #881337 0%, #e11d48 55%, #dc2626 100%)",
+    gradientGlassCss:
+      "linear-gradient(90deg, rgba(136,19,55,0.84) 0%, rgba(225,29,72,0.80) 55%, rgba(220,38,38,0.80) 100%)",
+    lightPrimary: "345 82% 45%",
+    darkPrimary: "347 84% 58%",
+    lightForeground: "0 0% 100%",
+    darkForeground: "0 0% 100%",
+  },
 ];
 
 const STORAGE_KEY = "himnario.accentPalette";
+const CHURCH_ACCENT_STORAGE_KEY = "himnario.accentPalette.churchDefault";
 
-export function getSavedAccentPalette(): AccentPaletteId {
+export function getChurchDefaultAccentPalette(): AccentPaletteId {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) as AccentPaletteId | null;
+    const raw = localStorage.getItem(CHURCH_ACCENT_STORAGE_KEY) as AccentPaletteId | null;
     if (raw && ACCENT_PALETTES.some((p) => p.id === raw)) {
       return raw;
     }
@@ -240,15 +477,41 @@ export function getSavedAccentPalette(): AccentPaletteId {
   return "blue";
 }
 
-export function applyAccentPalette(id: AccentPaletteId): void {
+export function saveChurchDefaultAccentPalette(id: AccentPaletteId): void {
+  const palette = ACCENT_PALETTES.find((p) => p.id === id) ?? ACCENT_PALETTES[0];
+  try {
+    localStorage.setItem(CHURCH_ACCENT_STORAGE_KEY, palette.id);
+  } catch {}
+}
+
+export function getSavedAccentPalette(userUuid?: string | null): AccentPaletteId {
+  try {
+    if (userUuid) {
+      const perUser = localStorage.getItem(`${STORAGE_KEY}.user.${userUuid}`) as AccentPaletteId | null;
+      if (perUser && ACCENT_PALETTES.some((p) => p.id === perUser)) {
+        return perUser;
+      }
+      return getChurchDefaultAccentPalette();
+    }
+    return getChurchDefaultAccentPalette();
+  } catch {}
+  return "blue";
+}
+
+export function applyAccentPalette(id: AccentPaletteId, userUuid?: string | null): void {
   const palette = ACCENT_PALETTES.find((p) => p.id === id) ?? ACCENT_PALETTES[0];
   const root = document.documentElement;
   root.dataset.accent = palette.id;
+  root.dataset.accentGradient = palette.gradientCss ? "true" : "false";
   root.style.setProperty("--accent-primary-light", palette.lightPrimary);
   root.style.setProperty("--accent-primary-dark", palette.darkPrimary);
   root.style.setProperty("--accent-primary-fg-light", palette.lightForeground);
   root.style.setProperty("--accent-primary-fg-dark", palette.darkForeground);
+  root.style.setProperty("--accent-gradient", palette.gradientCss ?? "none");
+  root.style.setProperty("--accent-gradient-glass", palette.gradientGlassCss ?? "none");
   try {
-    localStorage.setItem(STORAGE_KEY, palette.id);
+    if (userUuid) {
+      localStorage.setItem(`${STORAGE_KEY}.user.${userUuid}`, palette.id);
+    }
   } catch {}
 }

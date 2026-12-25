@@ -442,6 +442,7 @@ const STAGE_HTML: &str = r#"<!doctype html>
   </header>
   <main id="body"></main>
   <footer>
+    <div id="stageMsg" style="display:none;margin-bottom:10px;padding:10px 14px;border-radius:10px;border:2px solid #34d399;background:rgba(6,78,59,0.92);color:#fff;font-size:20px;font-weight:700;"></div>
     <div class="foot-top">
       <span id="nextLabel">Siguiente</span>
       <span class="next-song" id="nextSong"></span>
@@ -510,6 +511,13 @@ const STAGE_HTML: &str = r#"<!doctype html>
           data.nextSetlistItem
             ? ('Próximo: ' + data.nextSetlistItem.title + (data.nextSetlistItem.tone ? ' (' + data.nextSetlistItem.tone + ')' : ''))
             : '';
+        const sm = document.getElementById('stageMsg');
+        if (data.stageMessage && data.stageMessage.active && data.stageMessage.text) {
+          sm.textContent = 'CABINA: ' + data.stageMessage.text;
+          sm.style.display = 'block';
+        } else {
+          sm.style.display = 'none';
+        }
       } catch {}
     }
     setInterval(() => {

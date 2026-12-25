@@ -583,7 +583,7 @@ const BASE_DEFAULTS: VisorStyleConfig = {
   strokeColor: "#000000",
   strokeWidth: 2,
   overflowMode: "auto_fit",
-  wordWrap: false,
+  wordWrap: true,
   enforceMaxCharsPerLine: false,
   splitLongSlides: false,
   showSectionHeader: false,

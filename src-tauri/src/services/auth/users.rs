@@ -177,15 +177,43 @@ pub fn create_user_internal(
     get_user_by_uuid(conn, &uuid)
 }
 
-/// Admin-only: sets or clears the password on the mandatory common account "Mi Iglesia".
+/// Admin-only: sets or clears the password on the mandatory common account "Mi Iglesia"
+/// after verifying the active Administrator's current password.
 pub fn set_church_account_password(
     conn: &Connection,
     actor: &User,
+    admin_password: &str,
     new_password: Option<&str>,
 ) -> AppResult<User> {
     if !actor.role.is_admin() {
         return Err(AppError::Forbidden(
-            "Only Administrators can change the Mi Iglesia password.".to_string(),
+            "Solo un Administrador puede cambiar la contraseña de Mi Iglesia.".to_string(),
+        ));
+    }
+    if admin_password.is_empty() {
+        return Err(AppError::Validation(
+            "Debes ingresar tu contraseña actual de administrador para continuar.".to_string(),
+        ));
+    }
+
+    let stored_admin_hash: Option<String> = conn
+        .query_row(
+            "SELECT hash_contrasena FROM usuarios WHERE uuid = ?1 AND rol = 'Administrador' AND activo = 1",
+            params![&actor.uuid],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+
+    let Some(admin_hash) = stored_admin_hash else {
+        return Err(AppError::Unauthorized(
+            "No se pudo verificar la cuenta de administrador.".to_string(),
+        ));
+    };
+
+    if !verify_secret(admin_password, &admin_hash) {
+        return Err(AppError::Unauthorized(
+            "La contraseña de administrador es incorrecta.".to_string(),
         ));
     }
 
@@ -249,6 +277,62 @@ pub fn reset_admin_password_with_recovery_code(
     )?;
 
     get_user_by_uuid(conn, &admin_uuid)
+}
+
+/// Regenerates the church secret recovery code after verifying the active Administrator's password.
+/// Invalidates the previous recovery code immediately and returns the new plaintext code once.
+pub fn regenerate_recovery_code(
+    conn: &Connection,
+    admin: &User,
+    admin_password: &str,
+) -> AppResult<String> {
+    if !admin.role.is_admin() {
+        return Err(AppError::Forbidden(
+            "Solo un Administrador puede regenerar la clave de recuperación.".into(),
+        ));
+    }
+    if admin_password.is_empty() {
+        return Err(AppError::Validation(
+            "Debes ingresar tu contraseña actual de administrador.".into(),
+        ));
+    }
+
+    let stored_hash: Option<String> = conn
+        .query_row(
+            "SELECT hash_contrasena FROM usuarios WHERE uuid = ?1 AND rol = 'Administrador' AND activo = 1",
+            params![&admin.uuid],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+
+    let Some(hash) = stored_hash else {
+        return Err(AppError::Unauthorized(
+            "No se pudo verificar la cuenta de administrador.".into(),
+        ));
+    };
+
+    if !verify_secret(admin_password, &hash) {
+        return Err(AppError::Unauthorized(
+            "La contraseña de administrador es incorrecta.".into(),
+        ));
+    }
+
+    let new_code = crate::services::auth::security::generate_recovery_code();
+    let new_hash = hash_secret(&new_code)?;
+    let now = Utc::now().to_rfc3339();
+
+    let affected = conn.execute(
+        "UPDATE configuracion_iglesia SET hash_codigo_recuperacion = ?1, actualizado_en = ?2",
+        params![new_hash, now],
+    )?;
+    if affected == 0 {
+        return Err(AppError::NotFound(
+            "No se encontró la configuración de iglesia.".into(),
+        ));
+    }
+
+    Ok(new_code)
 }
 
 /// Allows an authenticated non-church user to update their own display name and optionally password.

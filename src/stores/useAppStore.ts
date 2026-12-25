@@ -13,6 +13,7 @@ export type ActiveNavTab =
   | "tags"
   | "languages"
   | "songTypes"
+  | "musicGenres"
   | "sources"
   | "settings";
 
@@ -38,10 +39,13 @@ interface AppState {
   selectedSongUuid: string | null;
   songOpenSeq: number;
   selectedAlertUuid: string | null;
+  viewProgress: { tab: ActiveNavTab; current: number; total: number } | null;
+  breadcrumbSubLabel: { tab: ActiveNavTab; label: string } | null;
   bibleReadings: OpenBibleReading[];
   activeBibleReadingId: string | null;
   stylesInitialModule: "hymnal" | "bible" | "alerts" | "screensaver";
   stylesInitialTarget: "internal" | "projector" | "stage";
+  requestedSettingsSection: string | null;
   navigationGuard: ((proceed: () => void) => void) | null;
 
   setSession: (user: User | null, church?: ChurchConfig | null) => void;
@@ -53,12 +57,16 @@ interface AppState {
     module: "hymnal" | "bible" | "alerts" | "screensaver",
     target?: "internal" | "projector" | "stage"
   ) => void;
+  openSettingsSection: (section: string) => void;
+  clearRequestedSettingsSection: () => void;
   goBack: () => void;
   goForward: () => void;
   resetNavHistory: (initialTab?: ActiveNavTab) => void;
   setUiTheme: (theme: "light" | "dark" | "system") => void;
   setSelectedSongUuid: (uuid: string | null, options?: { autoProject?: boolean }) => void;
   setSelectedAlertUuid: (uuid: string | null) => void;
+  setViewProgress: (progress: { tab: ActiveNavTab; current: number; total: number } | null) => void;
+  setBreadcrumbSubLabel: (sub: { tab: ActiveNavTab; label: string } | null) => void;
   openBibleReading: (reading: OpenBibleReading) => void;
   updateBibleReading: (id: string, patch: Partial<OpenBibleReading>) => void;
   closeBibleReading: (id: string) => void;
@@ -76,10 +84,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedSongUuid: null,
   songOpenSeq: 0,
   selectedAlertUuid: null,
+  viewProgress: null,
+  breadcrumbSubLabel: null,
   bibleReadings: [],
   activeBibleReadingId: null,
   stylesInitialModule: "hymnal",
   stylesInitialTarget: "projector",
+  requestedSettingsSection: null,
   navigationGuard: null,
 
   setSession: (user, church) =>
@@ -106,6 +117,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
 
   setChurch: (church) => set({ church }),
+
+  openSettingsSection: (section) => {
+    set({ requestedSettingsSection: section });
+    get().setActiveTab("settings");
+  },
+
+  clearRequestedSettingsSection: () => set({ requestedSettingsSection: null }),
   setCloudSyncEnabled: (enabled) => set({ cloudSyncEnabled: enabled }),
   setNavigationGuard: (guard) => set({ navigationGuard: guard }),
   setActiveTab: (tab) => {
@@ -216,6 +234,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         uuid && options?.autoProject !== false ? state.songOpenSeq + 1 : state.songOpenSeq,
     })),
   setSelectedAlertUuid: (uuid) => set({ selectedAlertUuid: uuid }),
+  setViewProgress: (progress) => set({ viewProgress: progress }),
+  setBreadcrumbSubLabel: (sub) => set({ breadcrumbSubLabel: sub }),
 
   openBibleReading: (reading) =>
     set((state) => {

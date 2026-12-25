@@ -12,16 +12,16 @@ pub use preferences::{
     save_preferences, save_projector_style,
 };
 pub use stats::{
-    ensure_user_activity_table, get_dashboard_stats, get_user_daily_activity,
-    get_user_daily_activity_detail, record_user_activity, DailyActivityDetail,
-    UserDailyActivityStats,
+    ensure_user_activity_table, generate_ccli_report, get_dashboard_stats,
+    get_user_daily_activity, get_user_daily_activity_detail, record_user_activity, CcliReport,
+    CcliReportRow, DailyActivityDetail, UserDailyActivityStats,
 };
 
-use crate::domain::{Author, Language, SongType, Tag, Tone, User};
+use crate::domain::{Author, Language, MusicGenre, SongType, Tag, Tone, User};
 use crate::error::AppResult;
 use generic_catalog::{
     list_records, restore_record, save_record, soft_delete_record, CatalogRecord, AUTHORS_SPEC,
-    LANGUAGES_SPEC, SONG_TYPES_SPEC, TAGS_SPEC,
+    LANGUAGES_SPEC, MUSIC_GENRES_SPEC, SONG_TYPES_SPEC, TAGS_SPEC,
 };
 use rusqlite::Connection;
 
@@ -81,6 +81,51 @@ impl From<CatalogRecord> for Tag {
             updated_at: r.updated_at,
         }
     }
+}
+
+impl From<CatalogRecord> for MusicGenre {
+    fn from(r: CatalogRecord) -> Self {
+        Self {
+            uuid: r.uuid,
+            name: r.name,
+            active: r.active,
+            song_count: r.song_count,
+            deleted_at: r.deleted_at,
+            deleted_by_name: r.deleted_by_name,
+            updated_at: r.updated_at,
+        }
+    }
+}
+
+pub fn list_music_genres(
+    conn: &Connection,
+    include_inactive: bool,
+    deleted_only: bool,
+) -> AppResult<Vec<MusicGenre>> {
+    Ok(
+        list_records(conn, &MUSIC_GENRES_SPEC, include_inactive, deleted_only)?
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+    )
+}
+
+pub fn save_music_genre(
+    conn: &Connection,
+    actor: &User,
+    uuid: Option<String>,
+    name: &str,
+    active: bool,
+) -> AppResult<MusicGenre> {
+    save_record(conn, actor, &MUSIC_GENRES_SPEC, uuid, name, None, active).map(Into::into)
+}
+
+pub fn delete_music_genre(conn: &Connection, actor: &User, uuid: &str) -> AppResult<()> {
+    soft_delete_record(conn, actor, &MUSIC_GENRES_SPEC, uuid)
+}
+
+pub fn restore_music_genre(conn: &Connection, actor: &User, uuid: &str) -> AppResult<()> {
+    restore_record(conn, actor, &MUSIC_GENRES_SPEC, uuid)
 }
 
 pub fn list_song_types(

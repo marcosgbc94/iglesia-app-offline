@@ -1,6 +1,7 @@
 use crate::domain::{
-    Author, DashboardStats, KeyboardShortcut, Language, ProjectorPreferences, ProjectorStyleInput,
-    ProjectorStylePreset, SongType, SystemParameter, SystemParameterUpdate, Tag, Tone,
+    Author, DashboardStats, KeyboardShortcut, Language, MusicGenre, ProjectorPreferences,
+    ProjectorStyleInput, ProjectorStylePreset, SongType, SystemParameter, SystemParameterUpdate,
+    Tag, Tone,
 };
 use crate::error::AppResult;
 use crate::services::catalog;
@@ -53,6 +54,46 @@ pub fn delete_song_type(state: State<'_, AppState>, uuid: String) -> AppResult<(
 #[tauri::command]
 pub fn restore_song_type(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| catalog::restore_song_type(conn, admin, &uuid))
+}
+
+#[tauri::command]
+pub fn list_music_genres(
+    state: State<'_, AppState>,
+    include_inactive: Option<bool>,
+    deleted_only: Option<bool>,
+) -> AppResult<Vec<MusicGenre>> {
+    let want_deleted = deleted_only.unwrap_or(false);
+    if want_deleted {
+        state.with_admin(|conn, _| {
+            catalog::list_music_genres(conn, include_inactive.unwrap_or(false), true)
+        })
+    } else {
+        state.with_db(|conn| {
+            catalog::list_music_genres(conn, include_inactive.unwrap_or(false), false)
+        })
+    }
+}
+
+#[tauri::command]
+pub fn save_music_genre(
+    state: State<'_, AppState>,
+    uuid: Option<String>,
+    name: String,
+    active: Option<bool>,
+) -> AppResult<MusicGenre> {
+    state.with_editor(|conn, user| {
+        catalog::save_music_genre(conn, user, uuid, &name, active.unwrap_or(true))
+    })
+}
+
+#[tauri::command]
+pub fn delete_music_genre(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+    state.with_editor(|conn, user| catalog::delete_music_genre(conn, user, &uuid))
+}
+
+#[tauri::command]
+pub fn restore_music_genre(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+    state.with_admin(|conn, admin| catalog::restore_music_genre(conn, admin, &uuid))
 }
 
 #[tauri::command]
@@ -285,5 +326,22 @@ pub fn get_user_daily_activity_detail(
 ) -> AppResult<catalog::DailyActivityDetail> {
     state.with_session(|conn, user| {
         catalog::get_user_daily_activity_detail(conn, user, user_uuid.as_deref(), &date)
+    })
+}
+
+#[tauri::command]
+pub fn generate_ccli_report(
+    state: State<'_, AppState>,
+    start_date: Option<String>,
+    end_date: Option<String>,
+    exclude_public_domain: Option<bool>,
+) -> AppResult<catalog::CcliReport> {
+    state.with_admin(|conn, _| {
+        catalog::generate_ccli_report(
+            conn,
+            start_date.as_deref(),
+            end_date.as_deref(),
+            exclude_public_domain.unwrap_or(true),
+        )
     })
 }

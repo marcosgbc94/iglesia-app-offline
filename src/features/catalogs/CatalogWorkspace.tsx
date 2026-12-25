@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Disc3,
   Globe,
   History,
   Layers,
@@ -42,7 +43,7 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { useAppStore } from "@/stores/useAppStore";
 
-export type CatalogKind = "authors" | "tags" | "languages" | "songTypes";
+export type CatalogKind = "authors" | "tags" | "languages" | "songTypes" | "musicGenres";
 
 interface CatalogItem {
   uuid: string;
@@ -119,6 +120,16 @@ const CATALOG_META: Record<
     icon: <Layers className="h-4 w-4 text-primary" />,
     headerIcon: <Layers className="h-5 w-5" />,
   },
+  musicGenres: {
+    pageTitle: "Estilos / Géneros Musicales",
+    pageSubtitle: "Clasifica canciones por estilo musical (Balada, Góspel, Contemporáneo, Acústico, etc.)",
+    listTitle: "Estilos / Géneros registrados",
+    singular: "estilo o género musical",
+    filterPlaceholder: "Filtrar estilos o géneros...",
+    placeholder: "Ej. Contemporáneo, Balada, Góspel, Rock Cristiano...",
+    icon: <Disc3 className="h-4 w-4 text-primary" />,
+    headerIcon: <Disc3 className="h-5 w-5" />,
+  },
 };
 
 interface CatalogWorkspaceProps {
@@ -161,6 +172,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         setItems(await api.listTags(true, onlyDeleted));
       } else if (kind === "languages") {
         setItems(await api.listLanguages(true, onlyDeleted));
+      } else if (kind === "musicGenres") {
+        setItems(await api.listMusicGenres(true, onlyDeleted));
       } else {
         setItems(await api.listSongTypes(true, onlyDeleted));
       }
@@ -219,6 +232,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
       await api.saveTag(uuid, name, color, active);
     } else if (kind === "languages") {
       await api.saveLanguage(uuid, name, active);
+    } else if (kind === "musicGenres") {
+      await api.saveMusicGenre(uuid, name, active);
     } else {
       await api.saveSongType(uuid, name, color, active);
     }
@@ -325,6 +340,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         await api.deleteTag(item.uuid);
       } else if (kind === "languages") {
         await api.deleteLanguage(item.uuid);
+      } else if (kind === "musicGenres") {
+        await api.deleteMusicGenre(item.uuid);
       } else {
         await api.deleteSongType(item.uuid);
       }
@@ -350,6 +367,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         await api.restoreTag(item.uuid);
       } else if (kind === "languages") {
         await api.restoreLanguage(item.uuid);
+      } else if (kind === "musicGenres") {
+        await api.restoreMusicGenre(item.uuid);
       } else {
         await api.restoreSongType(item.uuid);
       }

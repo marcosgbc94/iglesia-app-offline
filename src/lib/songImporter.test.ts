@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseSongFile } from "./songImporter";
+import {
+  findDuplicateSongGroups,
+  parseSongFile,
+  parseSongFilesContent,
+} from "./songImporter";
+import type { SongSummary } from "@/types/models";
 
 describe("songImporter", () => {
   it("parses ChordPro files with metadata and slides", () => {
@@ -61,5 +66,65 @@ Por siempre te alabaré`;
     expect(song.title).toBe("Santo Santo");
     expect(song.slides).toHaveLength(2);
     expect(song.slides[1].section).toBe("Coro");
+  });
+
+  it("parses Holyrics JSON arrays and plain text metadata headers", () => {
+    const holyricsJson = JSON.stringify([
+      {
+        title: "Grande Es Tu Fidelidad",
+        artist: "Thomas Chisholm",
+        tone: "D",
+        lyrics: [
+          { description: "Estrofa 1", text: "Oh Dios eterno tu misericordia" },
+          { description: "Coro", text: "Tu fidelidad es grande" },
+        ],
+      },
+    ]);
+    const songs = parseSongFilesContent("holyrics-export.json", holyricsJson);
+    expect(songs).toHaveLength(1);
+    expect(songs[0].format).toBe("holyrics");
+    expect(songs[0].title).toBe("Grande Es Tu Fidelidad");
+    expect(songs[0].authors).toEqual(["Thomas Chisholm"]);
+    expect(songs[0].toneName).toBe("D");
+    expect(songs[0].slides).toHaveLength(2);
+
+    const txtWithMeta = `Título: Tu Fidelidad
+Autor: Marcos Witt
+Tono: C
+
+Tu fidelidad es grande`;
+    const txtSongs = parseSongFilesContent("012 - tu_fidelidad.txt", txtWithMeta);
+    expect(txtSongs[0].authors).toEqual(["Marcos Witt"]);
+    expect(txtSongs[0].toneName).toBe("C");
+  });
+
+  it("detects exact and similar duplicate song groups while skipping linked versions", () => {
+    const makeSong = (uuid: string, title: string, versionGroupUuid?: string | null): SongSummary => ({
+      uuid,
+      title,
+      isMix: false,
+      isNote: false,
+      isDraft: false,
+      visible: true,
+      active: true,
+      views: 0,
+      isFavorite: false,
+      versionGroupUuid: versionGroupUuid ?? null,
+      authorsLabel: "",
+      tags: [],
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+
+    const groups = findDuplicateSongGroups([
+      makeSong("1", "Cuán Grande Es Él"),
+      makeSong("2", "¡Cuan grande es el!"),
+      makeSong("3", "Sublime Gracia", "grp-1"),
+      makeSong("4", "Sublime Gracia", "grp-1"),
+      makeSong("5", "Unica Cancion"),
+    ]);
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].reason).toBe("exact");
+    expect(groups[0].songs.map((s) => s.uuid)).toEqual(["1", "2"]);
   });
 });

@@ -102,6 +102,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   const [baseUrl, setBaseUrl] = useState("");
   const [searchPath, setSearchPath] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [clearApiKey, setClearApiKey] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
   const [authHeader, setAuthHeader] = useState("");
   const [authPrefix, setAuthPrefix] = useState("");
@@ -136,6 +137,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
     setBaseUrl(preset.baseUrl);
     setSearchPath(preset.searchPath);
     setApiKey("");
+    setClearApiKey(false);
     setShowApiKey(false);
     setAuthHeader("");
     setAuthPrefix("");
@@ -153,7 +155,8 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
     setName(src.name);
     setBaseUrl(src.baseUrl);
     setSearchPath(src.searchPath);
-    setApiKey(src.apiKey ?? "");
+    setApiKey("");
+    setClearApiKey(false);
     setShowApiKey(false);
     setAuthHeader(src.authHeader ?? "");
     setAuthPrefix(src.authPrefix ?? "");
@@ -193,6 +196,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
         baseUrl: baseUrl.trim(),
         searchPath: searchPath.trim(),
         apiKey: apiKey.trim() || null,
+        clearApiKey,
         authHeader: authHeader.trim() || null,
         authPrefix: authPrefix || null,
         timeoutSeconds: Math.max(3, Math.min(30, Number(timeoutSeconds) || 10)),
@@ -285,171 +289,201 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
       </div>
 
       <div className="p-5 space-y-5 flex-1 min-h-0 overflow-y-auto">
-        {/* Global feature switch synced with parametros_sistema */}
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-border/80 bg-muted/30 px-4 py-3.5">
-          <div className="space-y-0.5">
-            <div className="text-xs font-semibold flex items-center gap-2">
-              <span>Activar búsqueda de letras en la web</span>
+        {/* 1. Global feature switch synced with parametros_sistema */}
+        <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+          <div>
+            <h3 className="text-xs font-semibold flex items-center gap-2">
+              <Globe className="h-3.5 w-3.5 text-primary" />
+              <span>Búsqueda de Letras en Línea</span>
               <Badge variant={webSearchEnabled ? "default" : "secondary"} className="text-[10px]">
                 {webSearchEnabled ? "Activa" : "Desactivada"}
               </Badge>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Sincronizado con el parámetro <code className="font-mono text-[10px]">busqueda_letras_web_habilitada</code>. Al desactivarlo, se oculta el buscador web en el Himnario y en el Editor de canciones.
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Controla si el buscador web de letras aparece en el Himnario y en el Editor de canciones.
             </p>
           </div>
-          <Switch
-            checked={webSearchEnabled}
-            disabled={togglingGlobal}
-            onCheckedChange={async (checked) => {
-              setTogglingGlobal(true);
-              try {
-                await onToggleWebSearchEnabled(checked);
-              } finally {
-                setTogglingGlobal(false);
-              }
-            }}
-          />
-        </div>
 
-        {/* Legal & privacy note */}
-        <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 flex items-start gap-3 text-[11px] text-muted-foreground">
-          <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            Las consultas a estas APIs se realizan únicamente bajo demanda cuando el administrador busca una canción. Las letras importadas se guardan localmente para uso offline. La iglesia es responsable de contar con las licencias correspondientes (ej. CCLI) para proyectar obras protegidas por derechos de autor.
-          </p>
-        </div>
-
-        {/* Sources List */}
-        {loading ? (
-          <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Cargando fuentes API…
+          <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-3 flex items-center justify-between gap-4">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-medium">Activar búsqueda de letras en la web</div>
+              <p className="text-[11px] text-muted-foreground">
+                Sincronizado con el parámetro <code className="font-mono text-[10px]">busqueda_letras_web_habilitada</code>.
+              </p>
+            </div>
+            <Switch
+              checked={webSearchEnabled}
+              disabled={togglingGlobal}
+              onCheckedChange={async (checked) => {
+                setTogglingGlobal(true);
+                try {
+                  await onToggleWebSearchEnabled(checked);
+                } finally {
+                  setTogglingGlobal(false);
+                }
+              }}
+            />
           </div>
-        ) : sources.length === 0 ? (
-          <EmptyState
-            icon={<Globe className="h-6 w-6" />}
-            title="Sin fuentes API configuradas"
-            description="Agrega LRCLIB, Lyrics.ovh o una API JSON personalizada para buscar letras y tiempos sincronizados."
-            action={
-              <Button size="sm" onClick={() => openCreateModal("lrclib")}>
-                <Plus className="h-3.5 w-3.5" /> Agregar LRCLIB
-              </Button>
-            }
-          />
-        ) : (
-          <div className="space-y-3">
-            {sources.map((src) => {
-              const testRes = testResults[src.uuid];
-              const isTesting = testingUuid === src.uuid;
-              return (
-                <div
-                  key={src.uuid}
-                  className={`rounded-xl border p-4 transition-colors ${
-                    src.active
-                      ? "border-border bg-card/70"
-                      : "border-border/50 bg-muted/20 opacity-75"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold">{src.name}</span>
-                        <Badge variant="secondary" className="text-[10px]">
-                          {src.providerType === "lrclib"
-                            ? "LRCLIB"
-                            : src.providerType === "lyrics_ovh"
-                              ? "Lyrics.ovh"
-                              : "JSON Genérico"}
-                        </Badge>
-                        {src.supportsTimings && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                          >
-                            <Clock className="h-3 w-3 mr-1" /> Tiempos LRC
+
+          {/* Legal & privacy note */}
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] text-muted-foreground">
+            <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              Las consultas se realizan únicamente bajo demanda cuando el administrador busca una canción. Las letras importadas se guardan localmente para uso offline. La iglesia es responsable de contar con las licencias correspondientes (ej. CCLI).
+            </p>
+          </div>
+        </section>
+
+        {/* 2. Configured API Sources */}
+        <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold flex items-center gap-2">
+                <Zap className="h-3.5 w-3.5 text-primary" />
+                <span>Fuentes API Configuradas</span>
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Se consultan en orden de prioridad. Puedes probar cada conexión o añadir tu propio endpoint REST.
+              </p>
+            </div>
+            <span className="rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] text-muted-foreground tabular-nums">
+              {sources.length}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Cargando fuentes API…
+            </div>
+          ) : sources.length === 0 ? (
+            <div className="rounded-xl border border-border/70 bg-background/70">
+              <EmptyState
+                compact
+                icon={<Globe className="h-6 w-6" />}
+                title="Sin fuentes API configuradas"
+                description="Agrega LRCLIB, Lyrics.ovh o una API JSON personalizada para buscar letras y tiempos sincronizados."
+                action={
+                  <Button size="sm" onClick={() => openCreateModal("lrclib")}>
+                    <Plus className="h-3.5 w-3.5" /> Agregar LRCLIB
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {sources.map((src) => {
+                const testRes = testResults[src.uuid];
+                const isTesting = testingUuid === src.uuid;
+                return (
+                  <div
+                    key={src.uuid}
+                    className={`rounded-xl border p-3.5 transition-colors ${
+                      src.active
+                        ? "border-border/70 bg-background/80"
+                        : "border-border/50 bg-background/40 opacity-75"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-semibold">{src.name}</span>
+                          <Badge variant="secondary" className="text-[10px]">
+                            {src.providerType === "lrclib"
+                              ? "LRCLIB"
+                              : src.providerType === "lyrics_ovh"
+                                ? "Lyrics.ovh"
+                                : "JSON Genérico"}
                           </Badge>
-                        )}
-                        {src.apiKey && (
-                          <Badge variant="outline" className="text-[10px]">
-                            <KeyRound className="h-3 w-3 mr-1" /> Con API Key
-                          </Badge>
-                        )}
-                        <span className="text-[10px] text-muted-foreground">
-                          Prioridad #{src.priority} · Timeout {src.timeoutSeconds}s
-                        </span>
-                      </div>
-
-                      <div className="font-mono text-[11px] text-muted-foreground break-all">
-                        {src.baseUrl}
-                        {src.searchPath}
-                      </div>
-
-                      {src.notes && (
-                        <p className="text-[11px] text-muted-foreground">{src.notes}</p>
-                      )}
-
-                      {testRes && (
-                        <div
-                          className={`mt-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] ${
-                            testRes.ok
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                              : "bg-destructive/10 text-destructive"
-                          }`}
-                        >
-                          {testRes.ok ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <XCircle className="h-3.5 w-3.5 shrink-0" />
+                          {src.supportsTimings && (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                            >
+                              <Clock className="h-3 w-3 mr-1" /> Tiempos LRC
+                            </Badge>
                           )}
-                          <span>{testRes.message}</span>
+                          {src.hasApiKey && (
+                            <Badge variant="outline" className="text-[10px]">
+                              <KeyRound className="h-3 w-3 mr-1" /> API Key {src.apiKeyMasked || "••••"}
+                            </Badge>
+                          )}
+                          <span className="text-[10px] text-muted-foreground">
+                            Prioridad #{src.priority} · Timeout {src.timeoutSeconds}s
+                          </span>
                         </div>
-                      )}
-                    </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Switch
-                        checked={src.active}
-                        onCheckedChange={(checked) => void handleToggleSource(src, checked)}
-                        title={src.active ? "Desactivar fuente" : "Activar fuente"}
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={isTesting}
-                        onClick={() => void handleTestSource(src)}
-                        title="Probar conexión HTTP real"
-                      >
-                        {isTesting ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Zap className="h-3.5 w-3.5" />
+                        <div className="font-mono text-[11px] text-muted-foreground break-all">
+                          {src.baseUrl}
+                          {src.searchPath}
+                        </div>
+
+                        {src.notes && (
+                          <p className="text-[11px] text-muted-foreground">{src.notes}</p>
                         )}
-                        Probar
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => openEditModal(src)}
-                        title="Editar fuente"
-                      >
-                        <SquarePen className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => void handleDeleteSource(src)}
-                        title="Eliminar fuente"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+
+                        {testRes && (
+                          <div
+                            className={`mt-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] ${
+                              testRes.ok
+                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                : "bg-destructive/10 text-destructive"
+                            }`}
+                          >
+                            {testRes.ok ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <XCircle className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <span>{testRes.message}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Switch
+                          checked={src.active}
+                          onCheckedChange={(checked) => void handleToggleSource(src, checked)}
+                          title={src.active ? "Desactivar fuente" : "Activar fuente"}
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isTesting}
+                          onClick={() => void handleTestSource(src)}
+                          title="Probar conexión HTTP real"
+                        >
+                          {isTesting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Zap className="h-3.5 w-3.5" />
+                          )}
+                          Probar
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => openEditModal(src)}
+                          title="Editar fuente"
+                        >
+                          <SquarePen className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => void handleDeleteSource(src)}
+                          title="Eliminar fuente"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Create / Edit API Source Dialog */}
@@ -536,17 +570,49 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label>Clave API / Token</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Clave API / Token</Label>
+                  {editingSource?.hasApiKey && !clearApiKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearApiKey(true);
+                        setApiKey("");
+                      }}
+                      className="text-[10px] text-destructive hover:underline"
+                    >
+                      Eliminar clave guardada ({editingSource.apiKeyMasked || "••••"})
+                    </button>
+                  )}
+                  {editingSource?.hasApiKey && clearApiKey && (
+                    <button
+                      type="button"
+                      onClick={() => setClearApiKey(false)}
+                      className="text-[10px] text-primary hover:underline"
+                    >
+                      Deshacer eliminación
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <Input
                     type={showApiKey ? "text" : "password"}
                     value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="Opcional (LRCLIB no requiere clave)"
+                    onChange={(e) => {
+                      setApiKey(e.target.value);
+                      if (e.target.value.trim()) setClearApiKey(false);
+                    }}
+                    placeholder={
+                      editingSource?.hasApiKey && !clearApiKey
+                        ? `Clave guardada (${editingSource.apiKeyMasked || "••••"}). Déjalo vacío para conservarla.`
+                        : "Opcional (requiere https://; LRCLIB no necesita clave)"
+                    }
                     className="pr-9"
                   />
                   <button
                     type="button"
+                    aria-label={showApiKey ? "Ocultar clave API" : "Mostrar clave API"}
+                    aria-pressed={showApiKey}
                     onClick={() => setShowApiKey((v) => !v)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >

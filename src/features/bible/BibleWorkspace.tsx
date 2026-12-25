@@ -277,6 +277,38 @@ export const BibleWorkspace: React.FC = () => {
 
   const activeEntry = activeChapterSlideIdx >= 0 ? chapterEntries[activeChapterSlideIdx] ?? null : null;
 
+  const setViewProgress = useAppStore((s) => s.setViewProgress);
+  const setBreadcrumbSubLabel = useAppStore((s) => s.setBreadcrumbSubLabel);
+  useEffect(() => {
+    if (activeTab !== "bible") return;
+    if (activeReading?.bookName && activeReading?.chapter) {
+      const refLabel = `${activeReading.bookName} ${activeReading.chapter}${
+        activeReading.selectedVerse ? `:${activeReading.selectedVerse}` : ""
+      }`;
+      setBreadcrumbSubLabel({ tab: "bible", label: refLabel });
+    } else {
+      setBreadcrumbSubLabel(null);
+    }
+  }, [
+    activeTab,
+    activeReading?.bookName,
+    activeReading?.chapter,
+    activeReading?.selectedVerse,
+    setBreadcrumbSubLabel,
+  ]);
+  useEffect(() => {
+    if (activeTab !== "bible") return;
+    if (chapterSlides.length > 0 && activeChapterSlideIdx >= 0) {
+      setViewProgress({
+        tab: "bible",
+        current: activeChapterSlideIdx + 1,
+        total: chapterSlides.length,
+      });
+    } else {
+      setViewProgress(null);
+    }
+  }, [activeTab, chapterSlides.length, activeChapterSlideIdx, setViewProgress]);
+
   const lastRecordedVerseKeyRef = useRef<string>("");
 
   const handleProjectChapterSlide = (slideIdx: number) => {
@@ -429,10 +461,15 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
-  const canAddMoreReadings = bibleReadings.length < maxOpenReadings;
+  const emptyReading = bibleReadings.find((r) => !isReadingComplete(r)) ?? null;
+  const canAddMoreReadings = bibleReadings.length < maxOpenReadings && !emptyReading;
 
   const handleNewReading = () => {
-    if (!canAddMoreReadings) {
+    if (emptyReading) {
+      setActiveBibleReadingId(emptyReading.id);
+      return;
+    }
+    if (bibleReadings.length >= maxOpenReadings) {
       showErrorDialog(
         "Límite de lecturas alcanzado",
         `Solo se permiten hasta ${maxOpenReadings} lecturas abiertas simultáneamente (configurable en Configuración → Parámetros).`
@@ -627,36 +664,58 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
-  const handleCloseActiveReadingToEmpty = () => {
-    if (isThisChapterLive) {
-      useProjectionStore.getState().clearScreen();
+  const isReadingCurrentlyLive = (reading: OpenBibleReading | null): boolean => {
+    if (!reading || !reading.bibleCode || reading.bookIndex == null || reading.chapter == null) {
+      return false;
     }
-    if (activeReading) {
-      closeBibleReading(activeReading.id);
+    const proj = useProjectionStore.getState();
+    if (proj.source !== "bible" || proj.panicMode === "screensaver" || proj.slides.length === 0) {
+      return false;
     }
-    setActiveBibleReadingId(null);
-    setSearchResults([]);
-    setDraftBookIndex(null);
-    setDraftChapter(null);
+    const prefix = `bible-${reading.bibleCode}-${reading.bookIndex}-${reading.chapter}-`;
+    return proj.slides[0]?.id?.startsWith(prefix) ?? false;
   };
 
-  const requestCloseActiveReading = async () => {
-    if (!activeReading || !isReadingComplete(activeReading)) return;
-    const passageLabel = `${activeReading.bookName} ${activeReading.chapter}${
-      activeReading.selectedVerse ? `:${activeReading.selectedVerse}` : ""
+  const closeReadingAndClearIfLive = (reading: OpenBibleReading) => {
+    if (isReadingCurrentlyLive(reading) || (activeReading?.id === reading.id && isThisChapterLive)) {
+      useProjectionStore.getState().clearScreen();
+    }
+    closeBibleReading(reading.id);
+    if (activeReading?.id === reading.id) {
+      setActiveBibleReadingId(null);
+      setSearchResults([]);
+      setDraftBookIndex(null);
+      setDraftChapter(null);
+    }
+  };
+
+  const requestCloseReading = async (reading: OpenBibleReading) => {
+    if (!isReadingComplete(reading)) {
+      closeReadingAndClearIfLive(reading);
+      return;
+    }
+    const passageLabel = `${reading.bookName} ${reading.chapter}${
+      reading.selectedVerse ? `:${reading.selectedVerse}` : ""
     }`;
+    const projected =
+      isReadingCurrentlyLive(reading) || (activeReading?.id === reading.id && isThisChapterLive);
     const ok = await confirmAction({
       title: "¿Cerrar lectura bíblica?",
       description: `Se cerrará "${passageLabel}"${
-        isThisChapterLive ? " y se quitará del visor externo." : "."
+        projected ? " y se quitará de la emisión actual." : "."
       }`,
       confirmLabel: "Cerrar lectura",
       cancelLabel: "Seguir viendo",
       variant: "destructive",
     });
     if (ok) {
-      handleCloseActiveReadingToEmpty();
+      closeReadingAndClearIfLive(reading);
     }
+  };
+
+  const requestCloseActiveReading = async () => {
+    if (!activeReading || !isReadingComplete(activeReading)) return;
+    await requestCloseReading(activeReading);
   };
 
   useEffect(() => {
@@ -794,9 +853,11 @@ export const BibleWorkspace: React.FC = () => {
                 tone="primary"
                 disabled={!canAddMoreReadings}
                 title={
-                  canAddMoreReadings
-                    ? "Nueva lectura"
-                    : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
+                  emptyReading
+                    ? "Completa la lectura vacía actual antes de agregar otra"
+                    : canAddMoreReadings
+                      ? "Nueva lectura"
+                      : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
                 }
                 aria-label="Nueva lectura"
                 onClick={handleNewReading}
@@ -923,7 +984,7 @@ export const BibleWorkspace: React.FC = () => {
                             label: "Cerrar lectura",
                             icon: <X />,
                             destructive: true,
-                            onSelect: () => closeBibleReading(reading.id),
+                            onSelect: () => void requestCloseReading(reading),
                           },
                         ],
                         title
@@ -969,7 +1030,7 @@ export const BibleWorkspace: React.FC = () => {
                       aria-label={`Cerrar ${title}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        closeBibleReading(reading.id);
+                        void requestCloseReading(reading);
                       }}
                       className="h-7 w-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
                     >

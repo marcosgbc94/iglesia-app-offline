@@ -8,6 +8,8 @@ import {
   FileDown,
   FileEdit,
   FileText,
+  GitBranch,
+  GitCompareArrows,
   Globe,
   Heart,
   History,
@@ -51,6 +53,7 @@ import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleCon
 import { SongMediaBar } from "@/features/songs/SongMediaBar";
 import { SongEditorWorkspace } from "@/features/songs/SongEditorWorkspace";
 import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
+import { DuplicateSongsDialog } from "@/features/songs/DuplicateSongsDialog";
 import { SongVersionHistoryDialog } from "@/features/songs/SongVersionHistoryDialog";
 import { SongPropertiesDialog } from "@/features/songs/SongPropertiesDialog";
 import {
@@ -105,6 +108,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatLocalDateTimeEs, formatRelativeTimeEs } from "@/lib/utils";
 import type {
   Language,
+  MusicGenre,
   Song,
   SongSource,
   SongSummary,
@@ -127,8 +131,16 @@ type HymnalQuickFilter = "all" | "favorites" | "drafts" | `code:${string}`;
 let lastAutoProjectedSongSeq = 0;
 
 export const HymnalWorkspace: React.FC = () => {
-  const { activeUser, activeTab, church, selectedSongUuid, songOpenSeq, setSelectedSongUuid } =
-    useAppStore();
+  const {
+    activeUser,
+    activeTab,
+    church,
+    selectedSongUuid,
+    songOpenSeq,
+    setSelectedSongUuid,
+    setViewProgress,
+    setBreadcrumbSubLabel,
+  } = useAppStore();
   const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
   const {
     slides: liveSlides,
@@ -163,6 +175,7 @@ export const HymnalWorkspace: React.FC = () => {
   const [songPage, setSongPage] = useState(1);
   const songPageSize = 20;
   const [songTypes, setSongTypes] = useState<SongType[]>([]);
+  const [musicGenres, setMusicGenres] = useState<MusicGenre[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [tones, setTones] = useState<Tone[]>([]);
   const [availableTags, setAvailableTags] = useState<Tag[]>([]);
@@ -187,6 +200,7 @@ export const HymnalWorkspace: React.FC = () => {
   // YouTube URL modal
   const [youtubeModalOpen, setYoutubeModalOpen] = useState(false);
   const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const [licenseDeleteSongTarget, setLicenseDeleteSongTarget] = useState<SongSummary | null>(null);
   const [licenseDeletePassword, setLicenseDeletePassword] = useState("");
   const [licenseDeleteReason, setLicenseDeleteReason] = useState("");
@@ -215,6 +229,7 @@ export const HymnalWorkspace: React.FC = () => {
 
   // Editor target song (null = new song)
   const [editorTargetSong, setEditorTargetSong] = useState<Song | null>(null);
+  const [editorVersionSource, setEditorVersionSource] = useState<Song | null>(null);
 
   const openExpressSlideEdit = (slideUuid: string, slideNumber: number) => {
     if (!activeSong || !canEdit || activeSong.deletedAt) return;
@@ -421,14 +436,16 @@ export const HymnalWorkspace: React.FC = () => {
   };
 
   const refreshCatalogs = async () => {
-    const [t, l, tn, tg, src] = await Promise.all([
+    const [t, g, l, tn, tg, src] = await Promise.all([
       api.listSongTypes(),
+      api.listMusicGenres(),
       api.listLanguages(),
       api.listTones(),
       api.listTags(),
       api.listSongSources(false, false),
     ]);
     setSongTypes(t);
+    setMusicGenres(g);
     setLanguages(l);
     setTones(tn);
     setAvailableTags(tg);
@@ -589,9 +606,15 @@ export const HymnalWorkspace: React.FC = () => {
             proj.panicMode !== "screensaver" &&
             proj.slides[0]?.id === formatted[0]?.id;
           if (!alreadyLiveThisSong) {
+            const matchedColor =
+              song.songTypeColor ??
+              songTypes.find((t) => t.uuid === song.songTypeUuid)?.color ??
+              null;
             proj.projectSlides("song", formatted, 0, {
               songTitle: song.title,
               songTone: song.toneName,
+              songTypeColor: matchedColor,
+              songIsMix: song.isMix,
               transposeSemitones: cfg.transposeSemitones,
             });
             void api.recordSongView(song.uuid).catch(() => {});
@@ -655,9 +678,15 @@ export const HymnalWorkspace: React.FC = () => {
       liveSlides.length !== songSlides.length ||
       liveSlides.some((s, i) => s.id !== songSlides[i]?.id || s.text !== songSlides[i]?.text);
     if (differs) {
+      const matchedColor =
+        activeSong.songTypeColor ??
+        songTypes.find((t) => t.uuid === activeSong.songTypeUuid)?.color ??
+        null;
       projectSlides("song", songSlides, Math.min(liveIndex, songSlides.length - 1), {
         songTitle: activeSong.title,
         songTone: activeSong.toneName,
+        songTypeColor: matchedColor,
+        songIsMix: activeSong.isMix,
         transposeSemitones,
       });
     }
@@ -726,6 +755,30 @@ export const HymnalWorkspace: React.FC = () => {
     scrollToActiveHymnalSlide("nearest");
   }, [isThisSongLive, liveIndex, activeSong?.uuid, viewMode]);
 
+  useEffect(() => {
+    if (activeTab !== "hymnal") return;
+    if (viewMode === "editor") {
+      setBreadcrumbSubLabel({
+        tab: "hymnal",
+        label: editorTargetSong ? `Editar: ${editorTargetSong.title}` : "Nueva canción",
+      });
+    } else if (activeSong) {
+      setBreadcrumbSubLabel({ tab: "hymnal", label: activeSong.title });
+    } else {
+      setBreadcrumbSubLabel(null);
+    }
+  }, [activeTab, viewMode, activeSong?.uuid, activeSong?.title, editorTargetSong?.uuid, editorTargetSong?.title, setBreadcrumbSubLabel]);
+
+  useEffect(() => {
+    if (activeTab !== "hymnal") return;
+    if (viewMode === "presentation" && activeSong && songSlides.length > 0) {
+      const current = (isThisSongLive ? Math.min(liveIndex, songSlides.length - 1) : 0) + 1;
+      setViewProgress({ tab: "hymnal", current, total: songSlides.length });
+    } else {
+      setViewProgress(null);
+    }
+  }, [activeTab, viewMode, activeSong?.uuid, songSlides.length, isThisSongLive, liveIndex, setViewProgress]);
+
   const hymnalPreviewPayload = useMemo(() => {
     if (isThisSongLive) return livePayload;
     return {
@@ -756,9 +809,15 @@ export const HymnalWorkspace: React.FC = () => {
     if (liveSource !== "song" || liveSlides[0]?.id !== songSlides[0]?.id) {
       void api.recordSongView(activeSong.uuid).catch(() => {});
     }
+    const matchedColor =
+      activeSong.songTypeColor ??
+      songTypes.find((t) => t.uuid === activeSong.songTypeUuid)?.color ??
+      null;
     projectSlides("song", songSlides, index, {
       songTitle: activeSong.title,
       songTone: activeSong.toneName,
+      songTypeColor: matchedColor,
+      songIsMix: activeSong.isMix,
       transposeSemitones,
     });
   };
@@ -829,6 +888,7 @@ export const HymnalWorkspace: React.FC = () => {
 
   const openEditorForNew = () => {
     setEditorTargetSong(null);
+    setEditorVersionSource(null);
     setEditorWebDraft(null);
     setViewMode("editor");
   };
@@ -836,8 +896,21 @@ export const HymnalWorkspace: React.FC = () => {
   const openEditorForActive = () => {
     if (!activeSong) return;
     setEditorTargetSong(activeSong);
+    setEditorVersionSource(null);
     setEditorWebDraft(null);
     setViewMode("editor");
+  };
+
+  const openNewVersionForSongUuid = async (songUuid: string) => {
+    try {
+      const full = await api.getSong(songUuid);
+      setEditorTargetSong(null);
+      setEditorWebDraft(null);
+      setEditorVersionSource(full);
+      setViewMode("editor");
+    } catch (err) {
+      showErrorDialog("No se pudo crear la versión", err);
+    }
   };
 
   const openEditorForSongUuid = async (songUuid: string) => {
@@ -1008,19 +1081,27 @@ export const HymnalWorkspace: React.FC = () => {
           <SongEditorWorkspace
             key={
               editorTargetSong?.uuid ??
-              (editorWebDraft ? `web-${editorWebDraft.title}` : "new-song")
+              (editorVersionSource
+                ? `ver-${editorVersionSource.uuid}`
+                : editorWebDraft
+                  ? `web-${editorWebDraft.title}`
+                  : "new-song")
             }
             initialSong={editorTargetSong}
+            initialVersionOf={editorVersionSource}
             initialWebImport={editorWebDraft}
             webLyricsSearchEnabled={webLyricsEnabled}
             songTypes={songTypes}
+            musicGenres={musicGenres}
             languages={languages}
             tones={tones}
             availableTags={availableTags}
             availableSources={availableSources}
+            allSongs={songs}
             onCatalogsChanged={refreshCatalogs}
             onSaved={(saved) => {
               setEditorWebDraft(null);
+              setEditorVersionSource(null);
               setActiveSong(saved);
               setSelectedSongUuid(saved.uuid, { autoProject: false });
               setViewMode("presentation");
@@ -1028,6 +1109,7 @@ export const HymnalWorkspace: React.FC = () => {
             }}
             onCancel={() => {
               setEditorWebDraft(null);
+              setEditorVersionSource(null);
               setViewMode("presentation");
             }}
           />
@@ -1090,8 +1172,16 @@ export const HymnalWorkspace: React.FC = () => {
                 )}
                 <RoundIconButton
                   size="sm"
+                  onClick={() => setDuplicatesOpen(true)}
+                  title="Buscar canciones duplicadas"
+                  aria-label="Buscar canciones duplicadas"
+                >
+                  <GitCompareArrows className="h-3.5 w-3.5" />
+                </RoundIconButton>
+                <RoundIconButton
+                  size="sm"
                   onClick={() => setBatchImportOpen(true)}
-                  title="Importar canciones en lote (.txt, .cho, .xml)"
+                  title="Importar canciones en lote (.txt, .cho, .xml, Holyrics .json)"
                   aria-label="Importar canciones en lote"
                 >
                   <Upload className="h-3.5 w-3.5" />
@@ -1316,6 +1406,15 @@ export const HymnalWorkspace: React.FC = () => {
                         onSelect: () =>
                           setVersionHistoryTarget({ uuid: song.uuid, title: song.title }),
                       },
+                      ...(canEdit && song.active
+                        ? [
+                            {
+                              label: "Crear nueva versión",
+                              icon: <GitBranch />,
+                              onSelect: () => void openNewVersionForSongUuid(song.uuid),
+                            },
+                          ]
+                        : []),
                       {
                         label: "Propiedades",
                         icon: <Info />,
@@ -1464,8 +1563,24 @@ export const HymnalWorkspace: React.FC = () => {
                   />
 
                   <div className="flex-1 min-w-0">
-                    {/* Title */}
-                    <div className="text-xs font-semibold truncate leading-snug">{song.title}</div>
+                    {/* Title + optional Version badge */}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-semibold truncate leading-snug">
+                        {song.title}
+                      </span>
+                      {song.versionLabel && (
+                        <span className="shrink-0 rounded-full border border-primary/35 bg-primary/10 px-1.5 py-0 text-[9.5px] font-medium text-primary leading-4">
+                          {song.versionLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Optional secondary title */}
+                    {song.altTitle && (
+                      <div className="text-[10.5px] text-muted-foreground/85 italic truncate leading-tight mt-0.5">
+                        {song.altTitle}
+                      </div>
+                    )}
 
                     {/* Subtitle: Page & Number */}
                     {subtitleParts.length > 0 && (
@@ -1474,11 +1589,16 @@ export const HymnalWorkspace: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Song Type + Colored Tags + Status Badges */}
+                    {/* Song Type + Genre + Colored Tags + Status Badges */}
                     <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px] text-muted-foreground">
                       {song.songTypeName && (
                         <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                           {song.songTypeName}
+                        </Badge>
+                      )}
+                      {song.musicGenreName && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                          {song.musicGenreName}
                         </Badge>
                       )}
                       {song.tags.map((tag) => {
@@ -1576,6 +1696,14 @@ export const HymnalWorkspace: React.FC = () => {
                           <History className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>Historial de cambios</span>
                         </DropdownMenuItem>
+                        {canEdit && song.active && (
+                          <DropdownMenuItem
+                            onSelect={() => void openNewVersionForSongUuid(song.uuid)}
+                          >
+                            <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span>Crear nueva versión</span>
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => setPropertiesSongUuid(song.uuid)}>
                           <Info className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>Propiedades</span>
@@ -1768,6 +1896,61 @@ export const HymnalWorkspace: React.FC = () => {
                   <CardTitle className="truncate leading-tight" title={activeSong.title}>
                     {activeSong.title}
                   </CardTitle>
+                  {activeSong.versionLabel && (
+                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                      {activeSong.versionLabel}
+                    </Badge>
+                  )}
+                  {activeSong.relatedVersions && activeSong.relatedVersions.length > 0 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 hover:bg-accent px-2 py-0.5 text-[10.5px] font-medium shrink-0 transition-colors"
+                          title="Cambiar entre versiones de esta canción"
+                        >
+                          <GitBranch className="h-3 w-3 text-primary" />
+                          <span>{activeSong.relatedVersions.length + 1} vers.</span>
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-56">
+                        <DropdownMenuItem disabled className="font-semibold opacity-100">
+                          <Music className="h-3.5 w-3.5 text-primary" />
+                          <span className="truncate">
+                            {activeSong.versionLabel || "Versión actual"} (actual)
+                          </span>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {activeSong.relatedVersions.map((ver) => (
+                          <DropdownMenuItem
+                            key={ver.uuid}
+                            onSelect={() => setSelectedSongUuid(ver.uuid)}
+                          >
+                            <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="truncate flex-1">
+                              {ver.versionLabel || ver.title}
+                            </span>
+                            {ver.toneName && (
+                              <span className="font-mono text-[10px] text-muted-foreground">
+                                {ver.toneName}
+                              </span>
+                            )}
+                          </DropdownMenuItem>
+                        ))}
+                        {canEdit && activeSong.active && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onSelect={() => void openNewVersionForSongUuid(activeSong.uuid)}
+                            >
+                              <Plus className="h-3.5 w-3.5 text-primary" />
+                              <span>Crear nueva versión</span>
+                            </DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                   <Badge
                     className="shrink-0"
                     variant={
@@ -2719,7 +2902,22 @@ export const HymnalWorkspace: React.FC = () => {
         existingSongs={songs}
         languages={languages}
         tones={tones}
+        songTypes={songTypes}
         onImported={async () => {
+          await refreshSongs();
+          await refreshCatalogs();
+        }}
+      />
+
+      <DuplicateSongsDialog
+        open={isAdmin && duplicatesOpen}
+        onOpenChange={setDuplicatesOpen}
+        songs={songs}
+        onOpenSong={(uuid) => {
+          setSelectedSongUuid(uuid);
+          setViewMode("presentation");
+        }}
+        onChanged={async () => {
           await refreshSongs();
           await refreshCatalogs();
         }}
@@ -2748,6 +2946,10 @@ export const HymnalWorkspace: React.FC = () => {
         }}
         songUuid={propertiesSongUuid}
         isAdmin={isAdmin}
+        onOpenSongUuid={(uuid) => {
+          setPropertiesSongUuid(null);
+          setSelectedSongUuid(uuid);
+        }}
       />
 
       {/* MODAL: Admin Password-Protected License Hard Delete for Song */}
