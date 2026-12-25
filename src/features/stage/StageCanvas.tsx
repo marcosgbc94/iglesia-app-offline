@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
+import { CrossfadeLoopVideo } from "@/features/projector/ProjectionCanvas";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
@@ -95,27 +96,37 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
           />
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{ backgroundColor: "#000000", opacity: style.backgroundOverlayOpacity }}
+            style={{
+              backgroundColor: preferences.backgroundOverlayColor || "#000000",
+              opacity: style.backgroundOverlayOpacity,
+            }}
           />
         </>
       )}
       {panicMode !== "blackout" && style.backgroundType === "video" && bgAssetUrl && (
         <>
-          <video
-            key={bgAssetUrl}
-            src={bgAssetUrl}
-            autoPlay
-            loop
-            muted
-            playsInline
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-            style={{
-              filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
-            }}
-          />
+          {style.backgroundVideoCrossfade !== false ? (
+            <CrossfadeLoopVideo key={bgAssetUrl} src={bgAssetUrl} blurPx={style.backgroundBlur} />
+          ) : (
+            <video
+              key={bgAssetUrl}
+              src={bgAssetUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+              style={{
+                filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
+              }}
+            />
+          )}
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{ backgroundColor: "#000000", opacity: style.backgroundOverlayOpacity }}
+            style={{
+              backgroundColor: preferences.backgroundOverlayColor || "#000000",
+              opacity: style.backgroundOverlayOpacity,
+            }}
           />
         </>
       )}

@@ -7,6 +7,8 @@ export type ShortcutActionId =
   | "next_slide"
   | "prev_slide"
   | "toggle_autoplay"
+  | "toggle_song_audio"
+  | "toggle_song_video"
   | "toggle_blackout"
   | "toggle_clear_text"
   | "clear_screen"
@@ -120,6 +122,20 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     description: "Activa o pausa el avance automático de diapositivas",
     category: "Proyección en Vivo",
     defaultCombo: "Space",
+  },
+  {
+    id: "toggle_song_audio",
+    label: "Reproducir / Pausar audio de canción",
+    description: "Controla la pista de audio vinculada a la canción (independiente de la letra)",
+    category: "Proyección en Vivo",
+    defaultCombo: "A",
+  },
+  {
+    id: "toggle_song_video",
+    label: "Reproducir / Pausar video de canción",
+    description: "Controla el video local o YouTube vinculado a la canción",
+    category: "Proyección en Vivo",
+    defaultCombo: "V",
   },
   {
     id: "toggle_blackout",
@@ -242,7 +258,7 @@ export function eventToShortcutCombo(e: KeyboardEvent): string | null {
   const parts: string[] = [];
   if (e.metaKey || e.ctrlKey) parts.push("Mod");
   if (e.altKey) parts.push("Alt");
-  if (e.shiftKey && key.length > 1) parts.push("Shift");
+  if (e.shiftKey && (parts.length > 0 || key.length > 1)) parts.push("Shift");
   parts.push(key);
   return parts.join("+");
 }
@@ -262,7 +278,9 @@ export function matchesShortcutEvent(e: KeyboardEvent, combo: string): boolean {
   const hasMod = e.metaKey || e.ctrlKey;
   if (hasMod !== needsMod) return false;
   if (e.altKey !== needsAlt) return false;
-  if (needsShift && !e.shiftKey) return false;
+  if (needsMod || needsAlt || needsShift) {
+    if (e.shiftKey !== needsShift) return false;
+  }
 
   const actualKey = normalizeEventKey(e);
   if (!actualKey) return false;

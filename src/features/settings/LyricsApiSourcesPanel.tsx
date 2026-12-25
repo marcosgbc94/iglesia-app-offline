@@ -12,10 +12,13 @@ import {
   ShieldAlert,
   SquarePen,
   Trash2,
+  Wifi,
+  WifiOff,
   XCircle,
   Zap,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TablePagination } from "@/components/ui/table-pagination";
 import {
   Dialog,
   DialogContent,
@@ -88,7 +92,10 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   webSearchEnabled,
   onToggleWebSearchEnabled,
 }) => {
+  const isOnline = useOnlineStatus();
   const [sources, setSources] = useState<LyricsApiSource[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
   const [loading, setLoading] = useState(true);
   const [togglingGlobal, setTogglingGlobal] = useState(false);
   const [testingUuid, setTestingUuid] = useState<string | null>(null);
@@ -265,12 +272,27 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   return (
     <div className="surface-card h-full flex flex-col overflow-hidden">
       <div className="surface-card-header">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <Globe className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-bold">APIs y Fuentes de Letras Web</h2>
           <Badge variant="outline" className="text-[10px]">
             Solo Administrador
           </Badge>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+              isOnline
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                : "border-destructive/30 bg-destructive/10 text-destructive"
+            }`}
+            title={
+              isOnline
+                ? "El equipo tiene conexión de red disponible"
+                : "Sin conexión a internet en este equipo"
+            }
+          >
+            {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+            {isOnline ? "Con internet" : "Sin internet"}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -289,6 +311,15 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
       </div>
 
       <div className="p-5 space-y-5 flex-1 min-h-0 overflow-y-auto">
+        {!isOnline && (
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] text-destructive">
+            <WifiOff className="h-4 w-4 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>Sin conexión a internet.</strong> Puedes configurar y guardar tus fuentes API,
+              pero las pruebas de conexión y la búsqueda de letras web requieren acceso a internet.
+            </p>
+          </div>
+        )}
         {/* 1. Global feature switch synced with parametros_sistema */}
         <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
           <div>
@@ -370,8 +401,11 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
               />
             </div>
           ) : (
+            <>
             <div className="space-y-2.5">
-              {sources.map((src) => {
+              {sources
+                .slice((page - 1) * pageSize, page * pageSize)
+                .map((src) => {
                 const testRes = testResults[src.uuid];
                 const isTesting = testingUuid === src.uuid;
                 return (
@@ -448,9 +482,13 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={isTesting}
+                          disabled={isTesting || !isOnline}
                           onClick={() => void handleTestSource(src)}
-                          title="Probar conexión HTTP real"
+                          title={
+                            isOnline
+                              ? "Probar conexión HTTP real"
+                              : "Sin conexión a internet para probar la API"
+                          }
                         >
                           {isTesting ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -482,6 +520,17 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                 );
               })}
             </div>
+            <div className="rounded-xl border border-border/70 bg-background/70">
+              <TablePagination
+                totalItems={sources.length}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                pageSizeOptions={[5, 10, 20]}
+              />
+            </div>
+            </>
           )}
         </section>
       </div>

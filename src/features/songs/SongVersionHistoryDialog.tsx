@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ListSkeleton, Skeleton, useDelayedLoading } from "@/components/ui/skeleton";
 import type { Song } from "@/types/models";
 
 interface SongVersionItem {
@@ -63,6 +64,7 @@ export const SongVersionHistoryDialog: React.FC<SongVersionHistoryDialogProps> =
 }) => {
   const [versions, setVersions] = useState<SongVersionItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const showLoading = useDelayedLoading(loading, 120);
   const [selectedVersionUuid, setSelectedVersionUuid] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<Song | null>(null);
   const [loadingSnapshot, setLoadingSnapshot] = useState(false);
@@ -162,9 +164,11 @@ export const SongVersionHistoryDialog: React.FC<SongVersionHistoryDialogProps> =
         </DialogHeader>
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-muted-foreground">
-            Cargando historial de versiones...
-          </div>
+          showLoading ? (
+            <ListSkeleton rows={4} className="py-2" />
+          ) : (
+            <div className="h-40" />
+          )
         ) : versions.length === 0 ? (
           <EmptyState
             compact
@@ -263,8 +267,20 @@ export const SongVersionHistoryDialog: React.FC<SongVersionHistoryDialogProps> =
 
               <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
                 {loadingSnapshot ? (
-                  <div className="py-10 text-center text-xs text-muted-foreground">
-                    Cargando contenido de la versión...
+                  <div className="space-y-3 py-2">
+                    <div className="rounded-lg border border-border/70 bg-card p-3 space-y-2">
+                      <Skeleton className="h-4 w-48" />
+                      <div className="flex gap-2">
+                        <Skeleton className="h-4 w-16 rounded-full" />
+                        <Skeleton className="h-4 w-20 rounded-full" />
+                      </div>
+                    </div>
+                    <div className="space-y-2 px-1">
+                      <Skeleton className="h-3.5 w-3/4" />
+                      <Skeleton className="h-3.5 w-5/6" />
+                      <Skeleton className="h-3.5 w-2/3" />
+                      <Skeleton className="h-3.5 w-4/5" />
+                    </div>
                   </div>
                 ) : snapshot ? (
                   <>

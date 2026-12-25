@@ -1,14 +1,24 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
-import { SetupWizard } from "@/features/auth/SetupWizard";
 import { LoginScreen } from "@/features/auth/LoginScreen";
-import { OperatorShell } from "@/app/OperatorShell";
-import { ProjectorWindow } from "@/features/projector/ProjectorWindow";
-import { StageWindow } from "@/features/stage/StageWindow";
 import { GlobalConfirmDialog } from "@/components/ui/confirm-dialog";
+import { GlobalLoadingDialog } from "@/components/ui/loading-dialog";
 import { GlobalNotifications } from "@/components/ui/notifications";
+
+const SetupWizard = lazy(() =>
+  import("@/features/auth/SetupWizard").then((m) => ({ default: m.SetupWizard }))
+);
+const OperatorShell = lazy(() =>
+  import("@/app/OperatorShell").then((m) => ({ default: m.OperatorShell }))
+);
+const ProjectorWindow = lazy(() =>
+  import("@/features/projector/ProjectorWindow").then((m) => ({ default: m.ProjectorWindow }))
+);
+const StageWindow = lazy(() =>
+  import("@/features/stage/StageWindow").then((m) => ({ default: m.StageWindow }))
+);
 import {
   applyAccentPalette,
   applyCardGradients,
@@ -23,18 +33,27 @@ export const App: React.FC = () => {
 
   // Dedicated secondary display routes for Tauri multi-window projection
   if (hash.startsWith("#/projector")) {
-    return <ProjectorWindow />;
+    return (
+      <Suspense fallback={<div className="w-screen h-screen bg-black" />}>
+        <ProjectorWindow />
+      </Suspense>
+    );
   }
   if (hash.startsWith("#/stage")) {
-    return <StageWindow />;
+    return (
+      <Suspense fallback={<div className="w-screen h-screen bg-black" />}>
+        <StageWindow />
+      </Suspense>
+    );
   }
 
   return (
-    <>
+    <Suspense fallback={<div className="w-screen h-screen bg-background" />}>
       <OperatorEntry />
       <GlobalConfirmDialog />
+      <GlobalLoadingDialog />
       <GlobalNotifications />
-    </>
+    </Suspense>
   );
 };
 

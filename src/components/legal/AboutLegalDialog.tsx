@@ -88,7 +88,10 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
         </div>
 
         {/* Scrollable legal content */}
-        <div className="h-[340px] overflow-y-auto rounded-xl border border-border/70 bg-muted/20 p-4 text-xs leading-relaxed space-y-3.5 text-foreground/90">
+        <div
+          data-no-scroll-fade
+          className="h-[340px] overflow-y-auto rounded-xl border border-border/70 bg-muted/20 p-4 text-xs leading-relaxed space-y-3.5 text-foreground/90"
+        >
           {activeTab === "about" && (
             <>
               <div className="space-y-1.5">
@@ -114,8 +117,13 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
                     íntegramente en el equipo de la iglesia.
                   </li>
                   <li>
-                    Proyección multipantalla con <strong>Visor Externo</strong> y{" "}
-                    <strong>Retorno de Escenario</strong> para músicos.
+                    Proyección multipantalla con <strong>Visor Externo</strong>,{" "}
+                    <strong>Retorno de Escenario</strong> (con mensajes privados de cabina) y{" "}
+                    <strong>Alertas / Multimedia / PDF</strong>.
+                  </li>
+                  <li>
+                    <strong>Respaldos automáticos rotativos</strong>, control remoto LAN por código
+                    QR e importación por lote desde OpenLyrics, Holyrics, ChordPro y texto plano.
                   </li>
                   <li>
                     Distribución gratuita, sin publicidad, sin ventas integradas ni fines
@@ -229,10 +237,13 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
                   </div>
                   <p>
                     Si decides activar el servidor de Control Remoto, este opera únicamente dentro
-                    de tu red local (Wi-Fi / LAN). Si vinculas voluntariamente una URL externa
-                    (por ejemplo, YouTube) en una canción, la reproducción de dicho contenido queda
-                    sujeta a los términos y políticas de privacidad del servicio externo
-                    correspondiente.
+                    de tu red local (Wi-Fi / LAN). Las <strong>APIs de búsqueda de letras web</strong>{" "}
+                    (como LRCLIB u otras fuentes configuradas por el Administrador) se consultan{" "}
+                    <strong>únicamente bajo demanda</strong> al realizar una búsqueda manual, sin
+                    enviar datos de la iglesia ni telemetría; pueden desactivarse o eliminarse en
+                    cualquier momento en <em>Configuración → APIs de Letras Web</em>. Si vinculas
+                    una URL externa (como YouTube), su reproducción queda sujeta a las políticas de
+                    dicho servicio.
                   </p>
                 </div>
               </div>
@@ -268,11 +279,12 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
                     1. Letras, música y sociedades de gestión (CCLI, SCD, SGAE, etc.)
                   </div>
                   <p>
-                    La proyección pública de canciones protegidas por derechos de autor puede
-                    requerir licencias vigentes (como <strong>CCLI</strong> o la entidad de gestión
-                    colectiva correspondiente a tu país). El software proporciona campos opcionales
-                    para registrar créditos, autoría y número CCLI, pero su cumplimiento legal
-                    recae enteramente en la iglesia o usuario operador.
+                    La proyección pública o impresión de canciones protegidas por derechos de autor
+                    puede requerir licencias vigentes (como <strong>CCLI</strong> o la entidad de
+                    gestión colectiva correspondiente a tu país). El software ofrece campos
+                    opcionales de créditos, exportación de reportes CCLI e importación desde
+                    archivos o APIs web como apoyo administrativo, pero el cumplimiento legal de
+                    cada obra recae enteramente en la iglesia o usuario operador.
                   </p>
                 </div>
 
@@ -291,12 +303,17 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
 
                 <div>
                   <div className="font-semibold text-foreground">
-                    3. Librerías de código abierto utilizadas
+                    3. Librerías y tipografías de código abierto
                   </div>
                   <p>
                     Construido sobre proyectos open-source bajo sus respectivas licencias MIT /
-                    Apache-2.0: Tauri, Rust, SQLite (FTS5), React, TypeScript, Tailwind CSS,
-                    Radix UI, Zustand y Lucide Icons.
+                    Apache-2.0: Tauri, Rust, SQLite (FTS5), Argon2, reqwest, React, TypeScript,
+                    Tailwind CSS, Radix UI, Zustand, PDF.js (Mozilla) y Lucide Icons. Las
+                    tipografías de proyección integradas offline (Montserrat, Plus Jakarta Sans,
+                    Lato, Lora, Outfit, Dancing Script, Changa One y Mea Culpa) se distribuyen bajo
+                    la licencia libre <strong>SIL Open Font License (OFL) 1.1</strong>, que permite
+                    su uso gratuito, personal, eclesiástico y comercial manteniendo los avisos de
+                    autoría.
                   </p>
                 </div>
               </div>
@@ -326,6 +343,43 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
                   hispana puedan leer, estudiar y proyectar las Escrituras libremente y sin
                   restricciones económicas.
                 </p>
+              </div>
+
+              <div className="rounded-lg border border-border/70 bg-card p-3 space-y-1.5 text-[11.5px] text-muted-foreground">
+                <div className="font-semibold text-foreground">
+                  Tipografías libres (SIL Open Font License 1.1)
+                </div>
+                <p>
+                  Agradecemos a los diseñadores y fundiciones que publicaron sus tipografías de
+                  forma libre bajo <strong>SIL OFL 1.1</strong> (vía Google Fonts / Fontsource):
+                </p>
+                <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                  <li>
+                    <strong>Mea Culpa</strong> — Robert E. Leuschke (TypeSETit)
+                  </li>
+                  <li>
+                    <strong>Montserrat</strong> — Julieta Ulanovsky, Sol Matas, Juan Pablo del
+                    Peral y Jacques Le Bailly
+                  </li>
+                  <li>
+                    <strong>Plus Jakarta Sans</strong> — Gumpita Rahayu (Tokotype)
+                  </li>
+                  <li>
+                    <strong>Lato</strong> — Łukasz Dziedzic (tyPoland)
+                  </li>
+                  <li>
+                    <strong>Lora</strong> — Cyreal
+                  </li>
+                  <li>
+                    <strong>Outfit</strong> — Rodrigo Fuenzalida
+                  </li>
+                  <li>
+                    <strong>Dancing Script</strong> — Pablo Impallari (Impallari Type)
+                  </li>
+                  <li>
+                    <strong>Changa One</strong> — Eduardo Tunni
+                  </li>
+                </ul>
               </div>
 
               <div className="rounded-lg border border-border/70 bg-card p-3 space-y-1.5 text-[11.5px] text-muted-foreground">

@@ -73,6 +73,13 @@
     width: 100vw;
     overflow: hidden;
   }
+
+  /* Prevent WKWebView/Safari focus outline hairline when clicking empty space in main landmark,
+     while keeping programmatic focus & skip-link accessibility intact */
+  #main-content:focus,
+  #main-content:focus-visible {
+    outline: none !important;
+  }
 }
 
 @media print {
@@ -501,6 +508,9 @@ html[data-accent-gradient="true"] .live-bar-accent-solid {
 }
 .font-projection-changa {
   font-family: "Changa One", Impact, sans-serif;
+}
+.font-projection-mea-culpa {
+  font-family: "Mea Culpa", cursive;
 }
 
 /* Subtle custom scrollbars for internal panels */

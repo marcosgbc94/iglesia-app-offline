@@ -89,6 +89,7 @@ pub fn run() {
             commands::open_media_library_folder,
             commands::resolve_song_media_path,
             commands::set_song_video_url,
+            commands::get_default_audio_output,
             commands::list_bibles,
             commands::list_bible_books,
             commands::get_bible_chapter,

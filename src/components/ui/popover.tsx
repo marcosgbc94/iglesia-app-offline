@@ -74,26 +74,42 @@ export const Popover: React.FC<PopoverProps> = ({
   useEffect(() => {
     if (!open) return;
 
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
       if (triggerRef.current?.contains(target)) return;
       if (contentRef.current?.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest(
+          "[data-radix-select-viewport], [role='listbox'], [data-radix-menu-content]"
+        )
+      ) {
+        return;
+      }
+      // Capture-phase pointerdown fires BEFORE Radix Select unmounts its portal;
+      // if a nested Select listbox is open, let this click close only the Select.
+      if (document.querySelector("[data-radix-select-viewport], [role='listbox']")) {
+        return;
+      }
       onOpenChange(false);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (document.querySelector("[data-radix-select-viewport], [role='listbox']")) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         onOpenChange(false);
       }
     };
 
-    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open, onOpenChange]);

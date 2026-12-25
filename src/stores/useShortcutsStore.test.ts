@@ -38,7 +38,15 @@ describe("keyboard shortcuts helpers", () => {
 
   it("captures KeyboardEvents into canonical shortcut strings", () => {
     expect(eventToShortcutCombo(new KeyboardEvent("keydown", { key: "p", ctrlKey: true }))).toBe("Mod+P");
+    expect(eventToShortcutCombo(new KeyboardEvent("keydown", { key: "A", code: "KeyA", metaKey: true, shiftKey: true }))).toBe("Mod+Shift+A");
+    expect(eventToShortcutCombo(new KeyboardEvent("keydown", { key: "A", code: "KeyA", ctrlKey: true, shiftKey: true }))).toBe("Mod+Shift+A");
     expect(eventToShortcutCombo(new KeyboardEvent("keydown", { key: "c" }))).toBe("C");
     expect(eventToShortcutCombo(new KeyboardEvent("keydown", { key: "Shift" }))).toBeNull();
+
+    const macCmdShiftA = new KeyboardEvent("keydown", { key: "A", code: "KeyA", metaKey: true, shiftKey: true });
+    const winCtrlShiftA = new KeyboardEvent("keydown", { key: "A", code: "KeyA", ctrlKey: true, shiftKey: true });
+    expect(matchesShortcutEvent(macCmdShiftA, "Mod+Shift+A")).toBe(true);
+    expect(matchesShortcutEvent(winCtrlShiftA, "Mod+Shift+A")).toBe(true);
+    expect(matchesShortcutEvent(macCmdShiftA, "Mod+A")).toBe(false);
   });
 });

@@ -36,6 +36,12 @@ import { Switch } from "@/components/ui/switch";
 import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+  ListSkeleton,
+  StatsSkeleton,
+  TableSkeleton,
+  useDelayedLoading,
+} from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import {
@@ -80,6 +86,7 @@ export const StatsWorkspace: React.FC = () => {
   const isAdmin = activeUser?.role === "Administrator";
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const showInitialSkeleton = useDelayedLoading(loading && !stats, 120);
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [selectedUserUuid, setSelectedUserUuid] = useState<string>(activeUser?.uuid ?? "");
@@ -261,9 +268,9 @@ export const StatsWorkspace: React.FC = () => {
 
   if (loading && !stats) {
     return (
-      <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-        Cargando estadísticas...
-      </div>
+      <PageContainer>
+        {showInitialSkeleton ? <StatsSkeleton /> : <div className="h-full" />}
+      </PageContainer>
     );
   }
 
@@ -757,9 +764,7 @@ export const StatsWorkspace: React.FC = () => {
           </DialogHeader>
 
           {loadingDayDetail ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">
-              Cargando detalle...
-            </div>
+            <ListSkeleton rows={3} className="py-2" />
           ) : dayDetail ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {/* Songs opened that day */}
@@ -949,9 +954,7 @@ export const StatsWorkspace: React.FC = () => {
 
               {/* Preview summary & table */}
               {loadingCcli ? (
-                <div className="py-10 flex items-center justify-center gap-2 text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Calculando usos del período...
-                </div>
+                <TableSkeleton rows={4} cols={4} />
               ) : ccliReport ? (
                 <>
                   <div className="grid grid-cols-3 gap-2.5">

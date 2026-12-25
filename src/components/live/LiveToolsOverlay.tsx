@@ -25,6 +25,15 @@ import { notifySuccess } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -714,6 +723,106 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
   );
   const [showSeconds, setShowSeconds] = useState(Boolean(countdown?.showSeconds));
   const [use24Hour, setUse24Hour] = useState(countdown?.use24Hour !== false);
+  const [posX, setPosX] = useState<number>(() => {
+    if (typeof countdown?.posX === "number") return Math.max(5, Math.min(95, countdown.posX));
+    try {
+      const saved = Number(window.localStorage.getItem("himnario.countdown.posX"));
+      if (Number.isFinite(saved) && saved >= 5 && saved <= 95) return saved;
+    } catch {
+      // ignore
+    }
+    return 50;
+  });
+  const [posY, setPosY] = useState<number>(() => {
+    if (typeof countdown?.posY === "number") return Math.max(5, Math.min(95, countdown.posY));
+    try {
+      const saved = Number(window.localStorage.getItem("himnario.countdown.posY"));
+      if (Number.isFinite(saved) && saved >= 5 && saved <= 95) return saved;
+    } catch {
+      // ignore
+    }
+    return 50;
+  });
+  const [showBackground, setShowBackground] = useState<boolean>(() => {
+    if (typeof countdown?.showBackground === "boolean") return countdown.showBackground;
+    try {
+      return window.localStorage.getItem("himnario.countdown.showBackground") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [textColor, setTextColor] = useState<string>(() => {
+    if (typeof countdown?.textColor === "string" && countdown.textColor) return countdown.textColor;
+    try {
+      return window.localStorage.getItem("himnario.countdown.textColor") || "#ffffff";
+    } catch {
+      return "#ffffff";
+    }
+  });
+  const [accentColor, setAccentColor] = useState<string>(() => {
+    if (typeof countdown?.accentColor === "string" && countdown.accentColor)
+      return countdown.accentColor;
+    try {
+      return window.localStorage.getItem("himnario.countdown.accentColor") || "#f59e0b";
+    } catch {
+      return "#f59e0b";
+    }
+  });
+
+  const updateColors = (nextText: string, nextAccent: string) => {
+    setTextColor(nextText);
+    setAccentColor(nextAccent);
+    try {
+      window.localStorage.setItem("himnario.countdown.textColor", nextText);
+      window.localStorage.setItem("himnario.countdown.accentColor", nextAccent);
+    } catch {
+      // ignore
+    }
+    if (countdown?.active) {
+      setCountdown({ ...countdown, textColor: nextText, accentColor: nextAccent });
+    }
+  };
+
+  const COUNTDOWN_POSITION_PRESETS = [
+    { id: "top", label: "Arriba", x: 50, y: 15 },
+    { id: "center", label: "Centro", x: 50, y: 50 },
+    { id: "bottom", label: "Abajo", x: 50, y: 85 },
+    { id: "top-left", label: "Superior izquierda", x: 10, y: 12 },
+    { id: "top-right", label: "Superior derecha", x: 90, y: 12 },
+    { id: "bottom-left", label: "Inferior izquierda", x: 10, y: 88 },
+    { id: "bottom-right", label: "Inferior derecha", x: 90, y: 88 },
+  ] as const;
+
+  const activePositionPreset =
+    COUNTDOWN_POSITION_PRESETS.find((p) => p.x === posX && p.y === posY)?.id ?? "custom";
+
+  const updateShowBackground = (checked: boolean) => {
+    setShowBackground(checked);
+    try {
+      window.localStorage.setItem("himnario.countdown.showBackground", String(checked));
+    } catch {
+      // ignore
+    }
+    if (countdown?.active) {
+      setCountdown({ ...countdown, showBackground: checked });
+    }
+  };
+
+  const updatePosition = (nextX: number, nextY: number) => {
+    const x = Math.max(5, Math.min(95, Math.round(nextX)));
+    const y = Math.max(5, Math.min(95, Math.round(nextY)));
+    setPosX(x);
+    setPosY(y);
+    try {
+      window.localStorage.setItem("himnario.countdown.posX", String(x));
+      window.localStorage.setItem("himnario.countdown.posY", String(y));
+    } catch {
+      // ignore
+    }
+    if (countdown?.active) {
+      setCountdown({ ...countdown, posX: x, posY: y });
+    }
+  };
 
   const startCountdownWithMinutes = (mins: number) => {
     const safeMins = Math.max(1, Math.min(180, Math.round(mins)));
@@ -726,6 +835,11 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       finishAction,
       finishMessage: finishMessage.trim() || "¡Bienvenidos!",
       active: true,
+      posX,
+      posY,
+      showBackground,
+      textColor,
+      accentColor,
     });
     setPanicMode("screensaver");
     notifySuccess("Cuenta regresiva iniciada", `${safeMins} min en el salvapantallas.`);
@@ -740,6 +854,11 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       active: true,
       showSeconds,
       use24Hour,
+      posX,
+      posY,
+      showBackground,
+      textColor,
+      accentColor,
     });
     setPanicMode("screensaver");
     notifySuccess("Reloj en vivo", "Se muestra la hora actual en el salvapantallas.");
@@ -946,6 +1065,107 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
           </div>
         </>
       )}
+
+      {/* Position & widget background controls (for both Countdown and Clock) */}
+      <div className="space-y-2.5 pt-2 border-t border-border/60">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5">
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium">Fondo estilo widget</div>
+            <p className="text-[10px] text-muted-foreground">
+              Recuadro oscuro semitransparente (50%) para mejor lectura.
+            </p>
+          </div>
+          <Switch checked={showBackground} onCheckedChange={updateShowBackground} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+            <span
+              className="relative inline-block h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shadow-sm overflow-hidden shrink-0"
+              style={{ backgroundColor: textColor }}
+            >
+              <input
+                type="color"
+                value={textColor}
+                onChange={(e) => updateColors(e.target.value, accentColor)}
+                className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
+                aria-label="Color de números"
+              />
+            </span>
+            <span className="text-[11px] font-medium truncate">Números</span>
+          </label>
+          <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+            <span
+              className="relative inline-block h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shadow-sm overflow-hidden shrink-0"
+              style={{ backgroundColor: accentColor }}
+            >
+              <input
+                type="color"
+                value={accentColor}
+                onChange={(e) => updateColors(textColor, e.target.value)}
+                className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
+                aria-label="Color de título y barra"
+              />
+            </span>
+            <span className="text-[11px] font-medium truncate">Título / barra</span>
+          </label>
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-[10.5px] text-muted-foreground">Posición en pantalla</Label>
+          <Select
+            value={activePositionPreset}
+            onValueChange={(val) => {
+              const found = COUNTDOWN_POSITION_PRESETS.find((p) => p.id === val);
+              if (found) updatePosition(found.x, found.y);
+            }}
+          >
+            <SelectTrigger className="h-8 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COUNTDOWN_POSITION_PRESETS.map((p) => (
+                <SelectItem key={p.id} value={p.id} className="text-xs">
+                  {p.label}
+                </SelectItem>
+              ))}
+              {activePositionPreset === "custom" && (
+                <SelectItem value="custom" className="text-xs">
+                  Personalizado ({posX}%, {posY}%)
+                </SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span>Horizontal (X)</span>
+              <span className="font-mono tabular-nums">{posX}%</span>
+            </div>
+            <Slider
+              min={5}
+              max={95}
+              step={1}
+              value={[posX]}
+              onValueChange={([val]) => updatePosition(val, posY)}
+            />
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+              <span>Vertical (Y)</span>
+              <span className="font-mono tabular-nums">{posY}%</span>
+            </div>
+            <Slider
+              min={5}
+              max={95}
+              step={1}
+              value={[posY]}
+              onValueChange={([val]) => updatePosition(posX, val)}
+            />
+          </div>
+        </div>
+      </div>
 
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {countdown?.active && (

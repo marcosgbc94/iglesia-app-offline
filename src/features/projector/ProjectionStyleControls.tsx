@@ -15,6 +15,7 @@ import {
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
+import { runWithLoading } from "@/stores/useLoadingStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,6 +63,18 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
     void loadCustomStyles();
   }, [loadCustomStyles]);
 
+  // Flush any pending debounced preference save on unmount so slider edits are never lost
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        const latest = useProjectionStore.getState().preferences;
+        void api.savePreferences(latest, false).catch(() => {});
+      }
+    };
+  }, []);
+
   const internalStyle = useMemo(
     () => resolveModuleStyle(preferences, context, "internal"),
     [preferences, context]
@@ -97,15 +110,33 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
     const label =
       context === "hymnal" ? "Himnario" : context === "bible" ? "Biblia" : "Alertas";
     const ok = await confirmAction({
-      title: `¿Restablecer ${label}?`,
-      description: `Todos los visores de ${label} volverán al tema Noche predeterminado con todas las opciones desactivadas.`,
+      title: `¿Restablecer Visor Interno de ${label}?`,
+      description: `Solo el Visor Interno de ${label} volverá al tema Noche predeterminado. El Visor Externo y el Retorno de Escenario no se modificarán.`,
       confirmLabel: "Restablecer",
     });
     if (!ok) return;
-    const latest = useProjectionStore.getState().preferences;
-    const next = resetModuleStyleInPreferences(latest, context);
-    persistPrefs(next, true);
-    notifySuccess("Estilo restablecido", `Todos los visores de ${label} volvieron al tema Noche.`);
+    try {
+      await runWithLoading(
+        "Restableciendo Visor Interno...",
+        async () => {
+          if (saveTimerRef.current) {
+            window.clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+          }
+          const latest = useProjectionStore.getState().preferences;
+          const next = resetModuleStyleInPreferences(latest, context, "internal");
+          setPreferences(next);
+          await api.savePreferences(next, false);
+        },
+        label
+      );
+      notifySuccess(
+        "Visor Interno restablecido",
+        `El Visor Interno de ${label} volvió al tema Noche.`
+      );
+    } catch (err) {
+      showErrorDialog("Error al restablecer estilo", err);
+    }
   };
 
   const allowedInternalBuiltinThemes = useMemo(

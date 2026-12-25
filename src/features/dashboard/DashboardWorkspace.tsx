@@ -28,7 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/ui/empty-state";
-import { extractSongInitials } from "@/components/songs/SongAvatar";
+import { extractSongInitials, getContrastingTextColor } from "@/components/songs/SongAvatar";
 import type { Alert, BibleFavorite, BibleVersion, Setlist, SongSummary } from "@/types/models";
 
 interface DailyPoint {
@@ -397,24 +397,21 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                           style={
                             accent
                               ? {
-                                  backgroundImage: `linear-gradient(135deg, ${accent}42 0%, ${accent}1a 55%, ${accent}0a 100%)`,
-                                  borderColor: `${accent}45`,
-                                  color: accent,
+                                  backgroundColor: accent,
+                                  borderColor: accent,
+                                  color: getContrastingTextColor(accent),
                                 }
                               : undefined
                           }
                           className={`relative w-full aspect-square rounded-2xl border shadow-sm flex items-center justify-center overflow-hidden transition-all duration-200 group-hover:scale-[1.03] group-hover:shadow-md ${
                             !accent
-                              ? "bg-gradient-to-br from-primary/25 via-primary/10 to-card border-primary/30 text-primary"
+                              ? "bg-primary border-primary text-primary-foreground"
                               : ""
                           }`}
                         >
-                          {/* Subtle corner glow */}
+                          {/* Subtle corner sheen */}
                           <div
-                            style={accent ? { backgroundColor: `${accent}30` } : undefined}
-                            className={`card-glow-orb pointer-events-none absolute -right-5 -top-5 h-16 w-16 rounded-full blur-xl ${
-                              !accent ? "bg-primary/25" : ""
-                            }`}
+                            className="card-glow-orb pointer-events-none absolute -right-5 -top-5 h-16 w-16 rounded-full bg-white/20 blur-xl"
                           />
 
                           {/* Centered initials */}

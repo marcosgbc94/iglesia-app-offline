@@ -48,15 +48,19 @@ export const ProjectorWindow: React.FC = () => {
     };
   }, []);
 
-  // Auto-hide mouse cursor after 2.5s of inactivity
+  // Auto-hide mouse cursor after 2.5s of inactivity (throttled for low-spec GPUs)
   useEffect(() => {
     let timer = window.setTimeout(() => setCursorHidden(true), 2500);
+    let lastHandled = 0;
     const onMove = () => {
-      setCursorHidden(false);
+      const now = performance.now();
+      if (now - lastHandled < 200) return;
+      lastHandled = now;
+      setCursorHidden((prev) => (prev ? false : prev));
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setCursorHidden(true), 2500);
     };
-    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mousemove", onMove, { passive: true });
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.clearTimeout(timer);

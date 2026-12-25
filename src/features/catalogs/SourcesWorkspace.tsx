@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TableSkeleton, useDelayedLoading } from "@/components/ui/skeleton";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
@@ -59,6 +60,7 @@ export const SourcesWorkspace: React.FC = () => {
 
   const [sources, setSources] = useState<SongSource[]>([]);
   const [loading, setLoading] = useState(false);
+  const showLoading = useDelayedLoading(loading, 120);
   const [query, setQuery] = useState("");
   const [showTrash, setShowTrash] = useState(false);
   const [page, setPage] = useState(1);
@@ -352,22 +354,29 @@ export const SourcesWorkspace: React.FC = () => {
           </div>
         </CardHeader>
 
-        {/* Table Header */}
-        <div className="grid grid-cols-[minmax(180px,1.2fr)_100px_minmax(220px,1.6fr)_90px_110px_84px] items-center px-5 py-2.5 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
-          <div>Fuente</div>
-          <div>Tipo</div>
-          <div>Campos</div>
-          <div className="text-center">Canciones</div>
-          <div className="text-center">Estado</div>
-          <div className="text-right">Acciones</div>
-        </div>
-
-        {/* Table Body */}
-        <div className="flex-1 overflow-y-auto divide-y divide-border/60">
-          {loading ? (
-            <div className="py-16 text-center text-sm text-muted-foreground">
-              Cargando fuentes...
+        {/* Rounded Table Container (matches Settings tables) */}
+        <div className="px-5 pb-5 pt-2 flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
+            {/* Table Header */}
+            <div className="surface-table-header grid grid-cols-[minmax(180px,1.2fr)_100px_minmax(220px,1.6fr)_90px_110px_84px] items-center gap-2">
+              <div>Fuente</div>
+              <div>Tipo</div>
+              <div>Campos</div>
+              <div className="text-center">Canciones</div>
+              <div className="text-center">Estado</div>
+              <div className="text-right">Acciones</div>
             </div>
+
+            {/* Table Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
+          {loading ? (
+            showLoading ? (
+              <div className="p-3">
+                <TableSkeleton rows={5} cols={4} />
+              </div>
+            ) : (
+              <div className="h-40" />
+            )
           ) : filteredSources.length === 0 ? (
             <EmptyState
               icon={query ? <SearchX className="h-6 w-6" /> : <BookMarked className="h-6 w-6" />}
@@ -582,16 +591,20 @@ export const SourcesWorkspace: React.FC = () => {
           )}
         </div>
 
-        <TablePagination
-          totalItems={filteredSources.length}
-          page={page}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={(nextSize) => {
-            setPageSize(nextSize);
-            setPage(1);
-          }}
-        />
+            <div className="border-t border-border/60 bg-muted/15">
+              <TablePagination
+                totalItems={filteredSources.length}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(nextSize) => {
+                  setPageSize(nextSize);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
+        </div>
       </Card>
 
       {/* Create / Edit Source Modal */}

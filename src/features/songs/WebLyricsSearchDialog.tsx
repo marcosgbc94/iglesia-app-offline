@@ -8,12 +8,16 @@ import {
   Music,
   Search,
   ShieldAlert,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { buildSlidesFromWebLyrics, formatTrackDuration } from "@/lib/lrcParser";
 import type { EditableSlide } from "@/lib/slideEditorParser";
 import { showErrorDialog } from "@/stores/useNotificationStore";
 import { Badge } from "@/components/ui/badge";
+import { ListSkeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -63,6 +67,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
   maxCharsPerLine = 30,
   onImport,
 }) => {
+  const isOnline = useOnlineStatus();
   const [sources, setSources] = useState<LyricsApiSource[]>([]);
   const [selectedSourceUuid, setSelectedSourceUuid] = useState<string>("all");
   const [query, setQuery] = useState(initialQuery);
@@ -160,17 +165,36 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl h-[82vh] flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex items-center gap-2 flex-wrap">
             <Globe className="h-4 w-4 text-primary" />
             Buscar letras en la web
             <Badge variant="outline" className="text-[10px]">
               Solo Administrador
             </Badge>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+                isOnline
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "border-destructive/30 bg-destructive/10 text-destructive"
+              }`}
+            >
+              {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {isOnline ? "Con internet" : "Sin internet"}
+            </span>
           </DialogTitle>
           <DialogDescription>
             Consulta tus fuentes API configuradas (como LRCLIB) para importar letra dividida en diapositivas y tiempos sincronizados (LRC).
           </DialogDescription>
         </DialogHeader>
+
+        {!isOnline && (
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 flex items-center gap-2.5 text-[11px] text-destructive">
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>
+              <strong>Sin conexión a internet.</strong> Conéctate a la red para buscar letras en tus fuentes API.
+            </span>
+          </div>
+        )}
 
         {/* Search Bar */}
         <form
@@ -211,7 +235,11 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
               </SelectContent>
             </Select>
           </div>
-          <Button type="submit" disabled={searching || sources.length === 0}>
+          <Button
+            type="submit"
+            disabled={searching || sources.length === 0 || !isOnline}
+            title={!isOnline ? "Sin conexión a internet" : undefined}
+          >
             {searching ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -231,9 +259,12 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
               {searching ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
-                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                  <span>Consultando fuentes API…</span>
+                <div className="space-y-2 p-1">
+                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground px-1">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span>Consultando fuentes API…</span>
+                  </div>
+                  <ListSkeleton rows={5} />
                 </div>
               ) : results.length === 0 ? (
                 <div className="py-10 px-3 text-center text-xs text-muted-foreground">

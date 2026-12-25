@@ -1,23 +1,34 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Circle,
   Copy,
+  Film,
   Heart,
   Maximize2,
   Minimize2,
+  Music,
   Palette,
   Pause,
   Play,
   RotateCcw,
   Square,
   Star,
+  Youtube,
 } from "lucide-react";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
 import { stripChords } from "@/lib/chordpro";
+import { getSavedVisorAmbientGlow } from "@/lib/theme";
+import {
+  buildBackgroundCss,
+  resolveMediaAssetUrl,
+  resolveModuleStyle,
+} from "@/lib/visorStyles";
 import { useAppStore } from "@/stores/useAppStore";
+import { useProjectionStore } from "@/stores/useProjectionStore";
+import { formatShortcutKeys, useShortcutsStore } from "@/stores/useShortcutsStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import type { LiveProjectionPayload } from "@/types/models";
@@ -74,6 +85,46 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   const inlineVisorRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const songAudioState = useProjectionStore((s) => s.songAudioState);
+  const songVideoState = useProjectionStore((s) => s.songVideoState);
+  const shortcuts = useShortcutsStore((s) => s.shortcuts);
+  const [ambientGlowEnabled, setAmbientGlowEnabled] = useState<boolean>(() =>
+    getSavedVisorAmbientGlow()
+  );
+
+  useEffect(() => {
+    const onGlowChanged = (e: Event) => {
+      setAmbientGlowEnabled(Boolean((e as CustomEvent<boolean>).detail));
+    };
+    window.addEventListener("himnario:visor-ambient-glow-changed", onGlowChanged);
+    return () =>
+      window.removeEventListener("himnario:visor-ambient-glow-changed", onGlowChanged);
+  }, []);
+
+  const ambientGlowStyle = useMemo<React.CSSProperties | null>(() => {
+    if (!ambientGlowEnabled || payload.panicMode === "blackout") return null;
+    const effectiveMod = payload.panicMode === "screensaver" ? "screensaver" : mode;
+    const style = resolveModuleStyle(payload.preferences, effectiveMod, "internal");
+    if (style.backgroundType === "gradient") {
+      return buildBackgroundCss(style);
+    }
+    if (style.backgroundType === "image") {
+      const url = resolveMediaAssetUrl(style.backgroundPath);
+      if (url) {
+        return {
+          backgroundImage: `url("${url}")`,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        };
+      }
+    }
+    if (style.backgroundType === "video") {
+      return {
+        backgroundImage: `radial-gradient(circle at 50% 50%, ${style.accentColor}66 0%, ${style.backgroundColor} 70%)`,
+      };
+    }
+    return { backgroundColor: style.backgroundColor };
+  }, [ambientGlowEnabled, payload.panicMode, payload.preferences, mode]);
 
   // Respond to global next/prev slide shortcuts when this local visor is visible on screen
   useEffect(() => {
@@ -184,7 +235,11 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
           </span>
         )}
 
-        {mode === "hymnal" && (onToggleAutoplay || (canRecordTimings && onToggleRecordTimings)) && (
+        {mode === "hymnal" &&
+          (onToggleAutoplay ||
+            (canRecordTimings && onToggleRecordTimings) ||
+            songAudioState ||
+            songVideoState) && (
           <>
             <span className="h-4 w-px bg-white/20 mx-0.5" aria-hidden="true" />
 
@@ -194,8 +249,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
                 onClick={onToggleAutoplay}
                 title={
                   autoplayActive
-                    ? "Pausar modo automático (Espacio)"
-                    : "Iniciar modo automático (Espacio)"
+                    ? `Pausar modo automático (${formatShortcutKeys(shortcuts.toggle_autoplay).join("+")})`
+                    : `Iniciar modo automático (${formatShortcutKeys(shortcuts.toggle_autoplay).join("+")})`
                 }
                 aria-label={autoplayActive ? "Pausar modo automático" : "Iniciar modo automático"}
                 className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
@@ -208,6 +263,64 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
                   <Pause className="h-3.5 w-3.5 fill-current" />
                 ) : (
                   <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                )}
+              </button>
+            )}
+
+            {songAudioState && (
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
+                  )
+                }
+                title={`${
+                  songAudioState.playing ? "Pausar audio" : "Reproducir audio"
+                }: ${songAudioState.filename} (${formatShortcutKeys(shortcuts.toggle_song_audio).join("+")})`}
+                aria-label={songAudioState.playing ? "Pausar audio de canción" : "Reproducir audio de canción"}
+                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
+                  songAudioState.playing
+                    ? "bg-emerald-400 text-slate-950 shadow-sm"
+                    : "hover:bg-white/15 text-white"
+                }`}
+              >
+                {songAudioState.playing ? (
+                  <Pause className="h-3.5 w-3.5 fill-current" />
+                ) : (
+                  <Music className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+
+            {songVideoState && (
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
+                  )
+                }
+                title={`${
+                  songVideoState.playing
+                    ? "Pausar video"
+                    : songVideoState.active
+                      ? "Reanudar video"
+                      : "Reproducir video"
+                }: ${songVideoState.label} (${formatShortcutKeys(shortcuts.toggle_song_video).join("+")})`}
+                aria-label={songVideoState.playing ? "Pausar video de canción" : "Reproducir video de canción"}
+                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
+                  songVideoState.playing
+                    ? "bg-sky-400 text-slate-950 shadow-sm"
+                    : "hover:bg-white/15 text-white"
+                }`}
+              >
+                {songVideoState.playing ? (
+                  <Pause className="h-3.5 w-3.5 fill-current" />
+                ) : songVideoState.kind === "youtube" ? (
+                  <Youtube className="h-3.5 w-3.5 text-red-400" />
+                ) : (
+                  <Film className="h-3.5 w-3.5" />
                 )}
               </button>
             )}
@@ -384,20 +497,30 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     <>
       {/* Inline padded & rounded 16:9 local visor */}
       <div className="px-3.5 pt-2.5 shrink-0">
-        <div
-          ref={inlineVisorRef}
-          onContextMenu={handleVisorContextMenu}
-          className="group/visor relative w-full aspect-video overflow-hidden rounded-xl border border-border/70 shadow-sm bg-black"
-        >
-          <ProjectionCanvas
-            payload={payload}
-            visorTarget="internal"
-            scrollRatio={scrollRatio}
-            onScrollRatioChange={onScrollRatioChange}
-            interactiveScroll={interactiveScroll}
-          />
-          {renderStatusBadges()}
-          {renderControlsBar(false)}
+        <div className="relative">
+          {/* YouTube-style Ambient Mode glow behind the internal visor */}
+          {ambientGlowStyle && (
+            <div
+              aria-hidden="true"
+              style={ambientGlowStyle}
+              className="pointer-events-none absolute -inset-3 rounded-2xl blur-2xl saturate-150 opacity-55 dark:opacity-70 scale-[1.03] transition-all duration-500"
+            />
+          )}
+          <div
+            ref={inlineVisorRef}
+            onContextMenu={handleVisorContextMenu}
+            className="group/visor relative z-10 w-full aspect-video overflow-hidden rounded-xl border border-border/70 shadow-sm bg-black"
+          >
+            <ProjectionCanvas
+              payload={payload}
+              visorTarget="internal"
+              scrollRatio={scrollRatio}
+              onScrollRatioChange={onScrollRatioChange}
+              interactiveScroll={interactiveScroll}
+            />
+            {renderStatusBadges()}
+            {renderControlsBar(false)}
+          </div>
         </div>
       </div>
 

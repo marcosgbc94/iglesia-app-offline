@@ -1132,7 +1132,8 @@ export const HymnalWorkspace: React.FC = () => {
               {filteredSongs.length}
             </span>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          {/* Expanded inline round buttons on wide screens */}
+          <div className="hidden 2xl:flex items-center gap-1 shrink-0">
             <RoundIconButton
               size="sm"
               active={selectionMode}
@@ -1200,6 +1201,76 @@ export const HymnalWorkspace: React.FC = () => {
                 <Plus className="h-3.5 w-3.5" />
               </RoundIconButton>
             )}
+          </div>
+
+          {/* Compact three-dot menu on smaller screens */}
+          <div className="flex 2xl:hidden items-center shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <RoundIconButton
+                  size="sm"
+                  active={selectionMode || includeDeleted}
+                  tone={includeDeleted ? "destructive" : "primary"}
+                  title="Acciones del Himnario"
+                  aria-label="Acciones del Himnario"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {canEdit && (
+                  <>
+                    <DropdownMenuItem onSelect={openEditorForNew}>
+                      <Plus className="h-4 w-4 text-primary" />
+                      <span>Nueva canción</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setSelectionMode((prev) => {
+                      if (prev) setCheckedUuids(new Set());
+                      return !prev;
+                    });
+                  }}
+                >
+                  <CheckSquare className="h-4 w-4 text-muted-foreground" />
+                  <span>
+                    {selectionMode ? "Salir de selección múltiple" : "Seleccionar canciones"}
+                  </span>
+                </DropdownMenuItem>
+                {isAdmin && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {webLyricsEnabled && (
+                      <DropdownMenuItem onSelect={() => setWebLyricsOpen(true)}>
+                        <Globe className="h-4 w-4 text-muted-foreground" />
+                        <span>Buscar letra en la web</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onSelect={() => setBatchImportOpen(true)}>
+                      <Upload className="h-4 w-4 text-muted-foreground" />
+                      <span>Importar canciones en lote</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setDuplicatesOpen(true)}>
+                      <GitCompareArrows className="h-4 w-4 text-muted-foreground" />
+                      <span>Buscar canciones duplicadas</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => setIncludeDeleted((v) => !v)}
+                      className={includeDeleted ? "text-destructive focus:text-destructive" : undefined}
+                    >
+                      <History className="h-4 w-4" />
+                      <span>
+                        {includeDeleted ? "Volver a canciones vigentes" : "Ver canciones eliminadas"}
+                      </span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </CardHeader>
 

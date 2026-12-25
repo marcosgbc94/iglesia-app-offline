@@ -4,8 +4,161 @@ use crate::media;
 use crate::state::AppState;
 use chrono::Utc;
 use rusqlite::params;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioOutputInfo {
+    pub name: String,
+    /// One of: "hdmi" | "bluetooth" | "headphones" | "usb" | "speaker"
+    pub kind: String,
+}
+
+fn classify_audio_output(name: &str, transport_hint: Option<&str>) -> String {
+    let lower = name.to_lowercase();
+    let tr = transport_hint.unwrap_or("").to_lowercase();
+
+    if tr.contains("hdmi")
+        || tr.contains("displayport")
+        || lower.contains("hdmi")
+        || lower.contains("displayport")
+        || lower.contains("tv")
+        || lower.contains("proyector")
+        || lower.contains("projector")
+        || lower.contains("monitor")
+        || lower.contains("nvidia")
+        || lower.contains("amd high definition")
+    {
+        return "hdmi".to_string();
+    }
+    if tr.contains("bluetooth")
+        || lower.contains("bluetooth")
+        || lower.contains("airpods")
+        || lower.contains("buds")
+        || lower.contains("bose")
+        || lower.contains("jbl")
+    {
+        return "bluetooth".to_string();
+    }
+    if lower.contains("headphone")
+        || lower.contains("audifon")
+        || lower.contains("audífon")
+        || lower.contains("auricular")
+        || lower.contains("headset")
+        || lower.contains("earphone")
+    {
+        return "headphones".to_string();
+    }
+    if tr.contains("usb")
+        || lower.contains("usb")
+        || lower.contains("scarlett")
+        || lower.contains("behringer")
+        || lower.contains("yamaha")
+        || lower.contains("focusrite")
+        || lower.contains("audio interface")
+        || lower.contains("mixer")
+        || lower.contains("consola")
+        || lower.contains("line out")
+        || lower.contains("línea")
+    {
+        return "usb".to_string();
+    }
+    "speaker".to_string()
+}
+
+fn detect_default_audio_output_blocking() -> AudioOutputInfo {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(output) = std::process::Command::new("system_profiler")
+            .args(["SPAudioDataType", "-json"])
+            .output()
+        {
+            if output.status.success() {
+                if let Ok(root) = serde_json::from_slice::<serde_json::Value>(&output.stdout) {
+                    if let Some(sections) = root.get("SPAudioDataType").and_then(|v| v.as_array()) {
+                        for section in sections {
+                            if let Some(items) = section.get("_items").and_then(|v| v.as_array()) {
+                                for dev in items {
+                                    let is_default = dev
+                                        .get("coreaudio_default_audio_output_device")
+                                        .and_then(|v| v.as_str())
+                                        .map(|s| s == "spaudio_yes")
+                                        .unwrap_or(false);
+                                    if is_default {
+                                        let name = dev
+                                            .get("_name")
+                                            .and_then(|v| v.as_str())
+                                            .unwrap_or("Salida del sistema")
+                                            .trim()
+                                            .to_string();
+                                        let transport = dev
+                                            .get("coreaudio_device_transport")
+                                            .and_then(|v| v.as_str());
+                                        let kind = classify_audio_output(&name, transport);
+                                        return AudioOutputInfo { name, kind };
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let ps_script = r#"
+$dev = Get-CimInstance Win32_SoundDevice | Where-Object { $_.Status -eq 'OK' } | Select-Object -First 1 -ExpandProperty Name
+if ($dev) { Write-Output $dev }
+"#;
+        if let Ok(output) = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", ps_script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            if output.status.success() {
+                let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !name.is_empty() {
+                    let kind = classify_audio_output(&name, None);
+                    return AudioOutputInfo { name, kind };
+                }
+            }
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(output) = std::process::Command::new("pactl")
+            .args(["get-default-sink"])
+            .output()
+        {
+            if output.status.success() {
+                let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if !name.is_empty() {
+                    let kind = classify_audio_output(&name, None);
+                    return AudioOutputInfo { name, kind };
+                }
+            }
+        }
+    }
+
+    AudioOutputInfo {
+        name: "Salida predeterminada del sistema".to_string(),
+        kind: "speaker".to_string(),
+    }
+}
+
+#[tauri::command]
+pub async fn get_default_audio_output() -> AppResult<AudioOutputInfo> {
+    tokio::task::spawn_blocking(detect_default_audio_output_blocking)
+        .await
+        .map_err(|e| AppError::Internal(format!("No se pudo consultar salida de audio: {e}")))
+}
 
 #[tauri::command]
 pub fn attach_song_media(

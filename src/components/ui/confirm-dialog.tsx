@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { AlertTriangle, HelpCircle } from "lucide-react";
 import { useConfirmStore } from "@/stores/useConfirmStore";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,17 @@ import {
 export const GlobalConfirmDialog: React.FC = () => {
   const { open, options, resolveConfirm } = useConfirmStore();
   const isDestructive = options?.variant === "destructive";
+
+  // WKWebView/Radix safety net: ensure body pointer-events is always restored after close animation
+  useEffect(() => {
+    if (open) return;
+    const timer = window.setTimeout(() => {
+      if (!document.querySelector("[role='dialog']")) {
+        document.body.style.pointerEvents = "";
+      }
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   return (
     <Dialog open={open && Boolean(options)} onOpenChange={(next) => !next && resolveConfirm(false)}>

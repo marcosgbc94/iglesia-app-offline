@@ -667,6 +667,16 @@ export interface LiveCountdown {
   finishAction?: CountdownFinishAction;
   finishMessage?: string;
   totalDurationMs?: number;
+  posX?: number;
+  posY?: number;
+  showBackground?: boolean;
+  textColor?: string;
+  accentColor?: string;
+}
+
+export interface AudioOutputInfo {
+  name: string;
+  kind: "hdmi" | "bluetooth" | "headphones" | "usb" | "speaker" | string;
 }
 
 export interface AutoBackupStatus {
@@ -687,9 +697,17 @@ export interface LiveNextSetlistItem {
   itemType: "song" | "bible" | "alert";
 }
 
+export type ScreensaverLogoPosition =
+  | "none"
+  | "center"
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
+
 export interface LiveScreensaverLogo {
   dataUrl: string;
-  position: "center" | "bottom-right" | "top-left";
+  position: ScreensaverLogoPosition;
 }
 
 export type SlideTransitionStyle = "fade" | "slide-up" | "zoom" | "blur" | "none";

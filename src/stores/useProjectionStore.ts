@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { api } from "@/lib/tauriApi";
 import { getSavedSlideTransition, saveSlideTransition } from "@/lib/theme";
 import type {
+  AudioOutputInfo,
   LiveCountdown,
   LiveLowerThird,
   LiveMediaOverlay,
@@ -16,6 +17,25 @@ import type {
   SetlistItem,
   SlideTransitionStyle,
 } from "@/types/models";
+
+export interface LiveSongAudioState {
+  songUuid: string;
+  songTitle: string;
+  filename: string;
+  playing: boolean;
+  muted: boolean;
+  currentTime: number;
+  duration: number;
+}
+
+export interface LiveSongVideoState {
+  songUuid: string;
+  kind: "video" | "youtube";
+  label: string;
+  active: boolean;
+  playing: boolean;
+  muted: boolean;
+}
 
 export interface SetlistPlaybackContext {
   setlistUuid: string;
@@ -72,7 +92,11 @@ function loadSavedScreensaverLogo(): LiveScreensaverLogo | null {
     const parsed = JSON.parse(raw) as Partial<LiveScreensaverLogo>;
     if (typeof parsed.dataUrl === "string" && parsed.dataUrl.startsWith("data:image/")) {
       const pos =
-        parsed.position === "bottom-right" || parsed.position === "top-left"
+        parsed.position === "none" ||
+        parsed.position === "top-left" ||
+        parsed.position === "top-right" ||
+        parsed.position === "bottom-left" ||
+        parsed.position === "bottom-right"
           ? parsed.position
           : "center";
       return { dataUrl: parsed.dataUrl, position: pos };
@@ -110,6 +134,9 @@ interface ProjectionState {
   stageMessage: LiveStageMessage | null;
   countdown: LiveCountdown | null;
   screensaverLogo: LiveScreensaverLogo | null;
+  songAudioState: LiveSongAudioState | null;
+  songVideoState: LiveSongVideoState | null;
+  audioOutputInfo: AudioOutputInfo | null;
   setlistPlayback: SetlistPlaybackContext | null;
   slideTransition: SlideTransitionStyle;
 
@@ -124,6 +151,9 @@ interface ProjectionState {
   setStageMessage: (stageMessage: LiveStageMessage | null) => void;
   setCountdown: (countdown: LiveCountdown | null) => void;
   setScreensaverLogo: (logo: LiveScreensaverLogo | null) => void;
+  setSongAudioState: (audioState: LiveSongAudioState | null) => void;
+  setSongVideoState: (videoState: LiveSongVideoState | null) => void;
+  setAudioOutputInfo: (info: AudioOutputInfo | null) => void;
   loadCustomStyles: (force?: boolean) => Promise<void>;
   setCustomStyles: (styles: ProjectorStylePreset[]) => void;
   setDisplayStatus: (projectorOpen: boolean, stageOpen: boolean) => void;
@@ -185,6 +215,9 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   stageMessage: null,
   countdown: null,
   screensaverLogo: loadSavedScreensaverLogo(),
+  songAudioState: null,
+  songVideoState: null,
+  audioOutputInfo: null,
   setlistPlayback: null,
   slideTransition: getSavedSlideTransition(),
 
@@ -274,6 +307,12 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     set({ screensaverLogo: logo });
     get().broadcastNow();
   },
+
+  setSongAudioState: (songAudioState) => set({ songAudioState }),
+
+  setSongVideoState: (songVideoState) => set({ songVideoState }),
+
+  setAudioOutputInfo: (audioOutputInfo) => set({ audioOutputInfo }),
 
   loadCustomStyles: async (force = false) => {
     if (get().customStylesLoaded && !force) return;

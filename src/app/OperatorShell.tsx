@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   Bell,
@@ -67,17 +67,39 @@ import {
   getSavedNavSolidBackground,
   resolveLiveBarStyle,
 } from "@/lib/theme";
+import { formatMediaTime } from "@/lib/mediaUrl";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 import { HymnalWorkspace } from "@/features/songs/HymnalWorkspace";
 import { BibleWorkspace } from "@/features/bible/BibleWorkspace";
 import { AlertsWorkspace } from "@/features/alerts/AlertsWorkspace";
-import { SetlistsWorkspace } from "@/features/setlists/SetlistsWorkspace";
-import { StylesWorkspace } from "@/features/styles/StylesWorkspace";
-import { StatsWorkspace } from "@/features/stats/StatsWorkspace";
-import { SettingsWorkspace } from "@/features/settings/SettingsWorkspace";
-import { CatalogWorkspace } from "@/features/catalogs/CatalogWorkspace";
-import { SourcesWorkspace } from "@/features/catalogs/SourcesWorkspace";
+
+const SetlistsWorkspace = lazy(() =>
+  import("@/features/setlists/SetlistsWorkspace").then((m) => ({ default: m.SetlistsWorkspace }))
+);
+const StylesWorkspace = lazy(() =>
+  import("@/features/styles/StylesWorkspace").then((m) => ({ default: m.StylesWorkspace }))
+);
+const StatsWorkspace = lazy(() =>
+  import("@/features/stats/StatsWorkspace").then((m) => ({ default: m.StatsWorkspace }))
+);
+const SettingsWorkspace = lazy(() =>
+  import("@/features/settings/SettingsWorkspace").then((m) => ({ default: m.SettingsWorkspace }))
+);
+const CatalogWorkspace = lazy(() =>
+  import("@/features/catalogs/CatalogWorkspace").then((m) => ({ default: m.CatalogWorkspace }))
+);
+const SourcesWorkspace = lazy(() =>
+  import("@/features/catalogs/SourcesWorkspace").then((m) => ({ default: m.SourcesWorkspace }))
+);
+const ShortcutsGuideDialog = lazy(() =>
+  import("@/components/live/ShortcutsGuideDialog").then((m) => ({
+    default: m.ShortcutsGuideDialog,
+  }))
+);
+const AboutLegalDialog = lazy(() =>
+  import("@/components/legal/AboutLegalDialog").then((m) => ({ default: m.AboutLegalDialog }))
+);
 import { Button, RoundIconButton } from "@/components/ui/button";
 import {
   Breadcrumb,
@@ -110,13 +132,11 @@ import {
   LowerThirdPopoverContent,
   StageMessagePopoverContent,
 } from "@/components/live/LiveToolsOverlay";
-import { ShortcutsGuideDialog } from "@/components/live/ShortcutsGuideDialog";
 import {
   OnboardingTour,
   hasCompletedTour,
   markTourCompleted,
 } from "@/components/live/OnboardingTour";
-import { AboutLegalDialog } from "@/components/legal/AboutLegalDialog";
 import { SongAvatar } from "@/components/songs/SongAvatar";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
@@ -195,6 +215,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     stageMessage,
     countdown,
     screensaverLogo,
+    songAudioState,
+    songVideoState,
+    audioOutputInfo,
     setlistPlayback,
     setPreferences,
     setSlideLineLimits,
@@ -394,25 +417,55 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     }
   }, [uiTheme]);
 
-  // Autoplay countdown ticker (uses per-slide durationSeconds or default preferences.autoplaySeconds)
+  // Autoplay countdown ticker (preserves remaining milliseconds when paused on the same slide)
+  const currentSlideId = slides[slideIndex]?.id ?? "";
   const currentSlideDuration = slides[slideIndex]?.durationSeconds ?? null;
   const totalSlidesCount = slides.length;
+  const autoplaySlideKey = `${source}:${songTitle ?? ""}:${slideIndex}:${currentSlideId}`;
+  const autoplayPausedRef = useRef<{ slideKey: string; remainingMs: number } | null>(null);
+
+  // Reset paused remainder whenever the user switches to a different slide or clears projection
   useEffect(() => {
-    if (!autoplayActive || totalSlidesCount === 0 || panicMode === "screensaver") {
+    if (
+      autoplayPausedRef.current &&
+      autoplayPausedRef.current.slideKey !== autoplaySlideKey
+    ) {
+      autoplayPausedRef.current = null;
+    }
+  }, [autoplaySlideKey]);
+
+  useEffect(() => {
+    if (totalSlidesCount === 0 || panicMode === "screensaver") {
+      autoplayPausedRef.current = null;
       setAutoplayRemainingSeconds(null);
       return;
     }
+    if (!autoplayActive) {
+      return;
+    }
+
     const perSlide =
       currentSlideDuration != null && currentSlideDuration > 0 ? currentSlideDuration : null;
     const defaultSecs = preferences.autoplaySeconds > 0 ? preferences.autoplaySeconds : 8;
-    const totalSecs = Math.max(1, perSlide ?? defaultSecs);
-    const deadline = Date.now() + totalSecs * 1000;
+    const fullMs = Math.max(1, perSlide ?? defaultSecs) * 1000;
 
-    setAutoplayRemainingSeconds(Math.ceil(totalSecs));
+    const resumedMs =
+      autoplayPausedRef.current &&
+      autoplayPausedRef.current.slideKey === autoplaySlideKey &&
+      autoplayPausedRef.current.remainingMs > 150
+        ? autoplayPausedRef.current.remainingMs
+        : fullMs;
+    autoplayPausedRef.current = null;
 
+    const deadline = Date.now() + resumedMs;
+    setAutoplayRemainingSeconds(Math.ceil(resumedMs / 1000));
+
+    let finished = false;
     const intervalId = window.setInterval(() => {
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
+        finished = true;
+        autoplayPausedRef.current = null;
         window.clearInterval(intervalId);
         setAutoplayRemainingSeconds(null);
         useProjectionStore.getState().nextSlide();
@@ -422,12 +475,20 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           setAutoplayRemainingSeconds(nextSec);
         }
       }
-    }, 200);
+    }, 150);
 
-    return () => window.clearInterval(intervalId);
+    return () => {
+      window.clearInterval(intervalId);
+      if (!finished) {
+        const remainingMs = deadline - Date.now();
+        if (!useProjectionStore.getState().autoplayActive && remainingMs > 150) {
+          autoplayPausedRef.current = { slideKey: autoplaySlideKey, remainingMs };
+        }
+      }
+    };
   }, [
     autoplayActive,
-    slideIndex,
+    autoplaySlideKey,
     totalSlidesCount,
     currentSlideDuration,
     panicMode,
@@ -568,6 +629,20 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       } else if (canTrigger(shortcuts.toggle_autoplay)) {
         e.preventDefault();
         if (slides.length > 0) setAutoplayActive(!autoplayActive);
+      } else if (canTrigger(shortcuts.toggle_song_audio)) {
+        if (useProjectionStore.getState().songAudioState) {
+          e.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
+          );
+        }
+      } else if (canTrigger(shortcuts.toggle_song_video)) {
+        if (useProjectionStore.getState().songVideoState) {
+          e.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
+          );
+        }
       } else if (canTrigger(shortcuts.toggle_blackout)) {
         e.preventDefault();
         togglePanicMode("blackout");
@@ -1565,16 +1640,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <div className={`h-full w-full ${activeTab === "alerts" ? "block" : "hidden"}`}>
             <AlertsWorkspace />
           </div>
-          {activeTab === "setlists" && <SetlistsWorkspace />}
-          {activeTab === "styles" && <StylesWorkspace />}
-          {activeTab === "stats" && <StatsWorkspace />}
-          {activeTab === "authors" && canManageCatalogs && <CatalogWorkspace kind="authors" />}
-          {activeTab === "tags" && canManageCatalogs && <CatalogWorkspace kind="tags" />}
-          {activeTab === "languages" && canManageCatalogs && <CatalogWorkspace kind="languages" />}
-          {activeTab === "songTypes" && canManageCatalogs && <CatalogWorkspace kind="songTypes" />}
-          {activeTab === "musicGenres" && canManageCatalogs && <CatalogWorkspace kind="musicGenres" />}
-          {activeTab === "sources" && isAdmin && <SourcesWorkspace />}
-          {activeTab === "settings" && <SettingsWorkspace />}
+          <Suspense fallback={<div className="h-full w-full" />}>
+            {activeTab === "setlists" && <SetlistsWorkspace />}
+            {activeTab === "styles" && <StylesWorkspace />}
+            {activeTab === "stats" && <StatsWorkspace />}
+            {activeTab === "authors" && canManageCatalogs && <CatalogWorkspace kind="authors" />}
+            {activeTab === "tags" && canManageCatalogs && <CatalogWorkspace kind="tags" />}
+            {activeTab === "languages" && canManageCatalogs && <CatalogWorkspace kind="languages" />}
+            {activeTab === "songTypes" && canManageCatalogs && <CatalogWorkspace kind="songTypes" />}
+            {activeTab === "musicGenres" && canManageCatalogs && <CatalogWorkspace kind="musicGenres" />}
+            {activeTab === "sources" && isAdmin && <SourcesWorkspace />}
+            {activeTab === "settings" && <SettingsWorkspace />}
+          </Suspense>
           </div>
         </main>
 
@@ -1955,8 +2032,158 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           </Tooltip>
         </div>
 
-        {/* RIGHT: Live External Projector & Stage Icon-Only Status Buttons + Monitor Selector */}
-        <div className="flex items-center justify-end gap-2 flex-1 max-w-[34%]">
+        {/* RIGHT: Independent Compact Song Audio & Video Pills (only if song has them) + Monitor Selector + Displays */}
+        <div className="flex items-center justify-end gap-1.5 flex-1 max-w-[36%]">
+          {songAudioState && (
+            <div
+              className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 text-white shrink-0"
+              title={`Audio: ${songAudioState.filename} (independiente de letra y video)`}
+            >
+              <Music className="h-3 w-3 opacity-80 ml-0.5 shrink-0" />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={songAudioState.playing ? "Pausar audio" : "Reproducir audio"}
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
+                      )
+                    }
+                    className={`h-6 w-6 rounded-full flex items-center justify-center transition-all ${
+                      songAudioState.playing
+                        ? "bg-emerald-400 text-slate-950 shadow-sm"
+                        : "bg-white/15 hover:bg-white/25 text-white"
+                    }`}
+                  >
+                    {songAudioState.playing ? (
+                      <Pause className="h-3 w-3 fill-current" />
+                    ) : (
+                      <Play className="h-3 w-3 fill-current ml-0.5" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="flex items-center gap-2">
+                  <span>
+                    {songAudioState.playing ? "Pausar audio" : "Reproducir audio"}: {songAudioState.filename}
+                    {audioOutputInfo ? ` • Salida: ${audioOutputInfo.name}` : ""}
+                  </span>
+                  <ShortcutKbd combo={shortcuts.toggle_song_audio} />
+                </TooltipContent>
+              </Tooltip>
+
+              <span className="hidden 2xl:inline text-[10px] font-mono tabular-nums opacity-90 px-0.5 select-none">
+                {formatMediaTime(songAudioState.currentTime)}
+                {songAudioState.duration > 0 ? `/${formatMediaTime(songAudioState.duration)}` : ""}
+              </span>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={songAudioState.muted ? "Activar sonido de audio" : "Silenciar audio"}
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_mute" })
+                      )
+                    }
+                    className="h-6 w-6 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+                  >
+                    {songAudioState.muted ? (
+                      <VolumeX className="h-3 w-3 opacity-75" />
+                    ) : (
+                      <Volume2 className="h-3 w-3" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {songAudioState.muted ? "Activar sonido del audio" : "Silenciar audio"}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          )}
+
+          {songVideoState && (
+            <div
+              className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 text-white shrink-0"
+              title={`${songVideoState.kind === "youtube" ? "YouTube" : "Video"}: ${songVideoState.label} (independiente de audio y letra)`}
+            >
+              {songVideoState.kind === "youtube" ? (
+                <Youtube className="h-3 w-3 text-red-400 ml-0.5 shrink-0" />
+              ) : (
+                <Film className="h-3 w-3 opacity-80 ml-0.5 shrink-0" />
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={
+                      songVideoState.playing
+                        ? "Pausar video"
+                        : songVideoState.active
+                          ? "Reanudar video"
+                          : "Reproducir video"
+                    }
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
+                      )
+                    }
+                    className={`h-6 w-6 rounded-full flex items-center justify-center transition-all ${
+                      songVideoState.playing
+                        ? "bg-sky-400 text-slate-950 shadow-sm"
+                        : "bg-white/15 hover:bg-white/25 text-white"
+                    }`}
+                  >
+                    {songVideoState.playing ? (
+                      <Pause className="h-3 w-3 fill-current" />
+                    ) : (
+                      <Play className="h-3 w-3 fill-current ml-0.5" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="flex items-center gap-2">
+                  <span>
+                    {songVideoState.playing
+                      ? "Pausar video"
+                      : songVideoState.active
+                        ? "Reanudar video"
+                        : "Reproducir video"}
+                    : {songVideoState.label}
+                    {audioOutputInfo ? ` • Salida: ${audioOutputInfo.name}` : ""}
+                  </span>
+                  <ShortcutKbd combo={shortcuts.toggle_song_video} />
+                </TooltipContent>
+              </Tooltip>
+
+              {songVideoState.active && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={songVideoState.muted ? "Activar sonido de video" : "Silenciar video"}
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("himnario:song-video-cmd", { detail: "toggle_mute" })
+                        )
+                      }
+                      className="h-6 w-6 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+                    >
+                      {songVideoState.muted ? (
+                        <VolumeX className="h-3 w-3 opacity-75" />
+                      ) : (
+                        <Volume2 className="h-3 w-3" />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {songVideoState.muted ? "Activar sonido del video" : "Silenciar video"}
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          )}
+
           {monitors.length > 1 && (
             <select
               title="Monitor de destino para el Proyector Externo"
@@ -2200,11 +2427,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         }}
         onOpenShortcutsGuide={() => setShortcutsGuideOpen(true)}
       />
-      <ShortcutsGuideDialog
-        open={shortcutsGuideOpen}
-        onOpenChange={setShortcutsGuideOpen}
-        onOpenShortcutsSettings={() => openSettingsSection("shortcuts")}
-      />
+      <Suspense fallback={null}>
+        {shortcutsGuideOpen && (
+          <ShortcutsGuideDialog
+            open={shortcutsGuideOpen}
+            onOpenChange={setShortcutsGuideOpen}
+            onOpenShortcutsSettings={() => openSettingsSection("shortcuts")}
+          />
+        )}
+        {aboutLegalOpen && (
+          <AboutLegalDialog open={aboutLegalOpen} onOpenChange={setAboutLegalOpen} />
+        )}
+      </Suspense>
       <OnboardingTour
         open={tourOpen}
         userName={activeUser?.displayName}
@@ -2213,7 +2447,6 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           setTourOpen(false);
         }}
       />
-      <AboutLegalDialog open={aboutLegalOpen} onOpenChange={setAboutLegalOpen} />
       <GlobalContextMenuHost />
     </div>
   );

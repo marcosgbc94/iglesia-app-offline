@@ -3,6 +3,7 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   Alert,
   AlertInput,
+  AudioOutputInfo,
   AutoBackupStatus,
   Author,
   BibleBook,
@@ -162,6 +163,7 @@ export const api = {
   openMediaLibraryFolder: () => invoke<string>("open_media_library_folder"),
   resolveSongMediaPath: (relativePath: string) =>
     invoke<string>("resolve_song_media_path", { relativePath }),
+  getDefaultAudioOutput: () => invoke<AudioOutputInfo>("get_default_audio_output"),
   setSongVideoUrl: (songUuid: string, videoUrl: string | null) =>
     invoke<Song>("set_song_video_url", { songUuid, videoUrl }),
 

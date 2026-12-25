@@ -333,7 +333,7 @@ pub fn save_projector_style(
     let now = Utc::now().to_rfc3339();
     let existing_same_name: Option<String> = conn
         .query_row(
-            "SELECT uuid FROM estilos_proyector WHERE usuario_uuid = ?1 AND lower(nombre) = lower(?2) LIMIT 1",
+            "SELECT uuid FROM estilos_proyector WHERE usuario_uuid = ?1 AND lower(nombre) = lower(?2) AND vigencia = 1 LIMIT 1",
             params![&actor.uuid, clean_name],
             |row| row.get(0),
         )

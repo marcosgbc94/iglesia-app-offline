@@ -57,6 +57,60 @@ export interface VisorStyleConfig {
   backgroundPath: string | null;
   backgroundOverlayOpacity: number;
   backgroundBlur: number;
+  backgroundVideoCrossfade: boolean;
+  /** Permanent screensaver text (available ONLY for External Projector) */
+  screensaverTextEnabled: boolean;
+  screensaverTextHideOnCountdown: boolean;
+  screensaverText: string;
+  screensaverTextFontFamily: string;
+  screensaverTextFontSize: number;
+  screensaverTextLineHeight: number;
+  screensaverTextColor: string;
+  screensaverTextGradientEnabled: boolean;
+  screensaverTextGradientEndColor: string;
+  screensaverTextGradientAngle: number;
+  screensaverTextCurve: number;
+  screensaverTextRotation: number;
+  screensaverTextBold: boolean;
+  screensaverTextShadow: boolean;
+  screensaverTextShadowColor: string;
+  screensaverTextStrokeEnabled: boolean;
+  screensaverTextStrokeColor: string;
+  screensaverTextStrokeWidth: number;
+  screensaverTextBgEnabled: boolean;
+  screensaverTextAlign: "left" | "center" | "right";
+  screensaverTextPosX: number;
+  screensaverTextPosY: number;
+  /** Permanent screensaver subtitle (available ONLY for External Projector) */
+  screensaverSubtitleEnabled: boolean;
+  screensaverSubtitleHideOnCountdown: boolean;
+  screensaverSubtitle: string;
+  screensaverSubtitleFontFamily: string;
+  screensaverSubtitleFontSize: number;
+  screensaverSubtitleLineHeight: number;
+  screensaverSubtitleColor: string;
+  screensaverSubtitleGradientEnabled: boolean;
+  screensaverSubtitleGradientEndColor: string;
+  screensaverSubtitleGradientAngle: number;
+  screensaverSubtitleCurve: number;
+  screensaverSubtitleBold: boolean;
+  screensaverSubtitleShadow: boolean;
+  screensaverSubtitleShadowColor: string;
+  screensaverSubtitleStrokeEnabled: boolean;
+  screensaverSubtitleStrokeColor: string;
+  screensaverSubtitleStrokeWidth: number;
+  screensaverSubtitleBgEnabled: boolean;
+  screensaverSubtitleAlign: "left" | "center" | "right";
+  screensaverSubtitlePosX: number;
+  screensaverSubtitlePosY: number;
+  /** Floating decorative image (available ONLY for External Projector) */
+  screensaverImageEnabled: boolean;
+  screensaverImageHideOnCountdown: boolean;
+  screensaverImagePath: string | null;
+  screensaverImageSize: number;
+  screensaverImageOpacity: number;
+  screensaverImagePosX: number;
+  screensaverImagePosY: number;
 }
 
 interface StoredStyleBundleV2 {
@@ -76,14 +130,25 @@ export const BUILTIN_BACKGROUND_VIDEOS: BuiltinBackgroundVideo[] = [
   { id: "oro_fino", label: "Oro Fino", path: "/backgrounds/oro fino.mp4" },
   { id: "ventisca", label: "Ventisca", path: "/backgrounds/ventisca.mp4" },
   { id: "animado_5", label: "Animado", path: "/backgrounds/animado_5.mp4" },
+  { id: "aguas", label: "Aguas", path: "/backgrounds/aguas.mp4" },
+  { id: "ovejas", label: "Ovejas", path: "/backgrounds/ovejas.mp4" },
+  { id: "viento", label: "Viento", path: "/backgrounds/viento.mp4" },
+  { id: "flor", label: "Flor", path: "/backgrounds/flor.mp4" },
+  { id: "playa", label: "Playa", path: "/backgrounds/playa.mp4" },
+  { id: "rayos", label: "Rayos", path: "/backgrounds/rayos.mp4" },
 ];
 
 export const BUILTIN_BACKGROUND_IMAGES: BuiltinBackgroundVideo[] = [
   { id: "img_amanecer", label: "Amanecer", path: "/backgrounds/images/amanecer.jpg" },
   { id: "img_montanas", label: "Montañas", path: "/backgrounds/images/montanas.jpg" },
-  { id: "img_cielo_estrellado", label: "Cielo Estrellado", path: "/backgrounds/images/cielo-estrellado.jpg" },
-  { id: "img_aguas", label: "Aguas Tranquilas", path: "/backgrounds/images/aguas.jpg" },
-  { id: "img_luz_dorada", label: "Luz Dorada", path: "/backgrounds/images/luz-dorada.jpg" },
+  { id: "img_cielo_estrellado", label: "Cielo Estrellado", path: "/backgrounds/images/cielo_estrellado.jpg" },
+  { id: "img_aguas", label: "Aguas Tranquilas", path: "/backgrounds/images/aguas_tranquilas.jpg" },
+  { id: "img_luz_dorada", label: "Luz Dorada", path: "/backgrounds/images/luz_dorada.jpg" },
+  { id: "img_nubes", label: "Nubes", path: "/backgrounds/images/nubes.jpg" },
+  { id: "img_particulas", label: "Partículas", path: "/backgrounds/images/particulas.jpg" },
+  { id: "img_particulas_2", label: "Partículas II", path: "/backgrounds/images/particulas_2.png" },
+  { id: "img_particulas_3", label: "Partículas III", path: "/backgrounds/images/particulas_3.jpg" },
+  { id: "img_vibras", label: "Vibras", path: "/backgrounds/images/vibras.jpg" },
 ];
 
 export const PROJECTION_FONTS = [
@@ -94,6 +159,7 @@ export const PROJECTION_FONTS = [
   "Outfit",
   "Dancing Script",
   "Changa One",
+  "Mea Culpa",
   "Sistema",
 ];
 
@@ -322,7 +388,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     id: "img_theme_cielo",
     label: "Cielo Estrellado",
     backgroundType: "image",
-    backgroundPath: "/backgrounds/images/cielo-estrellado.jpg",
+    backgroundPath: "/backgrounds/images/cielo_estrellado.jpg",
     backgroundColor: "#020617",
     gradientEndColor: "#0f172a",
     gradientAngle: 135,
@@ -337,7 +403,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     id: "img_theme_aguas",
     label: "Aguas Tranquilas",
     backgroundType: "image",
-    backgroundPath: "/backgrounds/images/aguas.jpg",
+    backgroundPath: "/backgrounds/images/aguas_tranquilas.jpg",
     backgroundColor: "#082f49",
     gradientEndColor: "#0c4a6e",
     gradientAngle: 135,
@@ -352,7 +418,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     id: "img_theme_luz",
     label: "Luz Dorada",
     backgroundType: "image",
-    backgroundPath: "/backgrounds/images/luz-dorada.jpg",
+    backgroundPath: "/backgrounds/images/luz_dorada.jpg",
     backgroundColor: "#451a03",
     gradientEndColor: "#78350f",
     gradientAngle: 135,
@@ -360,6 +426,81 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     backgroundBlur: 0,
     textColor: "#fffbeb",
     accentColor: "#fcd34d",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "img_theme_nubes",
+    label: "Nubes",
+    backgroundType: "image",
+    backgroundPath: "/backgrounds/images/nubes.jpg",
+    backgroundColor: "#0f172a",
+    gradientEndColor: "#1e3a8a",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.4,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#bae6fd",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "img_theme_particulas",
+    label: "Partículas",
+    backgroundType: "image",
+    backgroundPath: "/backgrounds/images/particulas.jpg",
+    backgroundColor: "#090d16",
+    gradientEndColor: "#1e1b4b",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#c4b5fd",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "img_theme_particulas_2",
+    label: "Partículas II",
+    backgroundType: "image",
+    backgroundPath: "/backgrounds/images/particulas_2.png",
+    backgroundColor: "#090d16",
+    gradientEndColor: "#172554",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#7dd3fc",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "img_theme_particulas_3",
+    label: "Partículas III",
+    backgroundType: "image",
+    backgroundPath: "/backgrounds/images/particulas_3.jpg",
+    backgroundColor: "#090d16",
+    gradientEndColor: "#3b0764",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#f0abfc",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "img_theme_vibras",
+    label: "Vibras",
+    backgroundType: "image",
+    backgroundPath: "/backgrounds/images/vibras.jpg",
+    backgroundColor: "#1e1b4b",
+    gradientEndColor: "#4c1d95",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#f9a8d4",
     shadowEnabled: true,
     strokeEnabled: false,
   },
@@ -441,6 +582,96 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
     shadowEnabled: true,
     strokeEnabled: false,
   },
+  {
+    id: "vid_theme_aguas",
+    label: "Aguas",
+    backgroundType: "video",
+    backgroundPath: "/backgrounds/aguas.mp4",
+    backgroundColor: "#0c4a6e",
+    gradientEndColor: "#0f172a",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#38bdf8",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "vid_theme_ovejas",
+    label: "Ovejas",
+    backgroundType: "video",
+    backgroundPath: "/backgrounds/ovejas.mp4",
+    backgroundColor: "#14532d",
+    gradientEndColor: "#1c1917",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.38,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#fde68a",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "vid_theme_viento",
+    label: "Viento",
+    backgroundType: "video",
+    backgroundPath: "/backgrounds/viento.mp4",
+    backgroundColor: "#0f172a",
+    gradientEndColor: "#1e293b",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#7dd3fc",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "vid_theme_flor",
+    label: "Flor",
+    backgroundType: "video",
+    backgroundPath: "/backgrounds/flor.mp4",
+    backgroundColor: "#4c0519",
+    gradientEndColor: "#831843",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.36,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#fbcfe8",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "vid_theme_playa",
+    label: "Playa",
+    backgroundType: "video",
+    backgroundPath: "/backgrounds/playa.mp4",
+    backgroundColor: "#0c4a6e",
+    gradientEndColor: "#155e75",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#fde68a",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
+  {
+    id: "vid_theme_rayos",
+    label: "Rayos",
+    backgroundType: "video",
+    backgroundPath: "/backgrounds/rayos.mp4",
+    backgroundColor: "#0f172a",
+    gradientEndColor: "#1e1b4b",
+    gradientAngle: 135,
+    backgroundOverlayOpacity: 0.35,
+    backgroundBlur: 0,
+    textColor: "#ffffff",
+    accentColor: "#facc15",
+    shadowEnabled: true,
+    strokeEnabled: false,
+  },
 ];
 
 export const ALL_BUILTIN_THEMES: BuiltinStylePreset[] = [
@@ -470,7 +701,14 @@ export function decodeGradientPath(path: string | null | undefined): {
 
 export function resolveMediaAssetUrl(path: string | null | undefined): string | null {
   if (!path) return null;
-  if (path.startsWith("/") || path.startsWith("http://") || path.startsWith("https://")) {
+  if (
+    path.startsWith("http://") ||
+    path.startsWith("https://") ||
+    path.startsWith("data:") ||
+    path.startsWith("blob:") ||
+    path.startsWith("asset:") ||
+    path.startsWith("/backgrounds/")
+  ) {
     return encodeURI(path);
   }
   try {
@@ -496,6 +734,8 @@ export function resolveProjectionFontClass(fontFamily: string): string {
       return "font-projection-dancing";
     case "Changa One":
       return "font-projection-changa";
+    case "Mea Culpa":
+      return "font-projection-mea-culpa";
     default:
       return "font-projection-system";
   }
@@ -601,6 +841,57 @@ const BASE_DEFAULTS: VisorStyleConfig = {
   backgroundPath: null,
   backgroundOverlayOpacity: 0.35,
   backgroundBlur: 0,
+  backgroundVideoCrossfade: true,
+  screensaverTextEnabled: false,
+  screensaverText: "",
+  screensaverTextFontFamily: "Montserrat",
+  screensaverTextFontSize: 48,
+  screensaverTextLineHeight: 1.25,
+  screensaverTextColor: "#ffffff",
+  screensaverTextGradientEnabled: false,
+  screensaverTextGradientEndColor: "#38bdf8",
+  screensaverTextGradientAngle: 90,
+  screensaverTextCurve: 0,
+  screensaverTextRotation: 0,
+  screensaverTextBold: true,
+  screensaverTextShadow: true,
+  screensaverTextShadowColor: "#000000",
+  screensaverTextStrokeEnabled: false,
+  screensaverTextStrokeColor: "#000000",
+  screensaverTextStrokeWidth: 2,
+  screensaverTextBgEnabled: false,
+  screensaverTextAlign: "center",
+  screensaverTextPosX: 50,
+  screensaverTextPosY: 50,
+  screensaverTextHideOnCountdown: false,
+  screensaverSubtitleEnabled: false,
+  screensaverSubtitleHideOnCountdown: false,
+  screensaverSubtitle: "",
+  screensaverSubtitleFontFamily: "Montserrat",
+  screensaverSubtitleFontSize: 30,
+  screensaverSubtitleLineHeight: 1.3,
+  screensaverSubtitleColor: "#e2e8f0",
+  screensaverSubtitleGradientEnabled: false,
+  screensaverSubtitleGradientEndColor: "#f59e0b",
+  screensaverSubtitleGradientAngle: 90,
+  screensaverSubtitleCurve: 0,
+  screensaverSubtitleBold: false,
+  screensaverSubtitleShadow: true,
+  screensaverSubtitleShadowColor: "#000000",
+  screensaverSubtitleStrokeEnabled: false,
+  screensaverSubtitleStrokeColor: "#000000",
+  screensaverSubtitleStrokeWidth: 2,
+  screensaverSubtitleBgEnabled: false,
+  screensaverSubtitleAlign: "center",
+  screensaverSubtitlePosX: 50,
+  screensaverSubtitlePosY: 64,
+  screensaverImageEnabled: false,
+  screensaverImageHideOnCountdown: false,
+  screensaverImagePath: null,
+  screensaverImageSize: 22,
+  screensaverImageOpacity: 100,
+  screensaverImagePosX: 50,
+  screensaverImagePosY: 25,
 };
 
 /**
@@ -642,6 +933,30 @@ function getDefaultProfileFor(
   };
 }
 
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|mkv|m4v)(\?.*)?$/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp)(\?.*)?$/i;
+
+export function isVideoAssetPath(path: string | null | undefined): boolean {
+  return typeof path === "string" && VIDEO_EXT_RE.test(path.trim());
+}
+
+export function isImageAssetPath(path: string | null | undefined): boolean {
+  return typeof path === "string" && IMAGE_EXT_RE.test(path.trim());
+}
+
+function sanitizeMediaPathForMode(
+  mode: BackgroundMode,
+  path: string | null | undefined
+): string | null {
+  if (mode === "solid" || mode === "gradient") return null;
+  if (!path || typeof path !== "string") return null;
+  const trimmed = path.trim();
+  if (!trimmed || trimmed.startsWith("gradient:")) return null;
+  if (mode === "image" && isVideoAssetPath(trimmed)) return null;
+  if (mode === "video" && isImageAssetPath(trimmed)) return null;
+  return trimmed;
+}
+
 export function resolveModuleStyle(
   prefs: ProjectorPreferences,
   module: StyleModule,
@@ -663,9 +978,7 @@ export function resolveModuleStyle(
   if (!allowed.includes(merged.backgroundType)) {
     merged.backgroundType = "solid";
   }
-  if (merged.backgroundType === "solid" || merged.backgroundType === "gradient") {
-    merged.backgroundPath = null;
-  }
+  merged.backgroundPath = sanitizeMediaPathForMode(merged.backgroundType, merged.backgroundPath);
   // Keep fontSize / songBaseFontSize / bibleBaseFontSize in sync
   if (module === "bible") {
     merged.fontSize = saved.fontSize ?? saved.bibleBaseFontSize ?? defaults.fontSize;
@@ -702,9 +1015,10 @@ export function applyModuleStyleToPreferences(
   if (!allowed.includes(nextStyle.backgroundType)) {
     nextStyle.backgroundType = "solid";
   }
-  if (nextStyle.backgroundType === "solid" || nextStyle.backgroundType === "gradient") {
-    nextStyle.backgroundPath = null;
-  }
+  nextStyle.backgroundPath = sanitizeMediaPathForMode(
+    nextStyle.backgroundType,
+    nextStyle.backgroundPath
+  );
 
   const bundle = parseBundle(prefs.internalStyleJson);
   const key = makeProfileKey(module, target);
@@ -748,43 +1062,52 @@ export function applyModuleStyleToPreferences(
 }
 
 /**
- * Resets ALL visors belonging to `module` (internal, projector, and stage when applicable)
- * back to factory Tema "Noche" with all options unchecked, without affecting other modules.
+ * Resets a single visor (`target`) of `module` when `target` is provided,
+ * or ALL visors belonging to `module` when `target` is omitted.
+ * Never affects other modules or sibling visors when `target` is specified.
  */
 export function resetModuleStyleInPreferences(
   prefs: ProjectorPreferences,
   module: StyleModule,
-  _target?: VisorTarget
+  target?: VisorTarget
 ): ProjectorPreferences {
   const bundle = parseBundle(prefs.internalStyleJson);
-  for (const t of getAllowedTargetsForModule(module)) {
+  const targetsToReset: VisorTarget[] = target
+    ? [target]
+    : getAllowedTargetsForModule(module);
+
+  for (const t of targetsToReset) {
     const key = makeProfileKey(module, t);
     delete bundle.profiles[key];
   }
-  const factory = getDefaultProfileFor(prefs, module, "projector");
+  const factory = getDefaultProfileFor(prefs, module, target ?? "projector");
 
   const updated: ProjectorPreferences = {
     ...prefs,
     internalStyleJson: JSON.stringify(bundle),
   };
 
-  if (module === "hymnal") {
-    updated.backgroundColor = factory.backgroundColor;
-    updated.textColor = factory.textColor;
-    updated.accentColor = factory.accentColor;
-    updated.fontFamily = factory.fontFamily;
-    updated.songBaseFontSize = factory.fontSize;
-    updated.bold = factory.bold;
-    updated.shadowEnabled = factory.shadowEnabled;
-    updated.strokeEnabled = factory.strokeEnabled;
-    updated.hymnalWordWrap = factory.wordWrap;
-    updated.backgroundType = "solid";
-    updated.backgroundPath = null;
-  } else if (module === "bible") {
-    updated.bibleBaseFontSize = factory.fontSize;
-  } else if (module === "screensaver") {
-    updated.screensaverType = "solid";
-    updated.screensaverPath = null;
+  // Only mirror SQLite legacy projector columns when resetting the projector visor (or all)
+  const touchesProjector = targetsToReset.includes("projector");
+  if (touchesProjector) {
+    if (module === "hymnal") {
+      updated.backgroundColor = factory.backgroundColor;
+      updated.textColor = factory.textColor;
+      updated.accentColor = factory.accentColor;
+      updated.fontFamily = factory.fontFamily;
+      updated.songBaseFontSize = factory.fontSize;
+      updated.bold = factory.bold;
+      updated.shadowEnabled = factory.shadowEnabled;
+      updated.strokeEnabled = factory.strokeEnabled;
+      updated.hymnalWordWrap = factory.wordWrap;
+      updated.backgroundType = "solid";
+      updated.backgroundPath = null;
+    } else if (module === "bible") {
+      updated.bibleBaseFontSize = factory.fontSize;
+    } else if (module === "screensaver") {
+      updated.screensaverType = "solid";
+      updated.screensaverPath = null;
+    }
   }
 
   return updated;
@@ -801,12 +1124,14 @@ export function styleMatchesBuiltinTheme(
     | "textColor"
     | "accentColor"
   >,
-  preset: BuiltinStylePreset
+  preset: BuiltinStylePreset,
+  options?: { ignoreTextColors?: boolean }
 ): boolean {
   if (style.backgroundType !== preset.backgroundType) return false;
   if (
-    style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
-    style.accentColor.toLowerCase() !== preset.accentColor.toLowerCase()
+    !options?.ignoreTextColors &&
+    (style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
+      style.accentColor.toLowerCase() !== preset.accentColor.toLowerCase())
   ) {
     return false;
   }
@@ -834,12 +1159,14 @@ export function styleMatchesCustomPreset(
     | "textColor"
     | "accentColor"
   >,
-  preset: ProjectorStylePreset
+  preset: ProjectorStylePreset,
+  options?: { ignoreTextColors?: boolean }
 ): boolean {
   if (style.backgroundType !== preset.backgroundType) return false;
   if (
-    style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
-    style.accentColor.toLowerCase() !== preset.accentColor.toLowerCase()
+    !options?.ignoreTextColors &&
+    (style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
+      style.accentColor.toLowerCase() !== preset.accentColor.toLowerCase())
   ) {
     return false;
   }
@@ -1033,6 +1360,253 @@ function sanitizeVisorStyleConfig(
       base.backgroundOverlayOpacity
     ),
     backgroundBlur: sanitizeNumber(candidate.backgroundBlur, 0, 30, base.backgroundBlur),
+    backgroundVideoCrossfade: sanitizeBoolean(
+      candidate.backgroundVideoCrossfade,
+      base.backgroundVideoCrossfade
+    ),
+    screensaverTextEnabled: sanitizeBoolean(
+      candidate.screensaverTextEnabled,
+      base.screensaverTextEnabled
+    ),
+    screensaverTextHideOnCountdown: sanitizeBoolean(
+      candidate.screensaverTextHideOnCountdown,
+      base.screensaverTextHideOnCountdown
+    ),
+    screensaverText:
+      typeof candidate.screensaverText === "string"
+        ? candidate.screensaverText.slice(0, 500)
+        : base.screensaverText,
+    screensaverTextFontFamily: sanitizeFontFamily(
+      candidate.screensaverTextFontFamily,
+      base.screensaverTextFontFamily
+    ),
+    screensaverTextFontSize: sanitizeNumber(
+      candidate.screensaverTextFontSize,
+      16,
+      140,
+      base.screensaverTextFontSize
+    ),
+    screensaverTextLineHeight: sanitizeNumber(
+      candidate.screensaverTextLineHeight,
+      0.8,
+      2.5,
+      base.screensaverTextLineHeight
+    ),
+    screensaverTextColor: sanitizeHexColor(
+      candidate.screensaverTextColor,
+      base.screensaverTextColor
+    ),
+    screensaverTextGradientEnabled: sanitizeBoolean(
+      candidate.screensaverTextGradientEnabled,
+      base.screensaverTextGradientEnabled
+    ),
+    screensaverTextGradientEndColor: sanitizeHexColor(
+      candidate.screensaverTextGradientEndColor,
+      base.screensaverTextGradientEndColor
+    ),
+    screensaverTextGradientAngle: sanitizeNumber(
+      candidate.screensaverTextGradientAngle,
+      0,
+      360,
+      base.screensaverTextGradientAngle
+    ),
+    screensaverTextCurve: sanitizeNumber(
+      candidate.screensaverTextCurve,
+      -100,
+      100,
+      base.screensaverTextCurve
+    ),
+    screensaverTextRotation: sanitizeNumber(
+      candidate.screensaverTextRotation,
+      -180,
+      180,
+      base.screensaverTextRotation
+    ),
+    screensaverTextBold: sanitizeBoolean(
+      candidate.screensaverTextBold,
+      base.screensaverTextBold
+    ),
+    screensaverTextShadow: sanitizeBoolean(
+      candidate.screensaverTextShadow,
+      base.screensaverTextShadow
+    ),
+    screensaverTextShadowColor: sanitizeHexColor(
+      candidate.screensaverTextShadowColor,
+      base.screensaverTextShadowColor
+    ),
+    screensaverTextStrokeEnabled: sanitizeBoolean(
+      candidate.screensaverTextStrokeEnabled,
+      base.screensaverTextStrokeEnabled
+    ),
+    screensaverTextStrokeColor: sanitizeHexColor(
+      candidate.screensaverTextStrokeColor,
+      base.screensaverTextStrokeColor
+    ),
+    screensaverTextStrokeWidth: sanitizeNumber(
+      candidate.screensaverTextStrokeWidth,
+      1,
+      10,
+      base.screensaverTextStrokeWidth
+    ),
+    screensaverTextBgEnabled: sanitizeBoolean(
+      candidate.screensaverTextBgEnabled,
+      base.screensaverTextBgEnabled
+    ),
+    screensaverTextAlign:
+      candidate.screensaverTextAlign === "left" ||
+      candidate.screensaverTextAlign === "center" ||
+      candidate.screensaverTextAlign === "right"
+        ? candidate.screensaverTextAlign
+        : base.screensaverTextAlign,
+    screensaverTextPosX: sanitizeNumber(
+      candidate.screensaverTextPosX,
+      5,
+      95,
+      base.screensaverTextPosX
+    ),
+    screensaverTextPosY: sanitizeNumber(
+      candidate.screensaverTextPosY,
+      5,
+      95,
+      base.screensaverTextPosY
+    ),
+    screensaverSubtitleEnabled: sanitizeBoolean(
+      candidate.screensaverSubtitleEnabled,
+      base.screensaverSubtitleEnabled
+    ),
+    screensaverSubtitleHideOnCountdown: sanitizeBoolean(
+      candidate.screensaverSubtitleHideOnCountdown,
+      base.screensaverSubtitleHideOnCountdown
+    ),
+    screensaverSubtitle:
+      typeof candidate.screensaverSubtitle === "string"
+        ? candidate.screensaverSubtitle.slice(0, 500)
+        : base.screensaverSubtitle,
+    screensaverSubtitleFontFamily: sanitizeFontFamily(
+      candidate.screensaverSubtitleFontFamily,
+      base.screensaverSubtitleFontFamily
+    ),
+    screensaverSubtitleFontSize: sanitizeNumber(
+      candidate.screensaverSubtitleFontSize,
+      12,
+      120,
+      base.screensaverSubtitleFontSize
+    ),
+    screensaverSubtitleLineHeight: sanitizeNumber(
+      candidate.screensaverSubtitleLineHeight,
+      0.8,
+      2.5,
+      base.screensaverSubtitleLineHeight
+    ),
+    screensaverSubtitleColor: sanitizeHexColor(
+      candidate.screensaverSubtitleColor,
+      base.screensaverSubtitleColor
+    ),
+    screensaverSubtitleGradientEnabled: sanitizeBoolean(
+      candidate.screensaverSubtitleGradientEnabled,
+      base.screensaverSubtitleGradientEnabled
+    ),
+    screensaverSubtitleGradientEndColor: sanitizeHexColor(
+      candidate.screensaverSubtitleGradientEndColor,
+      base.screensaverSubtitleGradientEndColor
+    ),
+    screensaverSubtitleGradientAngle: sanitizeNumber(
+      candidate.screensaverSubtitleGradientAngle,
+      0,
+      360,
+      base.screensaverSubtitleGradientAngle
+    ),
+    screensaverSubtitleCurve: sanitizeNumber(
+      candidate.screensaverSubtitleCurve,
+      -100,
+      100,
+      base.screensaverSubtitleCurve
+    ),
+    screensaverSubtitleBold: sanitizeBoolean(
+      candidate.screensaverSubtitleBold,
+      base.screensaverSubtitleBold
+    ),
+    screensaverSubtitleShadow: sanitizeBoolean(
+      candidate.screensaverSubtitleShadow,
+      base.screensaverSubtitleShadow
+    ),
+    screensaverSubtitleShadowColor: sanitizeHexColor(
+      candidate.screensaverSubtitleShadowColor,
+      base.screensaverSubtitleShadowColor
+    ),
+    screensaverSubtitleStrokeEnabled: sanitizeBoolean(
+      candidate.screensaverSubtitleStrokeEnabled,
+      base.screensaverSubtitleStrokeEnabled
+    ),
+    screensaverSubtitleStrokeColor: sanitizeHexColor(
+      candidate.screensaverSubtitleStrokeColor,
+      base.screensaverSubtitleStrokeColor
+    ),
+    screensaverSubtitleStrokeWidth: sanitizeNumber(
+      candidate.screensaverSubtitleStrokeWidth,
+      1,
+      10,
+      base.screensaverSubtitleStrokeWidth
+    ),
+    screensaverSubtitleBgEnabled: sanitizeBoolean(
+      candidate.screensaverSubtitleBgEnabled,
+      base.screensaverSubtitleBgEnabled
+    ),
+    screensaverSubtitleAlign:
+      candidate.screensaverSubtitleAlign === "left" ||
+      candidate.screensaverSubtitleAlign === "center" ||
+      candidate.screensaverSubtitleAlign === "right"
+        ? candidate.screensaverSubtitleAlign
+        : base.screensaverSubtitleAlign,
+    screensaverSubtitlePosX: sanitizeNumber(
+      candidate.screensaverSubtitlePosX,
+      5,
+      95,
+      base.screensaverSubtitlePosX
+    ),
+    screensaverSubtitlePosY: sanitizeNumber(
+      candidate.screensaverSubtitlePosY,
+      5,
+      95,
+      base.screensaverSubtitlePosY
+    ),
+    screensaverImageEnabled: sanitizeBoolean(
+      candidate.screensaverImageEnabled,
+      base.screensaverImageEnabled
+    ),
+    screensaverImageHideOnCountdown: sanitizeBoolean(
+      candidate.screensaverImageHideOnCountdown,
+      base.screensaverImageHideOnCountdown
+    ),
+    screensaverImagePath:
+      typeof candidate.screensaverImagePath === "string" &&
+      candidate.screensaverImagePath.startsWith("/backgrounds/")
+        ? candidate.screensaverImagePath
+        : base.screensaverImagePath,
+    screensaverImageSize: sanitizeNumber(
+      candidate.screensaverImageSize,
+      5,
+      60,
+      base.screensaverImageSize
+    ),
+    screensaverImageOpacity: sanitizeNumber(
+      candidate.screensaverImageOpacity,
+      10,
+      100,
+      base.screensaverImageOpacity
+    ),
+    screensaverImagePosX: sanitizeNumber(
+      candidate.screensaverImagePosX,
+      5,
+      95,
+      base.screensaverImagePosX
+    ),
+    screensaverImagePosY: sanitizeNumber(
+      candidate.screensaverImagePosY,
+      5,
+      95,
+      base.screensaverImagePosY
+    ),
   };
 }
 
@@ -1054,6 +1628,11 @@ export function buildExportedStylesBundle(
       ...resolved,
       backgroundType,
       backgroundPath,
+      screensaverImagePath:
+        resolved.screensaverImagePath &&
+        resolved.screensaverImagePath.startsWith("/backgrounds/")
+          ? resolved.screensaverImagePath
+          : null,
     };
   }
 

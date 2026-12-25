@@ -57,11 +57,13 @@ import {
   getSavedLiveBarDock,
   getSavedLiveBarGlass,
   getSavedNavSolidBackground,
+  getSavedVisorAmbientGlow,
   saveChurchDefaultAccentPalette,
   saveChurchDefaultCardGradients,
   saveLiveBarDock,
   saveLiveBarGlass,
   saveNavSolidBackground,
+  saveVisorAmbientGlow,
   type AccentPaletteId,
 } from "@/lib/theme";
 import {
@@ -93,6 +95,7 @@ import {
 } from "@/components/ui/select";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
@@ -187,9 +190,16 @@ export const SettingsWorkspace: React.FC = () => {
   const [cardGradients, setCardGradients] = useState<boolean>(() =>
     getSavedCardGradients(activeUser?.uuid)
   );
+  const [visorAmbientGlow, setVisorAmbientGlow] = useState<boolean>(() =>
+    getSavedVisorAmbientGlow()
+  );
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
+  const [biblesPage, setBiblesPage] = useState(1);
+  const [biblesPageSize, setBiblesPageSize] = useState(10);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersPageSize, setUsersPageSize] = useState(10);
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
   const [mediaUsage, setMediaUsage] = useState<[string, number]>(["", 0]);
   const [systemParams, setSystemParams] = useState<SystemParameter[]>([]);
@@ -651,6 +661,8 @@ export const SettingsWorkspace: React.FC = () => {
                     setCardGradients(true);
                     applyCardGradients(true, activeUser?.uuid);
                     if (activeUser?.isChurchAccount) saveChurchDefaultCardGradients(true);
+                    setVisorAmbientGlow(true);
+                    saveVisorAmbientGlow(true);
                     setSlideTransition("fade");
                     const next = { ...preferences, liveBarStyle: "blue_glass" as const };
                     setPreferences(next);
@@ -927,6 +939,21 @@ export const SettingsWorkspace: React.FC = () => {
                           if (activeUser?.isChurchAccount) {
                             saveChurchDefaultCardGradients(checked);
                           }
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium">Modo ambiente (resplandor) en visor interno</div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Proyecta un resplandor suave detrás del visor local usando el color o fondo activo del módulo (estilo YouTube).
+                        </p>
+                      </div>
+                      <Switch
+                        checked={visorAmbientGlow}
+                        onCheckedChange={(checked) => {
+                          setVisorAmbientGlow(checked);
+                          saveVisorAmbientGlow(checked);
                         }}
                       />
                     </div>
@@ -1465,13 +1492,22 @@ export const SettingsWorkspace: React.FC = () => {
                           onChange={(e) =>
                             setScreensaverLogo({
                               ...screensaverLogo,
-                              position: e.target.value as "center" | "bottom-right" | "top-left",
+                              position: e.target.value as
+                                | "none"
+                                | "center"
+                                | "top-left"
+                                | "top-right"
+                                | "bottom-left"
+                                | "bottom-right",
                             })
                           }
                         >
+                          <option value="none">No mostrar en visor externo</option>
                           <option value="center">Centrado</option>
-                          <option value="bottom-right">Esquina inferior derecha</option>
                           <option value="top-left">Esquina superior izquierda</option>
+                          <option value="top-right">Esquina superior derecha</option>
+                          <option value="bottom-left">Esquina inferior izquierda</option>
+                          <option value="bottom-right">Esquina inferior derecha</option>
                         </select>
                       )}
                       <label className="inline-flex">
@@ -1723,7 +1759,9 @@ export const SettingsWorkspace: React.FC = () => {
                       <div className="text-right">Acciones</div>
                     </div>
                     <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
-                      {users.map((u) => {
+                      {users
+                        .slice((usersPage - 1) * usersPageSize, usersPage * usersPageSize)
+                        .map((u) => {
                         const initials = (u.displayName || u.username || "?")
                           .trim()
                           .split(/\s+/)
@@ -1810,6 +1848,16 @@ export const SettingsWorkspace: React.FC = () => {
                           </div>
                         );
                       })}
+                    </div>
+                    <div className="border-t border-border/60 bg-muted/15">
+                      <TablePagination
+                        totalItems={users.length}
+                        page={usersPage}
+                        pageSize={usersPageSize}
+                        onPageChange={setUsersPage}
+                        onPageSizeChange={setUsersPageSize}
+                        pageSizeOptions={[5, 10, 20, 50]}
+                      />
                     </div>
                   </div>
                 </section>
@@ -2169,7 +2217,9 @@ export const SettingsWorkspace: React.FC = () => {
                           description="Importa una Biblia en formato JSON para indexarla offline."
                         />
                       ) : (
-                        bibles.map((b) => (
+                        bibles
+                          .slice((biblesPage - 1) * biblesPageSize, biblesPage * biblesPageSize)
+                          .map((b) => (
                           <div key={b.code} className="px-4 py-3 grid grid-cols-[1fr_130px_110px_88px] items-center gap-2 hover:bg-accent/40 transition-colors">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -2270,6 +2320,16 @@ export const SettingsWorkspace: React.FC = () => {
                           </div>
                         ))
                       )}
+                    </div>
+                    <div className="border-t border-border/60 bg-muted/15">
+                      <TablePagination
+                        totalItems={bibles.length}
+                        page={biblesPage}
+                        pageSize={biblesPageSize}
+                        onPageChange={setBiblesPage}
+                        onPageSizeChange={setBiblesPageSize}
+                        pageSizeOptions={[5, 10, 20, 50]}
+                      />
                     </div>
                   </div>
                 </section>

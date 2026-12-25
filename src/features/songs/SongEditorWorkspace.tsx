@@ -60,7 +60,7 @@ import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
-import { Button } from "@/components/ui/button";
+import { Button, RoundIconButton } from "@/components/ui/button";
 import {
   Accordion,
   AccordionContent,
@@ -236,7 +236,35 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     }
   }, [baseSeed, languageUuid, defaultSpanishUuid]);
   const [toneId, setToneId] = useState(baseSeed?.toneId ? String(baseSeed.toneId) : "");
-  const [isMix, setIsMix] = useState(baseSeed?.isMix ?? false);
+  const isMix = useMemo(() => {
+    const selectedType = songTypes.find((t) => t.uuid === songTypeUuid);
+    const norm = (selectedType?.name ?? "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    return (
+      norm === "mix" ||
+      norm.startsWith("mix ") ||
+      norm.includes("popurri") ||
+      norm.includes("medley")
+    );
+  }, [songTypes, songTypeUuid]);
+
+  // If editing a legacy Mix song that had no songTypeUuid assigned, auto-select the "Mix" type
+  useEffect(() => {
+    if (baseSeed?.isMix && !songTypeUuid && songTypes.length > 0) {
+      const mixType = songTypes.find((t) => {
+        const norm = t.name
+          .trim()
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        return norm === "mix" || norm.startsWith("mix ") || norm.includes("popurri");
+      });
+      if (mixType) setSongTypeUuid(mixType.uuid);
+    }
+  }, [baseSeed?.isMix, songTypeUuid, songTypes]);
   const [isDraft, setIsDraft] = useState(initialSong?.isDraft ?? false);
   const [publicDomain, setPublicDomain] = useState(baseSeed?.publicDomain ?? false);
   const [copyright, setCopyright] = useState(baseSeed?.copyright ?? "");
@@ -1205,41 +1233,53 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
         title={initialSong ? "Editar Canción" : "Nueva Canción"}
         subtitle={`${title.trim() || "Sin título"} • ${slides.length} ${slides.length === 1 ? "diapositiva" : "diapositivas"}${isMix ? " • Mix" : ""}`}
         action={
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {isAdmin && webLyricsSearchEnabled && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => setWebSearchOpen(true)}
-              >
-                <Globe className="h-3.5 w-3.5" />
-                Buscar en la web
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <RoundIconButton
+                    aria-label="Buscar letra en la web"
+                    onClick={() => setWebSearchOpen(true)}
+                  >
+                    <Globe className="h-4 w-4" />
+                  </RoundIconButton>
+                </TooltipTrigger>
+                <TooltipContent>Buscar letra en la web</TooltipContent>
+              </Tooltip>
             )}
             {initialSong && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => setHistoryOpen(true)}
-              >
-                <History className="h-3.5 w-3.5" />
-                Historial
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <RoundIconButton
+                    aria-label="Historial de versiones"
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <History className="h-4 w-4" />
+                  </RoundIconButton>
+                </TooltipTrigger>
+                <TooltipContent>Historial de cambios</TooltipContent>
+              </Tooltip>
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 text-xs"
-              onClick={() => setShowLivePreview((v) => !v)}
-            >
-              {showLivePreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              {showLivePreview ? "Ocultar vista previa" : "Ver vista previa"}
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <RoundIconButton
+                  active={showLivePreview}
+                  tone="primary"
+                  aria-label={showLivePreview ? "Ocultar vista previa" : "Ver vista previa"}
+                  onClick={() => setShowLivePreview((v) => !v)}
+                >
+                  {showLivePreview ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </RoundIconButton>
+              </TooltipTrigger>
+              <TooltipContent>
+                {showLivePreview ? "Ocultar vista previa" : "Ver vista previa"}
+              </TooltipContent>
+            </Tooltip>
+            <div className="h-5 w-px bg-border/80 mx-0.5 shrink-0" />
             <Button
               type="button"
               size="sm"
@@ -1252,16 +1292,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                <RoundIconButton
                   aria-label="Volver al visor"
                   onClick={() => requestLeave(onCancel)}
                 >
                   <X className="h-4 w-4" />
-                </Button>
+                </RoundIconButton>
               </TooltipTrigger>
               <TooltipContent>Volver al visor</TooltipContent>
             </Tooltip>
@@ -1679,26 +1715,30 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 )}
 
                 <div className="ml-auto flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs"
-                    onClick={() => handleDuplicateSlide(safeActiveIdx)}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    Duplicar
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
-                    onClick={() => handleRemoveSlide(safeActiveIdx)}
-                    title="Eliminar diapositiva"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <RoundIconButton
+                        aria-label="Duplicar diapositiva"
+                        onClick={() => handleDuplicateSlide(safeActiveIdx)}
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </RoundIconButton>
+                    </TooltipTrigger>
+                    <TooltipContent>Duplicar diapositiva</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <RoundIconButton
+                        tone="destructive"
+                        aria-label="Eliminar diapositiva"
+                        className="text-destructive hover:text-destructive hover:bg-destructive/15"
+                        onClick={() => handleRemoveSlide(safeActiveIdx)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </RoundIconButton>
+                    </TooltipTrigger>
+                    <TooltipContent>Eliminar diapositiva</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
 
@@ -1953,6 +1993,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           <div className="flex-1 min-h-0 overflow-y-auto p-3">
             {inspectorTab === "general" ? (
               <Accordion
+                key="inspector-general"
                 type="multiple"
                 defaultValue={initialVersionOf ? ["basic", "version"] : ["basic"]}
                 className="space-y-2"
@@ -2356,42 +2397,34 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   </AccordionContent>
                 </AccordionItem>
 
-                {/* 5. ADVANCED OPTIONS (Mix, Draft — collapsed by default) */}
+                {/* 5. ADVANCED OPTIONS (Draft — collapsed by default; Mix is driven by Tipo = Mix) */}
                 <AccordionItem value="options">
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <SlidersHorizontal className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Opciones (Mix / Borrador)</span>
-                      {(isMix || isDraft) && (
+                      <span className="truncate">Estado de publicación</span>
+                      {isDraft && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
-                          {[isMix ? "Mix" : null, isDraft ? "Borrador" : null]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          Borrador
                         </span>
                       )}
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="space-y-2.5">
-                    <label className="flex items-center justify-between text-xs cursor-pointer">
+                    <label className="flex items-center justify-between w-full text-xs cursor-pointer">
                       <div>
-                        <div className="font-medium">Es Mix / Popurrí</div>
+                        <div className="font-medium">Guardar como Borrador</div>
                         <div className="text-[10.5px] text-muted-foreground">
-                          Combina varias canciones en una sola presentación
+                          Oculta la canción de la búsqueda principal hasta terminarla
                         </div>
                       </div>
-                      <Switch checked={isMix} onCheckedChange={setIsMix} />
+                      <Switch checked={isDraft} onCheckedChange={setIsDraft} />
                     </label>
-                    <div className="border-t border-border/50 pt-2.5 flex items-center justify-between gap-3">
-                      <label className="flex items-center justify-between w-full text-xs cursor-pointer">
-                        <span>Guardar como Borrador</span>
-                        <Switch checked={isDraft} onCheckedChange={setIsDraft} />
-                      </label>
-                    </div>
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
             ) : (
-              <Accordion type="multiple" defaultValue={[]} className="space-y-2">
+              <Accordion key="inspector-sources" type="multiple" defaultValue={[]} className="space-y-2">
                 {/* 1. DYNAMIC SOURCES (collapsed by default) */}
                 <AccordionItem value="song_sources">
                   <AccordionTrigger>

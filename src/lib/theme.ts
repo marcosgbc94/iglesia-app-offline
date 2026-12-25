@@ -139,6 +139,7 @@ const LIVE_BAR_GLASS_STORAGE_KEY = "himnario.liveBarGlass";
 const LIVE_BAR_DOCK_STORAGE_KEY = "himnario.liveBarDock";
 const CARD_GRADIENTS_STORAGE_KEY = "himnario.cardGradients";
 const CARD_GRADIENTS_CHURCH_KEY = "himnario.cardGradients.churchDefault";
+const VISOR_AMBIENT_GLOW_STORAGE_KEY = "himnario.visorAmbientGlow";
 const NAV_SOLID_STORAGE_KEY = "himnario.navSolidBackground";
 const SLIDE_TRANSITION_STORAGE_KEY = "himnario.slideTransition";
 
@@ -217,6 +218,22 @@ export function saveNavSolidBackground(enabled: boolean): void {
     localStorage.setItem(NAV_SOLID_STORAGE_KEY, String(enabled));
   } catch {}
   window.dispatchEvent(new CustomEvent("himnario:nav-solid-changed", { detail: enabled }));
+}
+
+export function getSavedVisorAmbientGlow(): boolean {
+  try {
+    const raw = localStorage.getItem(VISOR_AMBIENT_GLOW_STORAGE_KEY);
+    return raw === null ? true : raw === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function saveVisorAmbientGlow(enabled: boolean): void {
+  try {
+    localStorage.setItem(VISOR_AMBIENT_GLOW_STORAGE_KEY, String(enabled));
+  } catch {}
+  window.dispatchEvent(new CustomEvent("himnario:visor-ambient-glow-changed", { detail: enabled }));
 }
 
 export function getSavedCardGradients(userUuid?: string | null): boolean {

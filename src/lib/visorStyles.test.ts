@@ -4,6 +4,7 @@ import {
   applyModuleStyleToPreferences,
   buildExportedStylesBundle,
   parseAndApplyImportedStylesBundle,
+  resetModuleStyleInPreferences,
   resolveModuleStyle,
 } from "./visorStyles";
 import type { ProjectorPreferences } from "@/types/models";
@@ -138,5 +139,132 @@ describe("visorStyles export/import JSON bundle", () => {
     expect(style.backgroundBlur).toBe(30);
     expect(style.backgroundType).toBe("solid");
     expect(style.backgroundPath).toBeNull();
+  });
+
+  it("isolates module × visor profiles and resets only the targeted visor", () => {
+    let prefs = applyModuleStyleToPreferences(BASE_PREFS, "hymnal", "projector", {
+      backgroundColor: "#123456",
+      fontSize: 70,
+    });
+    prefs = applyModuleStyleToPreferences(prefs, "hymnal", "internal", {
+      backgroundColor: "#654321",
+      fontSize: 44,
+    });
+    prefs = applyModuleStyleToPreferences(prefs, "bible", "projector", {
+      backgroundColor: "#111122",
+      fontSize: 50,
+    });
+
+    // Reset ONLY hymnal internal; hymnal projector and bible projector must stay untouched
+    const afterReset = resetModuleStyleInPreferences(prefs, "hymnal", "internal");
+    expect(resolveModuleStyle(afterReset, "hymnal", "internal").backgroundColor).toBe("#090d16");
+    expect(resolveModuleStyle(afterReset, "hymnal", "projector").backgroundColor).toBe("#123456");
+    expect(resolveModuleStyle(afterReset, "hymnal", "projector").fontSize).toBe(70);
+    expect(resolveModuleStyle(afterReset, "bible", "projector").backgroundColor).toBe("#111122");
+  });
+
+  it("prevents video paths from leaking into image mode and vice versa", () => {
+    let prefs = applyModuleStyleToPreferences(BASE_PREFS, "screensaver", "projector", {
+      backgroundType: "video",
+      backgroundPath: "/backgrounds/aguas.mp4",
+    });
+    expect(resolveModuleStyle(prefs, "screensaver", "projector").backgroundPath).toBe(
+      "/backgrounds/aguas.mp4"
+    );
+
+    // Switching to image without supplying a new image path must strip the .mp4 path
+    prefs = applyModuleStyleToPreferences(prefs, "screensaver", "projector", {
+      backgroundType: "image",
+    });
+    expect(resolveModuleStyle(prefs, "screensaver", "projector").backgroundPath).toBeNull();
+
+    // And switching from image to video must strip .jpg paths
+    prefs = applyModuleStyleToPreferences(prefs, "screensaver", "projector", {
+      backgroundType: "image",
+      backgroundPath: "/backgrounds/images/amanecer.jpg",
+    });
+    prefs = applyModuleStyleToPreferences(prefs, "screensaver", "projector", {
+      backgroundType: "video",
+    });
+    expect(resolveModuleStyle(prefs, "screensaver", "projector").backgroundPath).toBeNull();
+  });
+
+  it("exports and imports screensaver permanent title/subtitle, lineHeight, widget bg, crossfade, and Mea Culpa", () => {
+    const prefs = applyModuleStyleToPreferences(BASE_PREFS, "screensaver", "projector", {
+      backgroundType: "video",
+      backgroundPath: "/backgrounds/viento.mp4",
+      backgroundVideoCrossfade: false,
+      screensaverTextEnabled: true,
+      screensaverTextHideOnCountdown: true,
+      screensaverText: "Bienvenidos",
+      screensaverTextFontFamily: "Mea Culpa",
+      screensaverTextFontSize: 72,
+      screensaverTextLineHeight: 1.45,
+      screensaverTextGradientEnabled: true,
+      screensaverTextGradientEndColor: "#f472b6",
+      screensaverTextGradientAngle: 135,
+      screensaverTextCurve: 42,
+      screensaverTextRotation: -12,
+      screensaverTextBgEnabled: true,
+      screensaverTextPosX: 25,
+      screensaverTextPosY: 30,
+      screensaverSubtitleEnabled: true,
+      screensaverSubtitle: "Culto 11:00 hrs",
+      screensaverSubtitleFontFamily: "Lora",
+      screensaverSubtitleFontSize: 34,
+      screensaverSubtitleLineHeight: 1.6,
+      screensaverSubtitleGradientEnabled: true,
+      screensaverSubtitleGradientEndColor: "#38bdf8",
+      screensaverSubtitleGradientAngle: 45,
+      screensaverSubtitleCurve: -25,
+      screensaverSubtitleBgEnabled: true,
+      screensaverSubtitlePosX: 75,
+      screensaverSubtitlePosY: 80,
+      screensaverImageEnabled: true,
+      screensaverImagePath: "/backgrounds/images/amanecer.jpg",
+      screensaverImageSize: 30,
+      screensaverImageOpacity: 85,
+      screensaverImagePosX: 20,
+      screensaverImagePosY: 22,
+    });
+
+    const bundle = buildExportedStylesBundle(prefs);
+    const imported = parseAndApplyImportedStylesBundle(JSON.stringify(bundle), BASE_PREFS);
+    const s = resolveModuleStyle(imported.nextPreferences, "screensaver", "projector");
+
+    expect(s.backgroundPath).toBe("/backgrounds/viento.mp4");
+    expect(s.backgroundVideoCrossfade).toBe(false);
+    expect(s.screensaverTextEnabled).toBe(true);
+    expect(s.screensaverTextHideOnCountdown).toBe(true);
+    expect(s.screensaverText).toBe("Bienvenidos");
+    expect(s.screensaverTextFontFamily).toBe("Mea Culpa");
+    expect(s.screensaverTextFontSize).toBe(72);
+    expect(s.screensaverTextLineHeight).toBe(1.45);
+    expect(s.screensaverTextGradientEnabled).toBe(true);
+    expect(s.screensaverTextGradientEndColor).toBe("#f472b6");
+    expect(s.screensaverTextGradientAngle).toBe(135);
+    expect(s.screensaverTextCurve).toBe(42);
+    expect(s.screensaverTextRotation).toBe(-12);
+    expect(s.screensaverTextBgEnabled).toBe(true);
+    expect(s.screensaverTextPosX).toBe(25);
+    expect(s.screensaverTextPosY).toBe(30);
+    expect(s.screensaverSubtitleEnabled).toBe(true);
+    expect(s.screensaverSubtitle).toBe("Culto 11:00 hrs");
+    expect(s.screensaverSubtitleFontFamily).toBe("Lora");
+    expect(s.screensaverSubtitleFontSize).toBe(34);
+    expect(s.screensaverSubtitleLineHeight).toBe(1.6);
+    expect(s.screensaverSubtitleGradientEnabled).toBe(true);
+    expect(s.screensaverSubtitleGradientEndColor).toBe("#38bdf8");
+    expect(s.screensaverSubtitleGradientAngle).toBe(45);
+    expect(s.screensaverSubtitleCurve).toBe(-25);
+    expect(s.screensaverSubtitleBgEnabled).toBe(true);
+    expect(s.screensaverSubtitlePosX).toBe(75);
+    expect(s.screensaverSubtitlePosY).toBe(80);
+    expect(s.screensaverImageEnabled).toBe(true);
+    expect(s.screensaverImagePath).toBe("/backgrounds/images/amanecer.jpg");
+    expect(s.screensaverImageSize).toBe(30);
+    expect(s.screensaverImageOpacity).toBe(85);
+    expect(s.screensaverImagePosX).toBe(20);
+    expect(s.screensaverImagePosY).toBe(22);
   });
 });

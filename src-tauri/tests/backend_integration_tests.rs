@@ -101,21 +101,43 @@ fn test_auth_roles_permissions_and_recovery() {
 
     // Weak passwords are rejected across endpoints
     assert!(matches!(
-        auth_service::set_church_account_password(&conn, &setup.admin_user, Some("1234")),
+        auth_service::set_church_account_password(
+            &conn,
+            &setup.admin_user,
+            "secret-admin-pass",
+            Some("1234")
+        ),
         Err(AppError::Validation(_))
     ));
     assert!(matches!(
-        auth_service::set_church_account_password(&conn, &setup.admin_user, Some("iglesia")),
+        auth_service::set_church_account_password(
+            &conn,
+            &setup.admin_user,
+            "secret-admin-pass",
+            Some("iglesia")
+        ),
         Err(AppError::Validation(_))
     ));
 
     // Admin sets password on "Mi Iglesia" -> passwordless login now fails
-    auth_service::set_church_account_password(&conn, &setup.admin_user, Some("iglesia123")).unwrap();
+    auth_service::set_church_account_password(
+        &conn,
+        &setup.admin_user,
+        "secret-admin-pass",
+        Some("iglesia123"),
+    )
+    .unwrap();
     assert!(auth_service::authenticate_user(&conn, &setup.church_account.uuid, None).is_err());
     assert!(auth_service::authenticate_user(&conn, &setup.church_account.uuid, Some("iglesia123")).is_ok());
 
     // Admin removes password on "Mi Iglesia" -> passwordless login works again
-    auth_service::set_church_account_password(&conn, &setup.admin_user, None).unwrap();
+    auth_service::set_church_account_password(
+        &conn,
+        &setup.admin_user,
+        "secret-admin-pass",
+        None,
+    )
+    .unwrap();
     assert!(auth_service::authenticate_user(&conn, &setup.church_account.uuid, None).is_ok());
 
     // Offline recovery code resets Admin password
@@ -137,9 +159,16 @@ fn test_auth_roles_permissions_and_recovery() {
         uuid: None,
         code: Some("H001".into()),
         title: "Sublime Gracia".into(),
+        alt_title: None,
         song_type_uuid: None,
+        music_genre_uuid: None,
         language_uuid: None,
         tone_id: Some(8),
+        year: None,
+        album: None,
+        version_label: None,
+        version_group_uuid: None,
+        linked_version_song_uuid: None,
         number: Some("1".into()),
         page: Some("10".into()),
         notes: None,
@@ -172,13 +201,13 @@ fn test_auth_roles_permissions_and_recovery() {
         Err(AppError::Forbidden(_))
     ));
     assert!(matches!(
-        catalog_service::save_song_type(&conn, &viewer, None, "Test", true),
+        catalog_service::save_song_type(&conn, &viewer, None, "Test", None, true),
         Err(AppError::Forbidden(_))
     ));
 
     // Editor CAN create songs, Song Types, and Languages, but CANNOT import Bibles
     let created = song_service::upsert_song(&conn, &editor, sample_song).unwrap();
-    assert!(catalog_service::save_song_type(&conn, &editor, None, "Especial", true).is_ok());
+    assert!(catalog_service::save_song_type(&conn, &editor, None, "Especial", None, true).is_ok());
     assert!(catalog_service::save_language(&conn, &editor, None, "Mapudungun", true).is_ok());
 
     let tmp = TempDir::new().unwrap();
@@ -196,6 +225,7 @@ fn test_auth_roles_permissions_and_recovery() {
         SongFilter {
             query: None,
             song_type_uuid: None,
+            music_genre_uuid: None,
             language_uuid: None,
             tone_id: None,
             tag_uuid: None,
@@ -215,6 +245,7 @@ fn test_auth_roles_permissions_and_recovery() {
         SongFilter {
             query: Some("gracia del senor".into()),
             song_type_uuid: None,
+            music_genre_uuid: None,
             language_uuid: None,
             tone_id: None,
             tag_uuid: None,
@@ -234,6 +265,7 @@ fn test_auth_roles_permissions_and_recovery() {
         SongFilter {
             query: Some("blime".into()),
             song_type_uuid: None,
+            music_genre_uuid: None,
             language_uuid: None,
             tone_id: None,
             tag_uuid: None,
@@ -358,9 +390,16 @@ fn test_local_media_security_and_video_never_cloud_synced() {
             uuid: None,
             code: None,
             title: "¡Alabaré al Señor!".into(),
+            alt_title: None,
             song_type_uuid: None,
+            music_genre_uuid: None,
             language_uuid: None,
             tone_id: None,
+            year: None,
+            album: None,
+            version_label: None,
+            version_group_uuid: None,
+            linked_version_song_uuid: None,
             number: None,
             page: None,
             notes: None,

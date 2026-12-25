@@ -527,16 +527,19 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
           </div>
         </CardHeader>
 
-        {/* Table Column Headers */}
-        <div className="grid grid-cols-[1fr_100px_140px_90px] items-center px-5 py-2.5 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0">
-          <div>Nombre</div>
-          <div className="text-center">Canciones</div>
-          <div className="text-center">Estado</div>
-          <div className="text-right">Acciones</div>
-        </div>
+        {/* Rounded Table Container (matches Settings tables) */}
+        <div className="px-5 pb-5 pt-2 flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
+            {/* Table Column Headers */}
+            <div className="surface-table-header grid grid-cols-[1fr_100px_140px_90px] items-center">
+              <div>Nombre</div>
+              <div className="text-center">Canciones</div>
+              <div className="text-center">Estado</div>
+              <div className="text-right">Acciones</div>
+            </div>
 
-        {/* Scrollable Table Body */}
-        <div className="flex-1 overflow-y-auto divide-y divide-border/60">
+            {/* Scrollable Table Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
           {paginatedItems.length === 0 ? (
             <EmptyState
               icon={
@@ -724,14 +727,18 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
           )}
         </div>
 
-        {/* Pagination Footer */}
-        <TablePagination
-          totalItems={filteredItems.length}
-          page={page}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-        />
+            {/* Pagination Footer */}
+            <div className="border-t border-border/60 bg-muted/15">
+              <TablePagination
+                totalItems={filteredItems.length}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
+          </div>
+        </div>
       </Card>
       </div>
 

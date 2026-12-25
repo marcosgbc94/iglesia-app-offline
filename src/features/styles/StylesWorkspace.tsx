@@ -10,6 +10,7 @@ import {
   Film,
   FolderOpen,
   Image as ImageIcon,
+  Info,
   LayoutGrid,
   Monitor,
   Music,
@@ -43,6 +44,8 @@ import {
   encodeGradientPath,
   getAllowedBackgroundModes,
   getAllowedTargetsForModule,
+  isImageAssetPath,
+  isVideoAssetPath,
   parseAndApplyImportedStylesBundle,
   resetModuleStyleInPreferences,
   resolveModuleStyle,
@@ -56,9 +59,11 @@ import {
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
+import { runWithLoading } from "@/stores/useLoadingStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
 import { StageCanvas } from "@/features/stage/StageCanvas";
+import { ScreensaverOverlaysPanel } from "@/features/styles/ScreensaverOverlaysPanel";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { openContextMenu } from "@/components/ui/context-menu";
@@ -212,7 +217,8 @@ const BG_MODE_META: Record<
 };
 
 export const StylesWorkspace: React.FC = () => {
-  const { stylesInitialModule, stylesInitialTarget } = useAppStore();
+  const { activeUser, stylesInitialModule, stylesInitialTarget, openSettingsSection } = useAppStore();
+  const isAdmin = activeUser?.role === "Administrator";
   const {
     preferences,
     setPreferences,
@@ -223,6 +229,7 @@ export const StylesWorkspace: React.FC = () => {
     maxLinesPerSlide,
     slideTransition,
     setSlideTransition,
+    screensaverLogo,
   } = useProjectionStore();
   const [module, setModule] = useState<StyleModule>(stylesInitialModule);
   const [target, setTarget] = useState<VisorTarget>(stylesInitialTarget);
@@ -246,6 +253,8 @@ export const StylesWorkspace: React.FC = () => {
   const [themeFormText, setThemeFormText] = useState("#ffffff");
   const [themeFormAccent, setThemeFormAccent] = useState("#f59e0b");
   const [savingStyle, setSavingStyle] = useState(false);
+  const savingStyleRef = useRef(false);
+  const reopenManageAfterThemeRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const clock = useMemo(
     () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -255,6 +264,18 @@ export const StylesWorkspace: React.FC = () => {
   useEffect(() => {
     void loadCustomStyles();
   }, [loadCustomStyles]);
+
+  // Flush any pending debounced preference save on unmount so slider edits are never lost
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        const latest = useProjectionStore.getState().preferences;
+        void api.savePreferences(latest, false).catch(() => {});
+      }
+    };
+  }, []);
 
   const allowedTargets = useMemo(() => getAllowedTargetsForModule(module), [module]);
 
@@ -313,11 +334,13 @@ export const StylesWorkspace: React.FC = () => {
   );
 
   const matchedBuiltinPreset = allowedBuiltinThemes.find((p) =>
-    styleMatchesBuiltinTheme(currentStyle, p)
+    styleMatchesBuiltinTheme(currentStyle, p, { ignoreTextColors: module === "screensaver" })
   );
 
   const matchedCustomStyle = !matchedBuiltinPreset
-    ? allowedCustomThemes.find((s) => styleMatchesCustomPreset(currentStyle, s))
+    ? allowedCustomThemes.find((s) =>
+        styleMatchesCustomPreset(currentStyle, s, { ignoreTextColors: module === "screensaver" })
+      )
     : undefined;
 
   const activePresetId = matchedBuiltinPreset
@@ -412,6 +435,12 @@ export const StylesWorkspace: React.FC = () => {
     setThemeFormBlur(useCurrentStyle ? currentStyle.backgroundBlur : 0);
     setThemeFormText(useCurrentStyle ? currentStyle.textColor : "#ffffff");
     setThemeFormAccent(useCurrentStyle ? currentStyle.accentColor : "#f59e0b");
+    if (manageThemesOpen) {
+      reopenManageAfterThemeRef.current = true;
+      setManageThemesOpen(false);
+    } else {
+      reopenManageAfterThemeRef.current = false;
+    }
     setThemeDialogOpen(true);
   };
 
@@ -435,7 +464,22 @@ export const StylesWorkspace: React.FC = () => {
     setThemeFormBlur(theme.backgroundBlur);
     setThemeFormText(theme.textColor);
     setThemeFormAccent(theme.accentColor);
+    if (manageThemesOpen) {
+      reopenManageAfterThemeRef.current = true;
+      setManageThemesOpen(false);
+    } else {
+      reopenManageAfterThemeRef.current = false;
+    }
     setThemeDialogOpen(true);
+  };
+
+  const closeThemeDialog = () => {
+    setThemeDialogOpen(false);
+    setEditingThemeUuid(undefined);
+    if (reopenManageAfterThemeRef.current) {
+      reopenManageAfterThemeRef.current = false;
+      window.setTimeout(() => setManageThemesOpen(true), 0);
+    }
   };
 
   const handlePickThemeFormMedia = async (kind: "image" | "video") => {
@@ -465,8 +509,9 @@ export const StylesWorkspace: React.FC = () => {
     }
   };
 
-  const handleSaveCustomStyle = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveCustomStyle = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (savingStyleRef.current) return;
     const clean = themeFormName.trim();
     if (!clean) return;
     if (
@@ -489,6 +534,7 @@ export const StylesWorkspace: React.FC = () => {
           ? themeFormMediaPath
           : null;
 
+    savingStyleRef.current = true;
     setSavingStyle(true);
     try {
       const saved = await api.saveProjectorStyle({
@@ -522,9 +568,8 @@ export const StylesWorkspace: React.FC = () => {
       ) {
         applyCustomThemeToCurrent(saved);
       }
-      setThemeDialogOpen(false);
-      setEditingThemeUuid(undefined);
       setThemeFormName("");
+      closeThemeDialog();
       notifySuccess(
         editingThemeUuid ? "Tema actualizado" : "Tema guardado",
         `"${saved.name}" quedó disponible en tus temas.`
@@ -532,6 +577,7 @@ export const StylesWorkspace: React.FC = () => {
     } catch (err) {
       showErrorDialog("No se pudo guardar el tema", err);
     } finally {
+      savingStyleRef.current = false;
       setSavingStyle(false);
     }
   };
@@ -555,19 +601,35 @@ export const StylesWorkspace: React.FC = () => {
 
   const handleResetProfile = async () => {
     const moduleLabel = MODULE_META.find((m) => m.id === module)?.label ?? "";
+    const targetLabel = TARGET_META[effectiveTarget].label;
     const ok = await confirmAction({
-      title: `¿Restablecer ${moduleLabel}?`,
-      description: `Se restablecerán todos los visores de ${moduleLabel} al tema Noche predeterminado con todas las opciones desactivadas.`,
+      title: `¿Restablecer ${moduleLabel} · ${targetLabel}?`,
+      description: `Solo el perfil de ${moduleLabel} para ${targetLabel} volverá al tema Noche predeterminado. Los demás visores y módulos no se verán afectados.`,
       confirmLabel: "Restablecer",
     });
     if (!ok) return;
-    const latest = useProjectionStore.getState().preferences;
-    const next = resetModuleStyleInPreferences(latest, module);
-    persistPreferences(next, true);
-    notifySuccess(
-      "Estilo restablecido",
-      `Todos los visores de ${moduleLabel} volvieron al tema Noche.`
-    );
+    try {
+      await runWithLoading(
+        "Restableciendo estilo...",
+        async () => {
+          if (saveTimerRef.current) {
+            window.clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+          }
+          const latest = useProjectionStore.getState().preferences;
+          const next = resetModuleStyleInPreferences(latest, module, effectiveTarget);
+          setPreferences(next);
+          await api.savePreferences(next, false);
+        },
+        `${moduleLabel} · ${targetLabel}`
+      );
+      notifySuccess(
+        "Estilo restablecido",
+        `${moduleLabel} (${targetLabel}) volvió al tema Noche.`
+      );
+    } catch (err) {
+      showErrorDialog("Error al restablecer estilo", err);
+    }
   };
 
   const previewPayload: LiveProjectionPayload = useMemo(() => {
@@ -607,10 +669,12 @@ export const StylesWorkspace: React.FC = () => {
       songTone: isBible || isAlert ? null : "G",
       maxCharsPerLine,
       maxLinesPerSlide,
+      screensaverLogo,
       preferences,
     };
   }, [
     preferences,
+    screensaverLogo,
     module,
     currentStyle.enforceMaxCharsPerLine,
     currentStyle.splitLongSlides,
@@ -627,11 +691,17 @@ export const StylesWorkspace: React.FC = () => {
         filters: [{ name: "Estilos Himnario (.json)", extensions: ["json"] }],
       });
       if (typeof outPath !== "string" || !outPath) return;
-      const bundle = buildExportedStylesBundle(preferences, {
-        slideTransition,
-        customPresets: customStyles,
-      });
-      await writeTextFile(outPath, JSON.stringify(bundle, null, 2));
+      await runWithLoading(
+        "Exportando estilos...",
+        async () => {
+          const bundle = buildExportedStylesBundle(preferences, {
+            slideTransition,
+            customPresets: customStyles,
+          });
+          await writeTextFile(outPath, JSON.stringify(bundle, null, 2));
+        },
+        "Guardando archivo JSON de estilos."
+      );
       notifySuccess(
         "Estilos exportados",
         `Se exportaron los 10 perfiles (Himnario, Biblia, Alertas y Salvapantallas en todos los visores)${
@@ -664,27 +734,33 @@ export const StylesWorkspace: React.FC = () => {
       });
       if (!ok) return;
 
-      setPreferences(result.nextPreferences);
-      await api.savePreferences(result.nextPreferences, false);
+      await runWithLoading(
+        "Importando estilos...",
+        async () => {
+          setPreferences(result.nextPreferences);
+          await api.savePreferences(result.nextPreferences, false);
 
-      if (result.slideTransition) {
-        setSlideTransition(result.slideTransition);
-      }
-
-      if (result.customPresets.length > 0) {
-        const existingNames = new Set(customStyles.map((s) => s.name.trim().toLowerCase()));
-        let addedPresets = 0;
-        for (const preset of result.customPresets) {
-          if (!existingNames.has(preset.name.trim().toLowerCase())) {
-            await api.saveProjectorStyle(preset).catch(() => {});
-            existingNames.add(preset.name.trim().toLowerCase());
-            addedPresets += 1;
+          if (result.slideTransition) {
+            setSlideTransition(result.slideTransition);
           }
-        }
-        if (addedPresets > 0) {
-          await loadCustomStyles();
-        }
-      }
+
+          if (result.customPresets.length > 0) {
+            const existingNames = new Set(customStyles.map((s) => s.name.trim().toLowerCase()));
+            let addedPresets = 0;
+            for (const preset of result.customPresets) {
+              if (!existingNames.has(preset.name.trim().toLowerCase())) {
+                await api.saveProjectorStyle(preset).catch(() => {});
+                existingNames.add(preset.name.trim().toLowerCase());
+                addedPresets += 1;
+              }
+            }
+            if (addedPresets > 0) {
+              await loadCustomStyles(true);
+            }
+          }
+        },
+        "Aplicando perfiles y temas importados."
+      );
 
       notifySuccess(
         "Estilos importados",
@@ -843,7 +919,27 @@ export const StylesWorkspace: React.FC = () => {
             </Button>
           </CardHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 text-xs">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 text-xs space-y-3">
+            {screensaverLogo?.dataUrl && (
+              <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5 flex items-start gap-2.5 text-[11px] leading-snug">
+                <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1 text-muted-foreground">
+                  La posición del logo de la iglesia en el salvapantallas se cambia en{" "}
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => openSettingsSection("church")}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      Configuración → Mi Iglesia
+                    </button>
+                  ) : (
+                    <strong className="text-foreground">Configuración → Mi Iglesia</strong>
+                  )}
+                  .
+                </div>
+              </div>
+            )}
             <Accordion type="multiple" defaultValue={[]}>
               {/* 1. FONDO Y TEMAS (Tipo de fondo -> Temas de ese tipo -> Ajustes y colores) */}
               <AccordionItem value="background">
@@ -862,7 +958,34 @@ export const StylesWorkspace: React.FC = () => {
                         <button
                           key={mode}
                           type="button"
-                          onClick={() => updateCurrentStyle({ backgroundType: mode }, true)}
+                          onClick={() => {
+                            if (mode === "image") {
+                              const nextPath =
+                                currentStyle.backgroundPath &&
+                                !isVideoAssetPath(currentStyle.backgroundPath)
+                                  ? currentStyle.backgroundPath
+                                  : BUILTIN_BACKGROUND_IMAGES[0].path;
+                              updateCurrentStyle(
+                                { backgroundType: "image", backgroundPath: nextPath },
+                                true
+                              );
+                            } else if (mode === "video") {
+                              const nextPath =
+                                currentStyle.backgroundPath &&
+                                !isImageAssetPath(currentStyle.backgroundPath)
+                                  ? currentStyle.backgroundPath
+                                  : BUILTIN_BACKGROUND_VIDEOS[0].path;
+                              updateCurrentStyle(
+                                { backgroundType: "video", backgroundPath: nextPath },
+                                true
+                              );
+                            } else {
+                              updateCurrentStyle(
+                                { backgroundType: mode, backgroundPath: null },
+                                true
+                              );
+                            }
+                          }}
                           className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[10.5px] font-medium transition-colors ${
                             active
                               ? "bg-primary text-primary-foreground shadow-sm"
@@ -1163,6 +1286,23 @@ export const StylesWorkspace: React.FC = () => {
                           />
                         </div>
                       </div>
+
+                      {currentStyle.backgroundType === "video" && (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/70 px-3 py-2">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium">Transición suave entre loops</div>
+                            <p className="text-[10.5px] text-muted-foreground">
+                              Aplica un fundido cruzado al reiniciar videos cortos.
+                            </p>
+                          </div>
+                          <Switch
+                            checked={currentStyle.backgroundVideoCrossfade !== false}
+                            onCheckedChange={(checked) =>
+                              updateCurrentStyle({ backgroundVideoCrossfade: checked }, true)
+                            }
+                          />
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1230,6 +1370,14 @@ export const StylesWorkspace: React.FC = () => {
                   )}
                 </AccordionContent>
               </AccordionItem>
+
+              {/* PERMANENT SCREENSAVER OVERLAYS: Title, Subtitle & Floating Image (External Projector ONLY) */}
+              {isScreensaver && effectiveTarget === "projector" && (
+                <ScreensaverOverlaysPanel
+                  currentStyle={currentStyle}
+                  updateCurrentStyle={updateCurrentStyle}
+                />
+              )}
 
               {/* 2 & 3: TYPOGRAPHY & WRAPPING (Hidden when Screensaver is selected) */}
               {!isScreensaver && (
@@ -1888,7 +2036,9 @@ export const StylesWorkspace: React.FC = () => {
       {/* CREATE / EDIT THEME MODAL (Solid / Gradient / Image / Video) */}
       <Dialog
         open={themeDialogOpen}
-        onOpenChange={(open) => !savingStyle && setThemeDialogOpen(open)}
+        onOpenChange={(open) => {
+          if (!open && !savingStyle) closeThemeDialog();
+        }}
       >
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -1957,7 +2107,20 @@ export const StylesWorkspace: React.FC = () => {
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => setThemeFormBgType(mode)}
+                      onClick={() => {
+                        setThemeFormBgType(mode);
+                        if (mode === "image") {
+                          if (!themeFormMediaPath || isVideoAssetPath(themeFormMediaPath)) {
+                            setThemeFormMediaPath(BUILTIN_BACKGROUND_IMAGES[0].path);
+                          }
+                        } else if (mode === "video") {
+                          if (!themeFormMediaPath || isImageAssetPath(themeFormMediaPath)) {
+                            setThemeFormMediaPath(BUILTIN_BACKGROUND_VIDEOS[0].path);
+                          }
+                        } else {
+                          setThemeFormMediaPath(null);
+                        }
+                      }}
                       className={`flex-1 inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors ${
                         active
                           ? "bg-primary text-primary-foreground shadow-sm"
@@ -2092,38 +2255,44 @@ export const StylesWorkspace: React.FC = () => {
               </div>
             )}
 
-            {/* Colors */}
-            <div className="space-y-1.5">
-              <Label className="text-xs">Colores</Label>
-              <div className="grid grid-cols-3 gap-2">
-                {themeFormBgType === "solid" && (
-                  <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
-                    <RoundColorPicker
-                      value={themeFormBg}
-                      onChange={setThemeFormBg}
-                      title="Color de fondo"
-                    />
-                    <span className="text-[11px] font-medium truncate">Fondo</span>
-                  </label>
-                )}
-                <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
-                  <RoundColorPicker
-                    value={themeFormText}
-                    onChange={setThemeFormText}
-                    title="Color de texto"
-                  />
-                  <span className="text-[11px] font-medium truncate">Texto</span>
-                </label>
-                <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
-                  <RoundColorPicker
-                    value={themeFormAccent}
-                    onChange={setThemeFormAccent}
-                    title="Color de acento"
-                  />
-                  <span className="text-[11px] font-medium truncate">Acento</span>
-                </label>
+            {/* Colors (for Screensaver, only show solid background color if solid mode) */}
+            {(!isScreensaver || themeFormBgType === "solid") && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Colores</Label>
+                <div className={`grid gap-2 ${isScreensaver ? "grid-cols-1" : "grid-cols-3"}`}>
+                  {themeFormBgType === "solid" && (
+                    <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+                      <RoundColorPicker
+                        value={themeFormBg}
+                        onChange={setThemeFormBg}
+                        title="Color de fondo"
+                      />
+                      <span className="text-[11px] font-medium truncate">Fondo</span>
+                    </label>
+                  )}
+                  {!isScreensaver && (
+                    <>
+                      <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+                        <RoundColorPicker
+                          value={themeFormText}
+                          onChange={setThemeFormText}
+                          title="Color de texto"
+                        />
+                        <span className="text-[11px] font-medium truncate">Texto</span>
+                      </label>
+                      <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+                        <RoundColorPicker
+                          value={themeFormAccent}
+                          onChange={setThemeFormAccent}
+                          title="Color de acento"
+                        />
+                        <span className="text-[11px] font-medium truncate">Acento</span>
+                      </label>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             <DialogFooter>
               <Button
@@ -2131,11 +2300,16 @@ export const StylesWorkspace: React.FC = () => {
                 variant="outline"
                 size="sm"
                 disabled={savingStyle}
-                onClick={() => setThemeDialogOpen(false)}
+                onClick={closeThemeDialog}
               >
                 Cancelar
               </Button>
-              <Button type="submit" size="sm" disabled={savingStyle || !themeFormName.trim()}>
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingStyle || !themeFormName.trim()}
+                onClick={() => void handleSaveCustomStyle()}
+              >
                 <Save className="h-3.5 w-3.5" />{" "}
                 {savingStyle
                   ? "Guardando..."

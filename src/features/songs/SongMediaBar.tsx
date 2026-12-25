@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
+  Bluetooth,
+  Cable,
   Film,
+  Headphones,
+  MonitorSpeaker,
   Music,
   Pause,
   Play,
   RotateCcw,
+  Speaker,
   Square,
   Trash2,
   Volume2,
@@ -15,10 +20,13 @@ import {
 import { api } from "@/lib/tauriApi";
 import { formatMediaTime } from "@/lib/mediaUrl";
 import { useProjectionStore } from "@/stores/useProjectionStore";
+import { formatShortcutKeys, useShortcutsStore } from "@/stores/useShortcutsStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
+import { ShortcutKbd } from "@/components/ui/kbd";
 import { Slider } from "@/components/ui/slider";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Song } from "@/types/models";
 
 interface SongMediaBarProps {
@@ -36,14 +44,70 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
     projectorOpen,
     playMediaOnAllVisors,
     mediaOverlay,
+    audioOutputInfo,
+    setAudioOutputInfo,
     setMediaOverlay,
     updateMediaOverlay,
     clearMediaOverlay,
   } = useProjectionStore();
+  const shortcuts = useShortcutsStore((s) => s.shortcuts);
 
   const audioMedia = song.localMedia.find((m) => m.mediaType === "audio") ?? null;
   const videoMedia = song.localMedia.find((m) => m.mediaType === "video") ?? null;
   const youtubeUrl = song.videoUrl?.trim() || null;
+
+  const refreshAudioOutput = () => {
+    void api
+      .getDefaultAudioOutput()
+      .then((info) => setAudioOutputInfo(info))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!audioMedia && !videoMedia && !youtubeUrl) return;
+    refreshAudioOutput();
+    const onDeviceChange = () => refreshAudioOutput();
+    navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
+    return () => {
+      navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
+    };
+  }, [song.uuid, Boolean(audioMedia), Boolean(videoMedia), Boolean(youtubeUrl)]);
+
+  const renderAudioOutputIcon = (kind?: string) => {
+    switch (kind) {
+      case "hdmi":
+        return <MonitorSpeaker className="h-3 w-3 text-sky-500 shrink-0" />;
+      case "bluetooth":
+        return <Bluetooth className="h-3 w-3 text-indigo-500 shrink-0" />;
+      case "headphones":
+        return <Headphones className="h-3 w-3 text-violet-500 shrink-0" />;
+      case "usb":
+        return <Cable className="h-3 w-3 text-amber-500 shrink-0" />;
+      default:
+        return <Speaker className="h-3 w-3 text-emerald-500 shrink-0" />;
+    }
+  };
+
+  const renderOutputBadge = () => {
+    if (!audioOutputInfo) return null;
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={refreshAudioOutput}
+            className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/80 hover:bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors max-w-[140px] shrink-0"
+          >
+            {renderAudioOutputIcon(audioOutputInfo.kind)}
+            <span className="truncate">{audioOutputInfo.name}</span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>
+          Salida de audio actual: {audioOutputInfo.name} (clic para actualizar)
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
 
   // Local audio player state (plays ONLY once in Operator window while slides remain active)
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -106,12 +170,157 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
   useEffect(() => {
     return () => {
       audioRef.current?.pause();
-      const activeOverlay = useProjectionStore.getState().mediaOverlay;
+      const st = useProjectionStore.getState();
+      if (st.songAudioState?.songUuid === song.uuid) {
+        st.setSongAudioState(null);
+      }
+      if (st.songVideoState?.songUuid === song.uuid) {
+        st.setSongVideoState(null);
+      }
+      const activeOverlay = st.mediaOverlay;
       if (activeOverlay && activeOverlay.songUuid === song.uuid) {
-        useProjectionStore.getState().clearMediaOverlay();
+        st.clearMediaOverlay();
       }
     };
   }, [song.uuid]);
+
+  // Publish compact audio state to bottom live bar (only when this song actually has audio)
+  const audioCurrentSec = Math.floor(audioCurrent);
+  const audioDurationSec = Math.floor(audioDuration);
+  useEffect(() => {
+    const setSongAudioState = useProjectionStore.getState().setSongAudioState;
+    if (!audioMedia || !audioSrc) {
+      if (useProjectionStore.getState().songAudioState?.songUuid === song.uuid) {
+        setSongAudioState(null);
+      }
+      return;
+    }
+    setSongAudioState({
+      songUuid: song.uuid,
+      songTitle: song.title,
+      filename: audioMedia.originalFilename,
+      playing: audioPlaying,
+      muted: audioMuted,
+      currentTime: audioCurrentSec,
+      duration: audioDurationSec,
+    });
+  }, [
+    song.uuid,
+    song.title,
+    audioMedia?.originalFilename,
+    audioSrc,
+    audioPlaying,
+    audioMuted,
+    audioCurrentSec,
+    audioDurationSec,
+  ]);
+
+  // Listen for independent audio transport commands from the bottom live bar pill
+  useEffect(() => {
+    const onAudioCmd = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      const el = audioRef.current;
+      if (!el || !audioSrc) return;
+      if (action === "toggle_play") {
+        if (el.paused) {
+          void el
+            .play()
+            .then(() => setAudioPlaying(true))
+            .catch((err) => showErrorDialog("No se pudo reproducir el audio", String(err)));
+        } else {
+          el.pause();
+          setAudioPlaying(false);
+        }
+      } else if (action === "toggle_mute") {
+        const next = !el.muted;
+        el.muted = next;
+        setAudioMuted(next);
+      } else if (action === "restart") {
+        el.currentTime = 0;
+        setAudioCurrent(0);
+      }
+    };
+    window.addEventListener("himnario:song-audio-cmd", onAudioCmd);
+    return () => window.removeEventListener("himnario:song-audio-cmd", onAudioCmd);
+  }, [audioSrc]);
+
+  const hasLocalVideoReady = Boolean(videoMedia && videoSrc);
+  const videoKind: "video" | "youtube" | null = hasLocalVideoReady
+    ? "video"
+    : youtubeUrl
+      ? "youtube"
+      : null;
+  const videoLabel = hasLocalVideoReady
+    ? videoMedia!.originalFilename
+    : youtubeUrl ?? "";
+  const isThisSongVideoOverlay = Boolean(
+    videoKind && mediaOverlay?.songUuid === song.uuid && mediaOverlay.kind === videoKind
+  );
+
+  // Publish compact video/YouTube state to bottom live bar (only when this song has video/YouTube)
+  useEffect(() => {
+    const setSongVideoState = useProjectionStore.getState().setSongVideoState;
+    if (!videoKind) {
+      if (useProjectionStore.getState().songVideoState?.songUuid === song.uuid) {
+        setSongVideoState(null);
+      }
+      return;
+    }
+    setSongVideoState({
+      songUuid: song.uuid,
+      kind: videoKind,
+      label: videoLabel,
+      active: isThisSongVideoOverlay,
+      playing: isThisSongVideoOverlay ? Boolean(mediaOverlay?.playing) : false,
+      muted: isThisSongVideoOverlay ? Boolean(mediaOverlay?.muted) : false,
+    });
+  }, [
+    song.uuid,
+    videoKind,
+    videoLabel,
+    isThisSongVideoOverlay,
+    mediaOverlay?.playing,
+    mediaOverlay?.muted,
+  ]);
+
+  // Listen for independent video/YouTube transport commands from the bottom live bar pill
+  useEffect(() => {
+    const onVideoCmd = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      if (!videoKind) return;
+      const st = useProjectionStore.getState();
+      const activeOv =
+        st.mediaOverlay?.songUuid === song.uuid && st.mediaOverlay.kind === videoKind
+          ? st.mediaOverlay
+          : null;
+
+      if (action === "toggle_play") {
+        if (activeOv) {
+          st.updateMediaOverlay({ playing: !activeOv.playing });
+        } else {
+          st.setMediaOverlay({
+            songUuid: song.uuid,
+            kind: videoKind,
+            url: videoKind === "video" ? videoSrc! : youtubeUrl!,
+            label: videoLabel,
+            playing: true,
+            muted: false,
+            volume: videoKind === "video" ? videoVolume : youtubeVolume,
+            currentTime: 0,
+            seekVersion: Date.now(),
+            playOnAllVisors: st.playMediaOnAllVisors,
+            externalProjectorOpen: st.projectorOpen,
+          });
+        }
+      } else if (action === "toggle_mute" && activeOv) {
+        st.updateMediaOverlay({ muted: !activeOv.muted });
+      } else if (action === "stop" && activeOv) {
+        st.clearMediaOverlay();
+      }
+    };
+    window.addEventListener("himnario:song-video-cmd", onVideoCmd);
+    return () => window.removeEventListener("himnario:song-video-cmd", onVideoCmd);
+  }, [song.uuid, videoKind, videoSrc, youtubeUrl, videoLabel, videoVolume, youtubeVolume]);
 
   if (!audioMedia && !videoMedia && !youtubeUrl) {
     return null;
@@ -131,6 +340,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
   const toggleAudioPlay = () => {
     const el = audioRef.current;
     if (!el || !audioSrc) return;
+    refreshAudioOutput();
     if (audioPlaying) {
       el.pause();
       setAudioPlaying(false);
@@ -196,6 +406,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
   const handleToggleVideoOverlay = () => {
     if (!videoMedia || !videoSrc) return;
+    refreshAudioOutput();
     if (isVideoOverlayActive && mediaOverlay) {
       updateMediaOverlay({ playing: !mediaOverlay.playing });
     } else {
@@ -274,22 +485,31 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       {/* AUDIO CONTROLS */}
       {audioMedia && (
         <div className="rounded-lg border border-border/80 bg-muted/35 px-3 py-2 flex items-center gap-2.5">
-          <Button
-            type="button"
-            size="icon"
-            variant={audioPlaying ? "default" : "outline"}
-            className="h-7 w-7 shrink-0"
-            onClick={toggleAudioPlay}
-            title={audioPlaying ? "Pausar audio" : "Reproducir audio de fondo"}
-          >
-            {audioPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon"
+                variant={audioPlaying ? "default" : "outline"}
+                className="h-7 w-7 shrink-0"
+                onClick={toggleAudioPlay}
+                title={`${audioPlaying ? "Pausar audio" : "Reproducir audio de fondo"} (${formatShortcutKeys(shortcuts.toggle_song_audio).join("+")})`}
+              >
+                {audioPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className="flex items-center gap-2">
+              <span>{audioPlaying ? "Pausar audio" : "Reproducir audio de fondo"}</span>
+              <ShortcutKbd combo={shortcuts.toggle_song_audio} />
+            </TooltipContent>
+          </Tooltip>
 
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="flex items-center gap-1.5 font-medium truncate">
+              <span className="flex items-center gap-1.5 font-medium truncate min-w-0">
                 <Music className="h-3 w-3 text-primary shrink-0" />
                 <span className="truncate">{audioMedia.originalFilename}</span>
+                {renderOutputBadge()}
               </span>
               <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
                 {formatMediaTime(audioCurrent)} / {formatMediaTime(audioDuration)}
@@ -347,31 +567,44 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       {videoMedia && (
         <div className="rounded-lg border border-border/80 bg-muted/35 px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Button
-              type="button"
-              size="icon"
-              variant={isVideoOverlayActive && mediaOverlay?.playing ? "default" : "outline"}
-              className="h-7 w-7 shrink-0"
-              onClick={handleToggleVideoOverlay}
-              title={
-                isVideoOverlayActive && mediaOverlay?.playing
-                  ? "Pausar video"
-                  : "Reproducir video en visor"
-              }
-            >
-              {isVideoOverlayActive && mediaOverlay?.playing ? (
-                <Pause className="h-3.5 w-3.5" />
-              ) : (
-                <Play className="h-3.5 w-3.5" />
-              )}
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={isVideoOverlayActive && mediaOverlay?.playing ? "default" : "outline"}
+                  className="h-7 w-7 shrink-0"
+                  onClick={handleToggleVideoOverlay}
+                  title={`${
+                    isVideoOverlayActive && mediaOverlay?.playing
+                      ? "Pausar video"
+                      : "Reproducir video en visor"
+                  } (${formatShortcutKeys(shortcuts.toggle_song_video).join("+")})`}
+                >
+                  {isVideoOverlayActive && mediaOverlay?.playing ? (
+                    <Pause className="h-3.5 w-3.5" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>
+                  {isVideoOverlayActive && mediaOverlay?.playing
+                    ? "Pausar video"
+                    : "Reproducir video en visor"}
+                </span>
+                <ShortcutKbd combo={shortcuts.toggle_song_video} />
+              </TooltipContent>
+            </Tooltip>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-[11px] font-medium">
                 <Film className="h-3 w-3 text-primary shrink-0" />
                 <span className="truncate">{videoMedia.originalFilename}</span>
               </div>
-              <div className="text-[10px] text-muted-foreground truncate">
-                Video local • {visorTargetHint}
+              <div className="text-[10px] text-muted-foreground truncate flex items-center gap-1.5">
+                <span className="truncate">Video local • {visorTargetHint}</span>
+                {renderOutputBadge()}
               </div>
             </div>
           </div>
@@ -469,31 +702,44 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       {youtubeUrl && (
         <div className="rounded-lg border border-border/80 bg-muted/35 px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Button
-              type="button"
-              size="icon"
-              variant={isYoutubeOverlayActive && mediaOverlay?.playing ? "default" : "outline"}
-              className="h-7 w-7 shrink-0"
-              onClick={handleToggleYoutubeOverlay}
-              title={
-                isYoutubeOverlayActive && mediaOverlay?.playing
-                  ? "Pausar YouTube"
-                  : "Reproducir YouTube en visor"
-              }
-            >
-              {isYoutubeOverlayActive && mediaOverlay?.playing ? (
-                <Pause className="h-3.5 w-3.5" />
-              ) : (
-                <Play className="h-3.5 w-3.5" />
-              )}
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={isYoutubeOverlayActive && mediaOverlay?.playing ? "default" : "outline"}
+                  className="h-7 w-7 shrink-0"
+                  onClick={handleToggleYoutubeOverlay}
+                  title={`${
+                    isYoutubeOverlayActive && mediaOverlay?.playing
+                      ? "Pausar YouTube"
+                      : "Reproducir YouTube en visor"
+                  } (${formatShortcutKeys(shortcuts.toggle_song_video).join("+")})`}
+                >
+                  {isYoutubeOverlayActive && mediaOverlay?.playing ? (
+                    <Pause className="h-3.5 w-3.5" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>
+                  {isYoutubeOverlayActive && mediaOverlay?.playing
+                    ? "Pausar YouTube"
+                    : "Reproducir YouTube en visor"}
+                </span>
+                <ShortcutKbd combo={shortcuts.toggle_song_video} />
+              </TooltipContent>
+            </Tooltip>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-[11px] font-medium">
                 <Youtube className="h-3.5 w-3.5 text-red-500 shrink-0" />
                 <span className="truncate">{youtubeUrl}</span>
               </div>
-              <div className="text-[10px] text-muted-foreground truncate">
-                YouTube • {visorTargetHint}
+              <div className="text-[10px] text-muted-foreground truncate flex items-center gap-1.5">
+                <span className="truncate">YouTube • {visorTargetHint}</span>
+                {renderOutputBadge()}
               </div>
             </div>
           </div>

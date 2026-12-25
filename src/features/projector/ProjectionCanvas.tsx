@@ -11,6 +11,333 @@ import {
 } from "@/lib/visorStyles";
 import type { LiveProjectionPayload } from "@/types/models";
 
+interface CrossfadeLoopVideoProps {
+  src: string;
+  blurPx: number;
+}
+
+/**
+ * Dual-video seamless crossfade looper for short ambient background videos.
+ * Only one video decodes frames normally; the standby video starts right before
+ * the active video ends so both smoothly crossfade instead of hard-jumping.
+ */
+export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blurPx }) => {
+  const videoARef = useRef<HTMLVideoElement | null>(null);
+  const videoBRef = useRef<HTMLVideoElement | null>(null);
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
+  const [fadeMs, setFadeMs] = useState<number>(1000);
+  const fadingRef = useRef(false);
+  const cleanupTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    fadingRef.current = false;
+    setActiveSlot(0);
+    if (cleanupTimerRef.current !== null) {
+      window.clearTimeout(cleanupTimerRef.current);
+      cleanupTimerRef.current = null;
+    }
+    const vA = videoARef.current;
+    const vB = videoBRef.current;
+    if (vB) {
+      vB.pause();
+      try {
+        vB.currentTime = 0;
+      } catch {
+        // ignore if metadata not loaded yet
+      }
+    }
+    if (vA) {
+      try {
+        vA.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      void vA.play().catch(() => {});
+    }
+    return () => {
+      if (cleanupTimerRef.current !== null) {
+        window.clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
+      }
+      if (vA) {
+        vA.pause();
+      }
+      if (vB) {
+        vB.pause();
+      }
+    };
+  }, [src]);
+
+  const triggerCrossfade = (fromSlot: 0 | 1, durationSec: number) => {
+    if (fadingRef.current) return;
+    const nextSlot: 0 | 1 = fromSlot === 0 ? 1 : 0;
+    const outgoing = fromSlot === 0 ? videoARef.current : videoBRef.current;
+    const incoming = nextSlot === 0 ? videoARef.current : videoBRef.current;
+    if (!incoming) return;
+
+    fadingRef.current = true;
+    const computedFadeSec = Math.min(1.2, Math.max(0.4, durationSec * 0.22));
+    const computedFadeMs = Math.round(computedFadeSec * 1000);
+    setFadeMs(computedFadeMs);
+
+    try {
+      incoming.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    void incoming.play().catch(() => {});
+    setActiveSlot(nextSlot);
+
+    if (cleanupTimerRef.current !== null) {
+      window.clearTimeout(cleanupTimerRef.current);
+    }
+    cleanupTimerRef.current = window.setTimeout(() => {
+      if (outgoing) {
+        outgoing.pause();
+        try {
+          outgoing.currentTime = 0;
+        } catch {
+          // ignore
+        }
+      }
+      fadingRef.current = false;
+      cleanupTimerRef.current = null;
+    }, computedFadeMs + 100);
+  };
+
+  const handleTimeUpdate = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (slot !== activeSlot || fadingRef.current) return;
+    const v = e.currentTarget;
+    const dur = v.duration;
+    if (!Number.isFinite(dur) || dur <= 0.5) return;
+    const fadeSec = Math.min(1.2, Math.max(0.4, dur * 0.22));
+    if (dur - v.currentTime <= fadeSec) {
+      triggerCrossfade(slot, dur);
+    }
+  };
+
+  const handleEnded = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (slot !== activeSlot) return;
+    const dur = e.currentTarget.duration;
+    triggerCrossfade(slot, Number.isFinite(dur) && dur > 0 ? dur : 4);
+  };
+
+  const blurStyle = blurPx > 0 ? `blur(${blurPx}px)` : undefined;
+
+  return (
+    <div className="absolute inset-0 z-0 pointer-events-none">
+      <video
+        ref={videoARef}
+        src={src}
+        autoPlay
+        muted
+        playsInline
+        preload="auto"
+        onTimeUpdate={(e) => handleTimeUpdate(0, e)}
+        onEnded={(e) => handleEnded(0, e)}
+        className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
+        style={{
+          filter: blurStyle,
+          opacity: activeSlot === 0 ? 1 : 0,
+          zIndex: activeSlot === 0 ? 1 : 0,
+          transitionDuration: `${fadeMs}ms`,
+          willChange: "opacity",
+          transform: "translateZ(0)",
+        }}
+      />
+      <video
+        ref={videoBRef}
+        src={src}
+        muted
+        playsInline
+        preload="metadata"
+        onTimeUpdate={(e) => handleTimeUpdate(1, e)}
+        onEnded={(e) => handleEnded(1, e)}
+        className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
+        style={{
+          filter: blurStyle,
+          opacity: activeSlot === 1 ? 1 : 0,
+          zIndex: activeSlot === 1 ? 1 : 0,
+          transitionDuration: `${fadeMs}ms`,
+          willChange: "opacity",
+          transform: "translateZ(0)",
+        }}
+      />
+    </div>
+  );
+};
+
+interface ScreensaverStyledTextProps {
+  idPrefix: string;
+  text: string;
+  fontPx: number;
+  lineHeight: number;
+  color: string;
+  gradientEnabled: boolean;
+  gradientEndColor: string;
+  gradientAngle: number;
+  curve: number;
+  bold: boolean;
+  shadow: boolean;
+  shadowColor: string;
+  strokeEnabled: boolean;
+  strokeColor: string;
+  strokeWidthPx: number;
+  align: "left" | "center" | "right";
+  maxWidthPx: number;
+}
+
+const ScreensaverStyledText: React.FC<ScreensaverStyledTextProps> = ({
+  idPrefix,
+  text,
+  fontPx,
+  lineHeight,
+  color,
+  gradientEnabled,
+  gradientEndColor,
+  gradientAngle,
+  curve,
+  bold,
+  shadow,
+  shadowColor,
+  strokeEnabled,
+  strokeColor,
+  strokeWidthPx,
+  align,
+  maxWidthPx,
+}) => {
+  const safeCurve = Math.max(-100, Math.min(100, curve || 0));
+  const strokePx = Math.max(0.5, strokeWidthPx);
+  const safeShadowColor = shadowColor || "#000000";
+
+  if (safeCurve === 0) {
+    if (gradientEnabled) {
+      return (
+        <div
+          style={{
+            filter: shadow ? `drop-shadow(0 3px 14px ${safeShadowColor})` : undefined,
+          }}
+        >
+          <div
+            style={{
+              fontSize: `${fontPx}px`,
+              fontWeight: bold ? 700 : 400,
+              textAlign: align,
+              lineHeight,
+              whiteSpace: "pre-wrap",
+              overflowWrap: "break-word",
+              backgroundImage: `linear-gradient(${gradientAngle}deg, ${color}, ${gradientEndColor})`,
+              WebkitBackgroundClip: "text",
+              backgroundClip: "text",
+              WebkitTextFillColor: "transparent",
+              WebkitTextStroke: strokeEnabled ? `${strokePx}px ${strokeColor}` : undefined,
+              paintOrder: strokeEnabled ? "stroke fill" : undefined,
+            }}
+          >
+            {text}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={{
+          color,
+          fontSize: `${fontPx}px`,
+          fontWeight: bold ? 700 : 400,
+          textAlign: align,
+          textShadow: shadow ? `0 3px 16px ${safeShadowColor}` : undefined,
+          WebkitTextStroke: strokeEnabled ? `${strokePx}px ${strokeColor}` : undefined,
+          paintOrder: strokeEnabled ? "stroke fill" : undefined,
+          lineHeight,
+          whiteSpace: "pre-wrap",
+          overflowWrap: "break-word",
+        }}
+      >
+        {text}
+      </div>
+    );
+  }
+
+  // Curved text via inline SVG <textPath> (supports gradient + shadow + multiline)
+  const lines = text.split("\n");
+  const maxChars = Math.max(4, ...lines.map((l) => l.length));
+  const svgWidth = Math.max(
+    fontPx * 5,
+    Math.min(maxWidthPx, Math.round(maxChars * fontPx * 0.68 + fontPx * 2.4))
+  );
+  const arcOffset = (safeCurve / 100) * Math.min(svgWidth * 0.3, fontPx * 3.2);
+  const padX = Math.max(12, Math.round(fontPx * 0.4));
+  const lineBoxH = Math.max(fontPx * 1.4, Math.abs(arcOffset) + fontPx * 1.55);
+  const baseY = arcOffset >= 0 ? Math.abs(arcOffset) + fontPx * 1.05 : fontPx * 1.05;
+  const ctrlY = baseY - arcOffset * 2;
+  const textAnchor = align === "left" ? "start" : align === "right" ? "end" : "middle";
+  const startOffset = align === "left" ? "3%" : align === "right" ? "97%" : "50%";
+  const lineGapPx = Math.round((lineHeight - 1.25) * fontPx * 0.85);
+
+  return (
+    <div
+      className="flex flex-col items-center"
+      style={{
+        gap: `${Math.max(-Math.round(fontPx * 0.35), lineGapPx)}px`,
+        filter: shadow ? `drop-shadow(0 3px 12px ${safeShadowColor})` : undefined,
+      }}
+    >
+      {lines.map((line, idx) => {
+        const pathId = `${idPrefix}-arc-${idx}`;
+        const gradId = `${idPrefix}-grad-${idx}`;
+        return (
+          <svg
+            key={idx}
+            width={svgWidth}
+            height={Math.round(lineBoxH)}
+            viewBox={`0 0 ${svgWidth} ${Math.round(lineBoxH)}`}
+            overflow="visible"
+            className="block max-w-full"
+          >
+            <defs>
+              <path
+                id={pathId}
+                d={`M ${padX},${baseY} Q ${svgWidth / 2},${ctrlY} ${svgWidth - padX},${baseY}`}
+                fill="none"
+              />
+              {gradientEnabled && (
+                <linearGradient
+                  id={gradId}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="0%"
+                  gradientTransform={`rotate(${gradientAngle - 90}, 0.5, 0.5)`}
+                >
+                  <stop offset="0%" stopColor={color} />
+                  <stop offset="100%" stopColor={gradientEndColor} />
+                </linearGradient>
+              )}
+            </defs>
+            <text
+              fill={gradientEnabled ? `url(#${gradId})` : color}
+              stroke={strokeEnabled ? strokeColor : undefined}
+              strokeWidth={strokeEnabled ? strokePx * 1.6 : undefined}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+              fontSize={fontPx}
+              fontWeight={bold ? 700 : 400}
+              textAnchor={textAnchor}
+              style={{ fontFamily: "inherit" }}
+            >
+              <textPath href={`#${pathId}`} startOffset={startOffset}>
+                {line || " "}
+              </textPath>
+            </text>
+          </svg>
+        );
+      })}
+    </div>
+  );
+};
+
 interface ProjectionCanvasProps {
   payload: LiveProjectionPayload;
   visorTarget?: VisorTarget;
@@ -271,16 +598,22 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         />
       )}
       {panicMode !== "blackout" && style.backgroundType === "video" && bgAssetUrl && (
-        <video
-          key={bgAssetUrl}
-          src={bgAssetUrl}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 w-full h-full object-cover"
-          style={{ filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined }}
-        />
+        style.backgroundVideoCrossfade !== false ? (
+          <CrossfadeLoopVideo key={bgAssetUrl} src={bgAssetUrl} blurPx={style.backgroundBlur} />
+        ) : (
+          <video
+            key={bgAssetUrl}
+            src={bgAssetUrl}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="absolute inset-0 w-full h-full object-cover"
+            style={{
+              filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
+            }}
+          />
+        )
       )}
 
       {/* Overlay (only when image/video is active) */}
@@ -443,27 +776,170 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
 
         return (
           <>
-            {panicMode === "screensaver" && payload.screensaverLogo?.dataUrl && (
+            {panicMode === "screensaver" &&
+              payload.screensaverLogo?.dataUrl &&
+              payload.screensaverLogo.position !== "none" && (
               payload.screensaverLogo.position === "center" ? (
                 !isCountdownVisible && (
                   <img
                     src={payload.screensaverLogo.dataUrl}
                     alt="Logo iglesia"
-                    className="relative z-10 max-h-[38%] max-w-[50%] object-contain drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
+                    className="relative z-10 max-h-[38%] max-w-[50%] object-contain opacity-60 drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
                   />
                 )
               ) : (
                 <img
+                  key={payload.screensaverLogo.position}
                   src={payload.screensaverLogo.dataUrl}
                   alt="Logo iglesia"
-                  className={`absolute z-10 max-h-[16%] max-w-[22%] object-contain opacity-90 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] ${
+                  style={
                     payload.screensaverLogo.position === "top-left"
-                      ? "top-[4%] left-[4%]"
-                      : "bottom-[4%] right-[4%]"
-                  }`}
+                      ? { top: "2.5%", left: "2.5%", right: "auto", bottom: "auto" }
+                      : payload.screensaverLogo.position === "top-right"
+                        ? { top: "2.5%", right: "2.5%", left: "auto", bottom: "auto" }
+                        : payload.screensaverLogo.position === "bottom-left"
+                          ? { bottom: "2.5%", left: "2.5%", top: "auto", right: "auto" }
+                          : { bottom: "2.5%", right: "2.5%", top: "auto", left: "auto" }
+                  }
+                  className="absolute z-10 max-h-[16%] max-w-[22%] object-contain opacity-60 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
                 />
               )
             )}
+
+            {/* Floating Decorative Image (External Projector ONLY) */}
+            {panicMode === "screensaver" &&
+              visorTarget === "projector" &&
+              style.screensaverImageEnabled &&
+              style.screensaverImagePath &&
+              !(style.screensaverImageHideOnCountdown && isCountdownVisible) && (() => {
+                const imgUrl = resolveMediaAssetUrl(style.screensaverImagePath);
+                if (!imgUrl) return null;
+                const posX = Math.max(5, Math.min(95, style.screensaverImagePosX ?? 50));
+                const posY = Math.max(5, Math.min(95, style.screensaverImagePosY ?? 25));
+                const sizePct = Math.max(5, Math.min(60, style.screensaverImageSize ?? 22));
+                const opacityPct = Math.max(10, Math.min(100, style.screensaverImageOpacity ?? 100));
+                return (
+                  <img
+                    src={imgUrl}
+                    alt="Imagen del salvapantallas"
+                    className="pointer-events-none absolute z-10 object-contain drop-shadow-[0_6px_20px_rgba(0,0,0,0.45)] projection-slide-fade"
+                    style={{
+                      left: `${posX}%`,
+                      top: `${posY}%`,
+                      transform: `translate(-${posX}%, -${posY}%)`,
+                      height: `${sizePct}%`,
+                      width: "auto",
+                      maxWidth: "85%",
+                      opacity: opacityPct / 100,
+                    }}
+                  />
+                );
+              })()}
+
+            {/* Permanent Screensaver Text (External Projector ONLY) */}
+            {panicMode === "screensaver" &&
+              visorTarget === "projector" &&
+              style.screensaverTextEnabled &&
+              style.screensaverText.trim() &&
+              !(style.screensaverTextHideOnCountdown && isCountdownVisible) && (() => {
+                const scale = dims.width / 1280;
+                const posX = Math.max(5, Math.min(95, style.screensaverTextPosX ?? 50));
+                const posY = Math.max(5, Math.min(95, style.screensaverTextPosY ?? 50));
+                const rot = Math.max(-180, Math.min(180, style.screensaverTextRotation ?? 0));
+                const fontPx = Math.max(12, Math.round((style.screensaverTextFontSize || 48) * scale));
+                return (
+                  <div
+                    className={`pointer-events-none absolute z-10 projection-slide-fade ${
+                      style.screensaverTextBgEnabled
+                        ? style.backgroundType === "video"
+                          ? "rounded-2xl bg-black/60 border border-white/15 px-6 py-3 shadow-xl"
+                          : "rounded-2xl bg-black/50 backdrop-blur-md border border-white/15 px-6 py-3 shadow-xl"
+                        : "px-4"
+                    } ${resolveProjectionFontClass(
+                      style.screensaverTextFontFamily || style.fontFamily
+                    )}`}
+                    style={{
+                      left: `${posX}%`,
+                      top: `${posY}%`,
+                      transform: `translate(-${posX}%, -${posY}%)${rot !== 0 ? ` rotate(${rot}deg)` : ""}`,
+                      width: "max-content",
+                      maxWidth: "90%",
+                    }}
+                  >
+                    <ScreensaverStyledText
+                      idPrefix="ss-title"
+                      text={style.screensaverText}
+                      fontPx={fontPx}
+                      lineHeight={style.screensaverTextLineHeight || 1.25}
+                      color={style.screensaverTextColor || "#ffffff"}
+                      gradientEnabled={Boolean(style.screensaverTextGradientEnabled)}
+                      gradientEndColor={style.screensaverTextGradientEndColor || "#38bdf8"}
+                      gradientAngle={style.screensaverTextGradientAngle ?? 90}
+                      curve={style.screensaverTextCurve ?? 0}
+                      bold={Boolean(style.screensaverTextBold)}
+                      shadow={Boolean(style.screensaverTextShadow)}
+                      shadowColor={style.screensaverTextShadowColor || "#000000"}
+                      strokeEnabled={Boolean(style.screensaverTextStrokeEnabled)}
+                      strokeColor={style.screensaverTextStrokeColor || "#000000"}
+                      strokeWidthPx={Math.max(1, (style.screensaverTextStrokeWidth ?? 2) * scale)}
+                      align={style.screensaverTextAlign || "center"}
+                      maxWidthPx={Math.round(dims.width * 0.88)}
+                    />
+                  </div>
+                );
+              })()}
+
+            {/* Permanent Screensaver Subtitle (External Projector ONLY) */}
+            {panicMode === "screensaver" &&
+              visorTarget === "projector" &&
+              style.screensaverSubtitleEnabled &&
+              style.screensaverSubtitle.trim() &&
+              !(style.screensaverSubtitleHideOnCountdown && isCountdownVisible) && (() => {
+                const scale = dims.width / 1280;
+                const posX = Math.max(5, Math.min(95, style.screensaverSubtitlePosX ?? 50));
+                const posY = Math.max(5, Math.min(95, style.screensaverSubtitlePosY ?? 64));
+                const fontPx = Math.max(10, Math.round((style.screensaverSubtitleFontSize || 30) * scale));
+                return (
+                  <div
+                    className={`pointer-events-none absolute z-10 projection-slide-fade ${
+                      style.screensaverSubtitleBgEnabled
+                        ? style.backgroundType === "video"
+                          ? "rounded-2xl bg-black/60 border border-white/15 px-5 py-2.5 shadow-xl"
+                          : "rounded-2xl bg-black/50 backdrop-blur-md border border-white/15 px-5 py-2.5 shadow-xl"
+                        : "px-4"
+                    } ${resolveProjectionFontClass(
+                      style.screensaverSubtitleFontFamily || style.fontFamily
+                    )}`}
+                    style={{
+                      left: `${posX}%`,
+                      top: `${posY}%`,
+                      transform: `translate(-${posX}%, -${posY}%)`,
+                      width: "max-content",
+                      maxWidth: "90%",
+                    }}
+                  >
+                    <ScreensaverStyledText
+                      idPrefix="ss-sub"
+                      text={style.screensaverSubtitle}
+                      fontPx={fontPx}
+                      lineHeight={style.screensaverSubtitleLineHeight || 1.3}
+                      color={style.screensaverSubtitleColor || "#e2e8f0"}
+                      gradientEnabled={Boolean(style.screensaverSubtitleGradientEnabled)}
+                      gradientEndColor={style.screensaverSubtitleGradientEndColor || "#f59e0b"}
+                      gradientAngle={style.screensaverSubtitleGradientAngle ?? 90}
+                      curve={style.screensaverSubtitleCurve ?? 0}
+                      bold={Boolean(style.screensaverSubtitleBold)}
+                      shadow={Boolean(style.screensaverSubtitleShadow)}
+                      shadowColor={style.screensaverSubtitleShadowColor || "#000000"}
+                      strokeEnabled={Boolean(style.screensaverSubtitleStrokeEnabled)}
+                      strokeColor={style.screensaverSubtitleStrokeColor || "#000000"}
+                      strokeWidthPx={Math.max(1, (style.screensaverSubtitleStrokeWidth ?? 2) * scale)}
+                      align={style.screensaverSubtitleAlign || "center"}
+                      maxWidthPx={Math.round(dims.width * 0.88)}
+                    />
+                  </div>
+                );
+              })()}
 
             {/* Screensaver Countdown Timer or Live Clock */}
             {panicMode === "screensaver" && isCountdownVisible && cd && (() => {
@@ -509,19 +985,38 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                   : null;
 
               const scale = dims.width / 1280;
+              const cdPosX = Math.max(5, Math.min(95, cd.posX ?? 50));
+              const cdPosY = Math.max(5, Math.min(95, cd.posY ?? 50));
+              const cdTextColor = cd.textColor || style.textColor;
+              const cdAccentColor = cd.accentColor || style.accentColor;
               return (
-                <div className="relative z-10 flex flex-col items-center justify-center text-center px-8 projection-slide-fade max-w-[85%]">
+                <div
+                  className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center text-center projection-slide-fade ${
+                    cd.showBackground
+                      ? style.backgroundType === "video"
+                        ? "rounded-3xl bg-black/60 border border-white/15 px-8 py-5 shadow-2xl"
+                        : "rounded-3xl bg-black/50 backdrop-blur-md border border-white/15 px-8 py-5 shadow-2xl"
+                      : "px-6"
+                  }`}
+                  style={{
+                    left: `${cdPosX}%`,
+                    top: `${cdPosY}%`,
+                    transform: `translate(-${cdPosX}%, -${cdPosY}%)`,
+                    width: "max-content",
+                    maxWidth: "88%",
+                  }}
+                >
                   {payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
                     <img
                       src={payload.screensaverLogo.dataUrl}
                       alt="Logo iglesia"
-                      className="max-h-[22vh] max-w-[32%] object-contain mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
+                      className="max-h-[22vh] max-w-[32%] object-contain opacity-60 mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
                     />
                   )}
                   {showFinishMessage ? (
                     <div
                       style={{
-                        color: style.textColor,
+                        color: cdTextColor,
                         fontSize: `${Math.max(22, Math.round(64 * scale))}px`,
                         textShadow: "0 4px 20px rgba(0,0,0,0.65)",
                       }}
@@ -534,7 +1029,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                       {cd.label.trim() && (
                         <div
                           style={{
-                            color: style.accentColor,
+                            color: cdAccentColor,
                             fontSize: `${Math.max(14, Math.round(36 * scale))}px`,
                           }}
                           className="font-semibold tracking-wide uppercase mb-2 drop-shadow-md"
@@ -544,7 +1039,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                       )}
                       <div
                         style={{
-                          color: style.textColor,
+                          color: cdTextColor,
                           fontSize: `${Math.max(28, Math.round(112 * scale))}px`,
                           textShadow: "0 4px 20px rgba(0,0,0,0.65)",
                         }}
@@ -561,7 +1056,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                             className="h-full rounded-full transition-all duration-500 ease-linear"
                             style={{
                               width: `${progressPct}%`,
-                              backgroundColor: style.accentColor,
+                              backgroundColor: cdAccentColor,
                             }}
                           />
                         </div>
@@ -580,7 +1075,9 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         payload.lowerThird?.active &&
         payload.lowerThird.text.trim() && (
           <div
-            className="absolute inset-x-0 bottom-0 z-20 px-[4%] py-[2%] bg-black/80 backdrop-blur-md border-t border-white/15 flex items-center gap-3 projection-slide-fade"
+            className={`absolute inset-x-0 bottom-0 z-20 px-[4%] py-[2%] border-t border-white/15 flex items-center gap-3 projection-slide-fade ${
+              style.backgroundType === "video" ? "bg-black/85" : "bg-black/80 backdrop-blur-md"
+            }`}
           >
             <span
               className="self-stretch w-1.5 rounded-full shrink-0"
