@@ -208,7 +208,7 @@ impl AppState {
             .unwrap_or_else(|| self.default_media_dir.clone())
     }
 
-    /// Resolves the effective user-configurable logs directory (falls back to `<Documents>/HimnarioLogs`).
+    /// Resolves the effective user-configurable logs directory (falls back to `<Documents>/Himnario Desktop/Logs`).
     pub fn resolve_logs_dir(&self, conn: &Connection) -> PathBuf {
         conn.query_row(
             "SELECT valor FROM parametros_sistema WHERE clave = 'carpeta_logs'",

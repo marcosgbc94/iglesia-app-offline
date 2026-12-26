@@ -1,7 +1,8 @@
 use crate::domain::{User, UserRole};
 use crate::error::{AppError, AppResult};
 use crate::services::auth::security::{
-    hash_secret, validate_password_strength, verify_secret, verify_user_current_password,
+    hash_secret, validate_max_len, validate_password_strength, verify_secret,
+    verify_user_current_password, MAX_DISPLAY_NAME_CHARS, MAX_USERNAME_CHARS,
 };
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -152,6 +153,8 @@ pub fn create_user_internal(
             "Username and display name are required.".to_string(),
         ));
     }
+    validate_max_len("El nombre de usuario", &clean_username, MAX_USERNAME_CHARS)?;
+    validate_max_len("El nombre visible", clean_display, MAX_DISPLAY_NAME_CHARS)?;
     validate_password_strength(password)?;
 
     let uuid = Uuid::new_v4().to_string();
@@ -356,6 +359,7 @@ pub fn update_own_account(
             "Display name cannot be empty.".to_string(),
         ));
     }
+    validate_max_len("El nombre visible", clean_display, MAX_DISPLAY_NAME_CHARS)?;
     let now = Utc::now().to_rfc3339();
     if let Some(pw) = new_password.map(str::trim).filter(|s| !s.is_empty()) {
         validate_password_strength(pw)?;
@@ -401,6 +405,7 @@ pub fn update_local_user(
     if clean_display.is_empty() {
         return Err(AppError::Validation("Display name is required.".to_string()));
     }
+    validate_max_len("El nombre visible", clean_display, MAX_DISPLAY_NAME_CHARS)?;
 
     // Prevent removing or deactivating the last active Administrator
     if target.role == UserRole::Administrator && (!active || role != UserRole::Administrator) {

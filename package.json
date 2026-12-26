@@ -10,7 +10,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "tauri:build:dev": "tauri build --debug --no-bundle --config src-tauri/tauri.dev.conf.json"
   },
   "dependencies": {
     "@fontsource/changa-one": "^6.0.0",

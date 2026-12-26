@@ -1719,12 +1719,13 @@ export const SettingsWorkspace: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <label className="space-y-1.5">
                       <span className="font-medium">{t("settingsChurch.nameLabel")}</span>
-                      <Input leftIcon={<Church />} value={churchName} onChange={(e) => setChurchName(e.target.value)} />
+                      <Input leftIcon={<Church />} maxLength={100} value={churchName} onChange={(e) => setChurchName(e.target.value)} />
                     </label>
                     <label className="space-y-1.5">
                       <span className="font-medium">{t("settingsChurch.pastorLabel")}</span>
                       <Input
                         leftIcon={<Users />}
+                        maxLength={100}
                         value={churchPastor}
                         onChange={(e) => setChurchPastor(e.target.value)}
                         placeholder={t("settingsChurch.pastorPlaceholder")}
@@ -1732,11 +1733,11 @@ export const SettingsWorkspace: React.FC = () => {
                     </label>
                     <label className="space-y-1.5">
                       <span className="font-medium">{t("settingsChurch.addressLabel")}</span>
-                      <Input leftIcon={<MapPin />} value={churchAddress} onChange={(e) => setChurchAddress(e.target.value)} />
+                      <Input leftIcon={<MapPin />} maxLength={200} value={churchAddress} onChange={(e) => setChurchAddress(e.target.value)} />
                     </label>
                     <label className="space-y-1.5">
                       <span className="font-medium">{t("settingsChurch.ccliLabel")}</span>
-                      <Input leftIcon={<Hash />} value={churchCcli} onChange={(e) => setChurchCcli(e.target.value)} />
+                      <Input leftIcon={<Hash />} maxLength={32} value={churchCcli} onChange={(e) => setChurchCcli(e.target.value)} />
                     </label>
                   </div>
                 </section>
@@ -3437,6 +3438,7 @@ export const SettingsWorkspace: React.FC = () => {
                 <Input
                   id="new-user-username"
                   leftIcon={<AtSign />}
+                  maxLength={40}
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
                   placeholder={t("settingsUsers.usernamePlaceholder")}
@@ -3464,6 +3466,7 @@ export const SettingsWorkspace: React.FC = () => {
               <Input
                 id="new-user-display"
                 leftIcon={<UserIcon />}
+                maxLength={80}
                 value={newDisplay}
                 onChange={(e) => setNewDisplay(e.target.value)}
                 placeholder={t("settingsUsers.displayNamePlaceholder")}
@@ -3478,6 +3481,7 @@ export const SettingsWorkspace: React.FC = () => {
                   id="new-user-pw"
                   leftIcon={<Lock />}
                   type="password"
+                  maxLength={128}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
@@ -3490,6 +3494,7 @@ export const SettingsWorkspace: React.FC = () => {
                   id="new-user-pw-confirm"
                   leftIcon={<KeyRound />}
                   type="password"
+                  maxLength={128}
                   value={newPasswordConfirm}
                   onChange={(e) => setNewPasswordConfirm(e.target.value)}
                   required
@@ -3718,6 +3723,7 @@ export const SettingsWorkspace: React.FC = () => {
                   <Input
                     id="edit-user-display"
                     leftIcon={<UserIcon />}
+                    maxLength={80}
                     value={editUserDisplay}
                     onChange={(e) => setEditUserDisplay(e.target.value)}
                     required

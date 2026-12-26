@@ -6,20 +6,25 @@ use crate::windows::{self, PROJECTOR_WINDOW_LABEL, STAGE_WINDOW_LABEL};
 use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
-pub fn list_monitors(app: AppHandle) -> AppResult<Vec<MonitorDescriptor>> {
+pub async fn list_monitors(app: AppHandle) -> AppResult<Vec<MonitorDescriptor>> {
     windows::list_available_monitors(&app)
 }
 
 #[tauri::command]
-pub fn open_projector_window(
+pub async fn open_projector_window(
     app: AppHandle,
     preferred_monitor: Option<String>,
     fullscreen: bool,
 ) -> AppResult<()> {
+    let title = if cfg!(debug_assertions) {
+        "Himnario [DEV] — Proyector Externo"
+    } else {
+        "Himnario — Proyector Externo"
+    };
     windows::open_or_focus_display_window(
         &app,
         PROJECTOR_WINDOW_LABEL,
-        "Himnario — Proyector Externo",
+        title,
         "/projector",
         preferred_monitor.as_deref(),
         fullscreen,
@@ -27,20 +32,25 @@ pub fn open_projector_window(
 }
 
 #[tauri::command]
-pub fn close_projector_window(app: AppHandle) -> AppResult<()> {
+pub async fn close_projector_window(app: AppHandle) -> AppResult<()> {
     windows::close_display_window(&app, PROJECTOR_WINDOW_LABEL)
 }
 
 #[tauri::command]
-pub fn open_stage_window(
+pub async fn open_stage_window(
     app: AppHandle,
     preferred_monitor: Option<String>,
     fullscreen: bool,
 ) -> AppResult<()> {
+    let title = if cfg!(debug_assertions) {
+        "Himnario [DEV] — Retorno de Escenario"
+    } else {
+        "Himnario — Retorno de Escenario"
+    };
     windows::open_or_focus_display_window(
         &app,
         STAGE_WINDOW_LABEL,
-        "Himnario — Retorno de Escenario",
+        title,
         "/stage",
         preferred_monitor.as_deref(),
         fullscreen,
@@ -48,12 +58,12 @@ pub fn open_stage_window(
 }
 
 #[tauri::command]
-pub fn close_stage_window(app: AppHandle) -> AppResult<()> {
+pub async fn close_stage_window(app: AppHandle) -> AppResult<()> {
     windows::close_display_window(&app, STAGE_WINDOW_LABEL)
 }
 
 #[tauri::command]
-pub fn get_display_windows_status(app: AppHandle) -> (bool, bool) {
+pub async fn get_display_windows_status(app: AppHandle) -> (bool, bool) {
     (
         windows::is_display_window_open(&app, PROJECTOR_WINDOW_LABEL),
         windows::is_display_window_open(&app, STAGE_WINDOW_LABEL),
@@ -61,7 +71,21 @@ pub fn get_display_windows_status(app: AppHandle) -> (bool, bool) {
 }
 
 #[tauri::command]
-pub fn broadcast_projection_state(
+pub async fn exit_current_window_fullscreen(window: tauri::WebviewWindow) -> AppResult<()> {
+    let label = window.label();
+    if label != PROJECTOR_WINDOW_LABEL && label != STAGE_WINDOW_LABEL {
+        return Ok(());
+    }
+    if window.is_fullscreen().unwrap_or(false) {
+        window
+            .set_fullscreen(false)
+            .map_err(|e| AppError::Internal(format!("Failed to exit fullscreen: {e}")))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn broadcast_projection_state(
     app: AppHandle,
     state: State<'_, AppState>,
     payload: serde_json::Value,
@@ -73,7 +97,7 @@ pub fn broadcast_projection_state(
 }
 
 #[tauri::command]
-pub fn start_remote_server(
+pub async fn start_remote_server(
     app: AppHandle,
     state: State<'_, AppState>,
     port: Option<u16>,
@@ -86,23 +110,23 @@ pub fn start_remote_server(
 }
 
 #[tauri::command]
-pub fn stop_remote_server(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
+pub async fn stop_remote_server(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
     Ok(state.remote_server.stop())
 }
 
 #[tauri::command]
-pub fn get_remote_server_status(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
+pub async fn get_remote_server_status(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
     Ok(state.remote_server.status())
 }
 
 #[tauri::command]
-pub fn broadcast_scroll_sync(app: AppHandle, scroll_ratio: f64) -> AppResult<()> {
+pub async fn broadcast_scroll_sync(app: AppHandle, scroll_ratio: f64) -> AppResult<()> {
     app.emit("projection:scroll-sync", scroll_ratio)
         .map_err(|e| AppError::Internal(format!("Event emit failed: {e}")))?;
     Ok(())
 }
 
 #[tauri::command]
-pub fn exit_app(app: AppHandle) {
+pub async fn exit_app(app: AppHandle) {
     app.exit(0);
 }

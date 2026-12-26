@@ -3,7 +3,9 @@ use crate::domain::{
 };
 use crate::error::{AppError, AppResult};
 use crate::services::auth::security::{
-    generate_recovery_code, hash_secret, validate_password_strength,
+    generate_recovery_code, hash_secret, validate_max_len, validate_password_strength,
+    MAX_CHURCH_ADDRESS_CHARS, MAX_CHURCH_CCLI_CHARS, MAX_CHURCH_NAME_CHARS,
+    MAX_CHURCH_PASTOR_CHARS, MAX_DISPLAY_NAME_CHARS, MAX_USERNAME_CHARS,
 };
 use crate::services::auth::users::{create_user_internal, get_user_by_uuid, list_active_users};
 use chrono::Utc;
@@ -108,14 +110,32 @@ pub fn run_initial_setup(
             "The church has already been initialized.".to_string(),
         ));
     }
-    if input.church_name.trim().is_empty() {
+    let clean_church_name = input.church_name.trim();
+    if clean_church_name.is_empty() {
         return Err(AppError::Validation("Church name is required.".to_string()));
     }
-    if input.admin_username.trim().is_empty() {
+    validate_max_len("El nombre de la iglesia", clean_church_name, MAX_CHURCH_NAME_CHARS)?;
+    if let Some(addr) = input.address.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        validate_max_len("La dirección", addr, MAX_CHURCH_ADDRESS_CHARS)?;
+    }
+    if let Some(pastor) = input.pastor.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        validate_max_len("El nombre del pastor", pastor, MAX_CHURCH_PASTOR_CHARS)?;
+    }
+    if let Some(ccli) = input.ccli_number.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        validate_max_len("El número CCLI", ccli, MAX_CHURCH_CCLI_CHARS)?;
+    }
+    let clean_admin_username = input.admin_username.trim();
+    if clean_admin_username.is_empty() {
         return Err(AppError::Validation(
             "Administrator username is required.".to_string(),
         ));
     }
+    validate_max_len("El usuario administrador", clean_admin_username, MAX_USERNAME_CHARS)?;
+    validate_max_len(
+        "El nombre visible del administrador",
+        input.admin_display_name.trim(),
+        MAX_DISPLAY_NAME_CHARS,
+    )?;
     validate_password_strength(&input.admin_password)?;
 
     let now = Utc::now().to_rfc3339();
@@ -255,15 +275,32 @@ pub fn update_church_config(
             "Only Administrators can update church settings.".to_string(),
         ));
     }
-    if name.trim().is_empty() {
+    let clean_name = name.trim();
+    if clean_name.is_empty() {
         return Err(AppError::Validation(
             "Church name cannot be empty.".to_string(),
         ));
     }
+    validate_max_len("El nombre de la iglesia", clean_name, MAX_CHURCH_NAME_CHARS)?;
+    if let Some(addr) = address.map(str::trim).filter(|s| !s.is_empty()) {
+        validate_max_len("La dirección", addr, MAX_CHURCH_ADDRESS_CHARS)?;
+    }
+    if let Some(p) = pastor.map(str::trim).filter(|s| !s.is_empty()) {
+        validate_max_len("El nombre del pastor", p, MAX_CHURCH_PASTOR_CHARS)?;
+    }
+    if let Some(ccli) = ccli_number.map(str::trim).filter(|s| !s.is_empty()) {
+        validate_max_len("El número CCLI", ccli, MAX_CHURCH_CCLI_CHARS)?;
+    }
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "UPDATE configuracion_iglesia SET nombre = ?1, direccion = ?2, pastor = ?3, ccli_numero = ?4, actualizado_en = ?5",
-        params![name.trim(), address, pastor, ccli_number, now],
+        params![
+            clean_name,
+            address.map(str::trim).filter(|s| !s.is_empty()),
+            pastor.map(str::trim).filter(|s| !s.is_empty()),
+            ccli_number.map(str::trim).filter(|s| !s.is_empty()),
+            now
+        ],
     )?;
     get_church_config(conn)?
         .ok_or_else(|| AppError::NotFound("Church configuration not found.".into()))

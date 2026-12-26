@@ -238,13 +238,8 @@ fn add_directory_to_zip<W: Write + std::io::Seek>(
     Ok(())
 }
 
-/// Imports a `.zip` or raw `.sqlite` backup safely (rejecting any Zip Slip path traversal).
-pub fn import_backup_archive(
-    backup_path: &Path,
-    db_path: &Path,
-    bibles_dir: &Path,
-    media_dir: &Path,
-) -> AppResult<()> {
+/// Validates a backup file before closing/replacing the active SQLite database.
+pub fn validate_backup_archive(backup_path: &Path) -> AppResult<()> {
     if !backup_path.exists() {
         return Err(AppError::NotFound("Backup file not found.".to_string()));
     }
@@ -256,7 +251,16 @@ pub fn import_backup_archive(
         .unwrap_or_default();
 
     if ext == "sqlite" || ext == "db" {
-        fs::copy(backup_path, db_path)?;
+        let mut header = [0u8; 16];
+        let mut file = File::open(backup_path)?;
+        file.read_exact(&mut header).map_err(|_| {
+            AppError::Validation("El archivo de respaldo SQLite está incompleto o corrupto.".into())
+        })?;
+        if &header != b"SQLite format 3\0" {
+            return Err(AppError::Validation(
+                "El archivo seleccionado no es una base de datos SQLite válida.".into(),
+            ));
+        }
         return Ok(());
     }
 
@@ -264,6 +268,62 @@ pub fn import_backup_archive(
         return Err(AppError::Validation(
             "Unsupported backup format. Expected .zip or .sqlite.".to_string(),
         ));
+    }
+
+    let file = File::open(backup_path)?;
+    let mut archive = ZipArchive::new(file)?;
+    let mut has_sqlite = false;
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        let enclosed = entry
+            .enclosed_name()
+            .ok_or_else(|| {
+                AppError::Security("Unsafe path detected inside backup ZIP.".to_string())
+            })?
+            .to_path_buf();
+        if enclosed == Path::new("himnario.sqlite") && !entry.is_dir() {
+            has_sqlite = true;
+        }
+    }
+    if !has_sqlite {
+        return Err(AppError::Validation(
+            "El archivo ZIP de respaldo no contiene himnario.sqlite.".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+/// Removes stale SQLite WAL/SHM sidecar files next to `db_path` after closing the connection.
+pub fn remove_sqlite_sidecars(db_path: &Path) {
+    let base = db_path.to_string_lossy();
+    let _ = fs::remove_file(PathBuf::from(format!("{base}-wal")));
+    let _ = fs::remove_file(PathBuf::from(format!("{base}-shm")));
+}
+
+/// Imports a `.zip` or raw `.sqlite` backup safely (rejecting any Zip Slip path traversal).
+/// Callers must close any open SQLite connections to `db_path` first (required on Windows).
+pub fn import_backup_archive(
+    backup_path: &Path,
+    db_path: &Path,
+    bibles_dir: &Path,
+    media_dir: &Path,
+) -> AppResult<()> {
+    validate_backup_archive(backup_path)?;
+    remove_sqlite_sidecars(db_path);
+
+    let ext = backup_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_lowercase())
+        .unwrap_or_default();
+
+    if ext == "sqlite" || ext == "db" {
+        if let Some(parent) = db_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(backup_path, db_path)?;
+        return Ok(());
     }
 
     let file = File::open(backup_path)?;
@@ -298,4 +358,54 @@ pub fn import_backup_archive(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::DatabaseManager;
+    use tempfile::tempdir;
+
+    #[test]
+    fn import_backup_replaces_wal_sqlite_cleanly_after_closing_connection() {
+        let tmp = tempdir().unwrap();
+        let db_path = tmp.path().join("himnario.sqlite");
+        let backup_dir = tmp.path().join("backups");
+        let bibles_dir = tmp.path().join("bibles");
+        let media_dir = tmp.path().join("media");
+        let zip_path = tmp.path().join("snapshot.zip");
+
+        let manager = DatabaseManager::new(db_path.clone(), backup_dir.clone());
+        let conn = manager.open_and_migrate().unwrap();
+        conn.execute(
+            "UPDATE parametros_sistema SET valor = 'diario' WHERE clave = 'respaldo_auto_intervalo'",
+            [],
+        )
+        .unwrap();
+
+        export_backup_zip(&conn, &db_path, &bibles_dir, &media_dir, &zip_path, false).unwrap();
+
+        // Mutate the live DB after taking the backup
+        conn.execute(
+            "UPDATE parametros_sistema SET valor = 'mensual' WHERE clave = 'respaldo_auto_intervalo'",
+            [],
+        )
+        .unwrap();
+
+        // Checkpoint & close active connection before restoring (critical on Windows)
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        drop(conn);
+
+        import_backup_archive(&zip_path, &db_path, &bibles_dir, &media_dir).unwrap();
+
+        let reopened = manager.open_and_migrate().unwrap();
+        let restored: String = reopened
+            .query_row(
+                "SELECT valor FROM parametros_sistema WHERE clave = 'respaldo_auto_intervalo'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(restored, "diario");
+    }
 }

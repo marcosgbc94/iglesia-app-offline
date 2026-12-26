@@ -52,6 +52,18 @@ export const ProjectorWindow: React.FC = () => {
     };
   }, []);
 
+  // Exit fullscreen when Escape is pressed while this external projector window has focus
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void api.exitCurrentWindowFullscreen().catch(() => {});
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
   // Auto-hide mouse cursor after 2.5s of inactivity (throttled for low-spec GPUs)
   useEffect(() => {
     let timer = window.setTimeout(() => setCursorHidden(true), 2500);

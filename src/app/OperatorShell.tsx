@@ -2367,6 +2367,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       <Input
                         id="account-display-name"
                         leftIcon={<UserIcon />}
+                        maxLength={80}
                         value={accountDisplayName}
                         onChange={(e) => setAccountDisplayName(e.target.value)}
                         required
@@ -2387,6 +2388,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           id="account-current-pw"
                           leftIcon={<ShieldCheck />}
                           type="password"
+                          maxLength={128}
                           value={accountCurrentPassword}
                           onChange={(e) => setAccountCurrentPassword(e.target.value)}
                           required={accountPassword.length > 0}
@@ -2398,6 +2400,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           id="account-new-pw"
                           leftIcon={<Lock />}
                           type="password"
+                          maxLength={128}
                           value={accountPassword}
                           onChange={(e) => setAccountPassword(e.target.value)}
                         />
@@ -2411,6 +2414,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           id="account-confirm-pw"
                           leftIcon={<KeyRound />}
                           type="password"
+                          maxLength={128}
                           value={accountPasswordConfirm}
                           onChange={(e) => setAccountPasswordConfirm(e.target.value)}
                           required={accountPassword.length > 0}

@@ -437,6 +437,7 @@ export const api = {
     invoke<void>("open_stage_window", { preferredMonitor: preferredMonitor || null, fullscreen }),
   closeStageWindow: () => invoke<void>("close_stage_window"),
   getDisplayWindowsStatus: () => invoke<[boolean, boolean]>("get_display_windows_status"),
+  exitCurrentWindowFullscreen: () => invoke<void>("exit_current_window_fullscreen"),
   broadcastProjectionState: (payload: LiveProjectionPayload) =>
     invoke<void>("broadcast_projection_state", { payload }).catch(() => {
       // Fallback when running in pure web preview

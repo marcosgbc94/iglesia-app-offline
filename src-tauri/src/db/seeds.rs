@@ -238,7 +238,7 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             "carpeta_logs",
             "Respaldos",
             "Carpeta de registros del sistema (Logs)",
-            "Ruta local donde se guardan los archivos diarios de registro (.log). Si está vacía usa Documentos/HimnarioLogs.",
+            "Ruta local donde se guardan los archivos diarios de registro (.log). Si está vacía usa Documentos/Himnario Desktop/Logs.",
             "string",
             "",
             None,

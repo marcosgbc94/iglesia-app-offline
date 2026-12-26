@@ -248,7 +248,7 @@ fn validate_auth_header(header: Option<&str>) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn list_lyrics_api_sources(state: State<'_, AppState>) -> AppResult<Vec<LyricsApiSource>> {
+pub async fn list_lyrics_api_sources(state: State<'_, AppState>) -> AppResult<Vec<LyricsApiSource>> {
     state.with_admin(|conn, _| {
         Ok(query_all_source_records(conn)?
             .into_iter()
@@ -258,7 +258,7 @@ pub fn list_lyrics_api_sources(state: State<'_, AppState>) -> AppResult<Vec<Lyri
 }
 
 #[tauri::command]
-pub fn save_lyrics_api_source(
+pub async fn save_lyrics_api_source(
     state: State<'_, AppState>,
     input: SaveLyricsApiSourceInput,
 ) -> AppResult<LyricsApiSource> {
@@ -422,7 +422,7 @@ pub fn save_lyrics_api_source(
 }
 
 #[tauri::command]
-pub fn toggle_lyrics_api_source(
+pub async fn toggle_lyrics_api_source(
     state: State<'_, AppState>,
     source_uuid: String,
     active: bool,
@@ -454,7 +454,7 @@ pub fn toggle_lyrics_api_source(
 }
 
 #[tauri::command]
-pub fn delete_lyrics_api_source(
+pub async fn delete_lyrics_api_source(
     state: State<'_, AppState>,
     source_uuid: String,
 ) -> AppResult<()> {

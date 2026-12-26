@@ -190,6 +190,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                   leftIcon={<Lock />}
                   type="password"
                   groupClassName="flex-1 h-9 rounded-r-none border-r-0"
+                  maxLength={128}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t("auth.passwordForUser", { name: selectedUser.displayName })}
@@ -243,12 +244,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
             <div className="text-xs font-semibold">{t("auth.recoveryTitle")}</div>
             <Input
               leftIcon={<AtSign />}
+              maxLength={40}
               placeholder={t("auth.recoveryUsernamePlaceholder")}
               value={recoveryUsername}
               onChange={(e) => setRecoveryUsername(e.target.value)}
             />
             <Input
               leftIcon={<KeyRound />}
+              maxLength={32}
               placeholder={t("auth.recoveryCodePlaceholder")}
               value={recoveryCode}
               onChange={(e) => setRecoveryCode(e.target.value)}
@@ -256,6 +259,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
             <Input
               leftIcon={<Lock />}
               type="password"
+              maxLength={128}
               placeholder={t("auth.recoveryNewPassPlaceholder")}
               value={recoveryNewPass}
               onChange={(e) => setRecoveryNewPass(e.target.value)}
@@ -264,6 +268,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
             <Input
               leftIcon={<KeyRound />}
               type="password"
+              maxLength={128}
               placeholder={t("auth.recoveryConfirmPassPlaceholder")}
               value={recoveryNewPassConfirm}
               onChange={(e) => setRecoveryNewPassConfirm(e.target.value)}

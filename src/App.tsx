@@ -82,37 +82,23 @@ export const App: React.FC = () => {
   }
 
   return (
-    <AppErrorBoundary>
-      <Suspense fallback={<div className="w-screen h-screen bg-background" />}>
-        <OperatorEntry />
-        <GlobalConfirmDialog />
-        <GlobalLoadingDialog />
-        <GlobalNotifications />
-      </Suspense>
-    </AppErrorBoundary>
+    <>
+      <AppCloseInterceptor />
+      <AppErrorBoundary>
+        <Suspense fallback={<div className="w-screen h-screen bg-background" />}>
+          <OperatorEntry />
+        </Suspense>
+      </AppErrorBoundary>
+      <GlobalConfirmDialog />
+      <GlobalLoadingDialog />
+      <GlobalNotifications />
+    </>
   );
 };
 
-const OperatorEntry: React.FC = () => {
-  const { t } = useT();
-  const { activeUser, setSession, setCloudSyncEnabled, setUiTheme } = useAppStore();
-  const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
-  const [bootError, setBootError] = useState<string | null>(null);
-  const [splashDone, setSplashDone] = useState(false);
-  const [bootProgress, setBootProgress] = useState<BootProgress>({
-    stage: "opening",
-    progress: 10,
-    ready: false,
-    error: null,
-  });
-
-  useEffect(() => {
-    applyAccentPalette(getChurchDefaultAccentPalette());
-    applyCardGradients(getChurchDefaultCardGradients());
-    return initGlobalScrollFades();
-  }, []);
-
+const AppCloseInterceptor: React.FC = () => {
   // Intercept native OS window close button (red X on macOS / top-right X on Windows)
+  // Mounted outside AppErrorBoundary so closing the window always works even after a render error.
   useEffect(() => {
     let promptOpen = false;
     const unlistenPromise = listen("app:close-requested", async () => {
@@ -136,6 +122,28 @@ const OperatorEntry: React.FC = () => {
     return () => {
       void unlistenPromise.then((unlisten) => unlisten?.());
     };
+  }, []);
+
+  return null;
+};
+
+const OperatorEntry: React.FC = () => {
+  const { t } = useT();
+  const { activeUser, setSession, setCloudSyncEnabled, setUiTheme } = useAppStore();
+  const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
+  const [bootProgress, setBootProgress] = useState<BootProgress>({
+    stage: "opening",
+    progress: 10,
+    ready: false,
+    error: null,
+  });
+
+  useEffect(() => {
+    applyAccentPalette(getChurchDefaultAccentPalette());
+    applyCardGradients(getChurchDefaultCardGradients());
+    return initGlobalScrollFades();
   }, []);
 
   // Apply the church's default UI theme, accent styles, and locale while on Splash / Setup / Login

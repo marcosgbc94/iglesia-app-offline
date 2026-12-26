@@ -84,15 +84,50 @@ pub async fn export_backup(
 
 #[tauri::command]
 pub async fn import_backup(state: State<'_, AppState>, input_path: String) -> AppResult<()> {
-    state.with_admin(|conn, admin| {
-        let media_dir = state.resolve_media_dir(conn, &admin.uuid);
-        backup_service::import_backup_archive(
-            &PathBuf::from(input_path),
-            &state.db_path,
-            &state.bibles_dir,
-            &media_dir,
-        )
-    })
+    let source_path = PathBuf::from(input_path);
+    let media_dir = state.with_admin(|conn, admin| Ok(state.resolve_media_dir(conn, &admin.uuid)))?;
+
+    // Validate the archive BEFORE dropping the live SQLite connection
+    backup_service::validate_backup_archive(&source_path)?;
+
+    let mut db_guard = state
+        .db
+        .lock()
+        .map_err(|_| crate::error::AppError::Internal("Database lock poisoned".into()))?;
+
+    // Flush WAL and drop the open SQLite handle so Windows releases file locks on himnario.sqlite
+    if let Some(conn) = db_guard.take() {
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        drop(conn);
+    }
+
+    let import_res = backup_service::import_backup_archive(
+        &source_path,
+        &state.db_path,
+        &state.bibles_dir,
+        &media_dir,
+    );
+
+    // Always re-open the database (restored or original on error) so AppState never stays without a connection
+    let backup_dir = state
+        .db_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join("backups");
+    let manager = crate::db::DatabaseManager::new(state.db_path.clone(), backup_dir);
+    match manager.open_and_migrate() {
+        Ok(new_conn) => {
+            *db_guard = Some(new_conn);
+        }
+        Err(reopen_err) => {
+            if let Err(err) = import_res {
+                return Err(err);
+            }
+            return Err(reopen_err);
+        }
+    }
+
+    import_res
 }
 
 #[tauri::command]

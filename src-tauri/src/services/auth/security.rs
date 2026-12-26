@@ -25,9 +25,31 @@ pub fn verify_secret(secret: &str, hash: &str) -> bool {
         .is_ok()
 }
 
-/// Enforces minimum password strength across all screens and endpoints (rejects weak passwords).
+pub const MAX_CHURCH_NAME_CHARS: usize = 100;
+pub const MAX_CHURCH_PASTOR_CHARS: usize = 100;
+pub const MAX_CHURCH_CCLI_CHARS: usize = 32;
+pub const MAX_CHURCH_ADDRESS_CHARS: usize = 200;
+pub const MAX_USERNAME_CHARS: usize = 40;
+pub const MAX_DISPLAY_NAME_CHARS: usize = 80;
+pub const MAX_PASSWORD_CHARS: usize = 128;
+
+pub fn validate_max_len(field_label: &str, value: &str, max_chars: usize) -> AppResult<()> {
+    if value.chars().count() > max_chars {
+        return Err(AppError::Validation(format!(
+            "{field_label} supera el máximo permitido de {max_chars} caracteres."
+        )));
+    }
+    Ok(())
+}
+
+/// Enforces minimum and maximum password strength/length across all screens and endpoints.
 pub fn validate_password_strength(password: &str) -> AppResult<()> {
     let char_len = password.chars().count();
+    if char_len > MAX_PASSWORD_CHARS {
+        return Err(AppError::Validation(format!(
+            "La contraseña supera el máximo permitido de {MAX_PASSWORD_CHARS} caracteres."
+        )));
+    }
     let mut points = 0u8;
     if char_len >= 6 {
         points += 1;

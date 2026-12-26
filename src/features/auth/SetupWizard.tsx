@@ -203,22 +203,23 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                 value={churchName}
                 onChange={(e) => setChurchName(e.target.value)}
                 placeholder={t("setup.churchNamePlaceholder")}
+                maxLength={100}
                 autoFocus
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium">{t("setup.pastorLabel")}</label>
-                <Input leftIcon={<Users />} value={pastor} onChange={(e) => setPastor(e.target.value)} placeholder={t("setup.pastorPlaceholder")} />
+                <Input leftIcon={<Users />} value={pastor} onChange={(e) => setPastor(e.target.value)} placeholder={t("setup.pastorPlaceholder")} maxLength={100} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium">{t("setup.ccliLabel")}</label>
-                <Input leftIcon={<Hash />} value={ccliNumber} onChange={(e) => setCcliNumber(e.target.value)} placeholder={t("setup.ccliPlaceholder")} />
+                <Input leftIcon={<Hash />} value={ccliNumber} onChange={(e) => setCcliNumber(e.target.value)} placeholder={t("setup.ccliPlaceholder")} maxLength={32} />
               </div>
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium">{t("setup.addressLabel")}</label>
-              <Input leftIcon={<MapPin />} value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("setup.addressPlaceholder")} />
+              <Input leftIcon={<MapPin />} value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("setup.addressPlaceholder")} maxLength={200} />
             </div>
 
             {/* Optional Church Logo upload (used in Screensaver & Mi Iglesia) */}
@@ -332,19 +333,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
+                    maxLength={40}
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
                   />
                 </div>
                 <div>
                   <label className="text-[11px] text-muted-foreground">{t("setup.displayNameLabel")}</label>
-                  <Input leftIcon={<User />} value={adminDisplayName} onChange={(e) => setAdminDisplayName(e.target.value)} />
+                  <Input leftIcon={<User />} maxLength={80} value={adminDisplayName} onChange={(e) => setAdminDisplayName(e.target.value)} />
                 </div>
                 <div>
                   <label className="text-[11px] text-muted-foreground">{t("setup.passwordLabel")}</label>
                   <Input
                     leftIcon={<Lock />}
                     type="password"
+                    maxLength={128}
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                   />
@@ -354,6 +357,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   <Input
                     leftIcon={<KeyRound />}
                     type="password"
+                    maxLength={128}
                     value={adminPasswordConfirm}
                     onChange={(e) => setAdminPasswordConfirm(e.target.value)}
                   />

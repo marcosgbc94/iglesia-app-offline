@@ -704,6 +704,37 @@ export function decodeGradientPath(path: string | null | undefined): {
 let builtinBackgroundsBaseDir: string | null = null;
 
 /**
+ * Strips Windows extended-length path prefixes (`\\?\C:\...` or `\\?\UNC\...`)
+ * returned by Rust's canonicalized `resource_dir()` so `convertFileSrc` produces
+ * a clean `asset://` URL that WebView2 and Tauri's asset scope resolve reliably.
+ */
+export function stripWindowsExtendedPrefix(rawPath: string): string {
+  if (rawPath.startsWith("\\\\?\\UNC\\")) {
+    return `\\\\${rawPath.slice("\\\\?\\UNC\\".length)}`;
+  }
+  if (rawPath.startsWith("\\\\?\\")) {
+    return rawPath.slice("\\\\?\\".length);
+  }
+  return rawPath;
+}
+
+/**
+ * Normalizes a Tauri `resourceDir()` value into the `backgrounds` base directory.
+ */
+export function computeBuiltinBackgroundsDir(rawResourceDir: string | null | undefined): string | null {
+  if (!rawResourceDir || !rawResourceDir.trim()) return null;
+  const normalized = stripWindowsExtendedPrefix(rawResourceDir.trim()).replace(/[\\/]+$/, "");
+  if (!normalized) return null;
+  const sep = normalized.includes("\\") ? "\\" : "/";
+  return `${normalized}${sep}backgrounds`;
+}
+
+/** Test hook to override the resolved builtin backgrounds base directory. */
+export function _setBuiltinBackgroundsBaseDirForTests(dir: string | null): void {
+  builtinBackgroundsBaseDir = dir;
+}
+
+/**
  * Resolves Tauri's bundled `Resources/backgrounds` directory once at startup in production
  * so built-in videos and images stream directly from disk via `asset://` instead of
  * Brotli-decompressing from inside the executable.
@@ -712,11 +743,7 @@ export async function initBuiltinBackgroundsDir(): Promise<void> {
   if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return;
   try {
     const dir = await resourceDir();
-    if (dir && dir.trim()) {
-      const normalized = dir.replace(/[\\/]+$/, "");
-      const sep = normalized.includes("\\") ? "\\" : "/";
-      builtinBackgroundsBaseDir = `${normalized}${sep}backgrounds`;
-    }
+    builtinBackgroundsBaseDir = computeBuiltinBackgroundsDir(dir);
   } catch {
     builtinBackgroundsBaseDir = null;
   }
@@ -726,9 +753,10 @@ export function resolveMediaAssetUrl(path: string | null | undefined): string | 
   if (!path) return null;
   if (path.startsWith("/backgrounds/")) {
     if (builtinBackgroundsBaseDir) {
-      const fileName = path.slice("/backgrounds/".length);
+      const rel = path.slice("/backgrounds/".length);
       const sep = builtinBackgroundsBaseDir.includes("\\") ? "\\" : "/";
-      const fullPath = `${builtinBackgroundsBaseDir}${sep}${fileName}`;
+      const normalizedRel = sep === "\\" ? rel.replace(/\//g, "\\") : rel;
+      const fullPath = `${builtinBackgroundsBaseDir}${sep}${normalizedRel}`;
       try {
         return convertFileSrc(fullPath);
       } catch {
@@ -747,7 +775,7 @@ export function resolveMediaAssetUrl(path: string | null | undefined): string | 
     return encodeURI(path);
   }
   try {
-    return convertFileSrc(path);
+    return convertFileSrc(stripWindowsExtendedPrefix(path));
   } catch {
     return path;
   }

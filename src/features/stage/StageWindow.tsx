@@ -41,6 +41,18 @@ export const StageWindow: React.FC = () => {
     return () => unlisten?.();
   }, []);
 
+  // Exit fullscreen when Escape is pressed while this stage monitor window has focus
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void api.exitCurrentWindowFullscreen().catch(() => {});
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+
   useEffect(() => {
     const updateClock = () => {
       setClock(

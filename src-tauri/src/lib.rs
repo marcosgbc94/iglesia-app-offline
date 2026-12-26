@@ -18,45 +18,149 @@ async fn get_boot_progress(state: State<'_, AppState>) -> Result<BootProgress, S
     Ok(state.get_boot_progress())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppStoragePaths {
+    pub data_dir: std::path::PathBuf,
+    pub db_path: std::path::PathBuf,
+    pub backup_dir: std::path::PathBuf,
+    pub bibles_dir: std::path::PathBuf,
+    pub docs_root: std::path::PathBuf,
+    pub default_media_dir: std::path::PathBuf,
+    pub default_logs_dir: std::path::PathBuf,
+}
+
+/// Resolves all storage paths with strict Dev vs Prod isolation and a single consolidated
+/// user-facing root folder in Documents (`Himnario Desktop/` in Prod, `Himnario Desktop (Dev)/` in Dev).
+pub fn resolve_app_storage_paths(
+    app_data_dir: &std::path::Path,
+    documents_dir: Option<&std::path::Path>,
+    is_dev: bool,
+) -> AppStoragePaths {
+    let data_dir = if is_dev {
+        let already_dev = app_data_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.ends_with(".dev") || n.eq_ignore_ascii_case("dev"))
+            .unwrap_or(false);
+        if already_dev {
+            app_data_dir.to_path_buf()
+        } else if let (Some(parent), Some(name)) = (
+            app_data_dir.parent(),
+            app_data_dir.file_name().and_then(|n| n.to_str()),
+        ) {
+            parent.join(format!("{name}.dev"))
+        } else {
+            app_data_dir.join("dev")
+        }
+    } else {
+        app_data_dir.to_path_buf()
+    };
+
+    let db_filename = if is_dev {
+        "himnario-dev.sqlite"
+    } else {
+        "himnario.sqlite"
+    };
+    let db_path = data_dir.join(db_filename);
+    let backup_dir = data_dir.join("backups");
+    let bibles_dir = data_dir.join("bibles");
+
+    let docs_base = documents_dir
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| data_dir.clone());
+    let docs_folder_name = if is_dev {
+        "Himnario Desktop (Dev)"
+    } else {
+        "Himnario Desktop"
+    };
+    let docs_root = docs_base.join(docs_folder_name);
+    let default_media_dir = docs_root.join("Biblioteca");
+    let default_logs_dir = docs_root.join("Logs");
+
+    AppStoragePaths {
+        data_dir,
+        db_path,
+        backup_dir,
+        bibles_dir,
+        docs_root,
+        default_media_dir,
+        default_logs_dir,
+    }
+}
+
+/// Migrates legacy top-level Documents folders (`HimnarioBiblioteca`, `HimnarioLogs`) into the
+/// unified `Documents/Himnario Desktop/{Biblioteca,Logs}` folder on production upgrades without
+/// overwriting existing data.
+pub fn migrate_legacy_documents_dirs(
+    documents_dir: &std::path::Path,
+    paths: &AppStoragePaths,
+) {
+    let legacy_media = documents_dir.join("HimnarioBiblioteca");
+    if legacy_media.exists() && !paths.default_media_dir.exists() {
+        if std::fs::create_dir_all(&paths.docs_root).is_ok() {
+            let _ = std::fs::rename(&legacy_media, &paths.default_media_dir);
+        }
+    }
+
+    let legacy_logs = documents_dir.join("HimnarioLogs");
+    if legacy_logs.exists() && !paths.default_logs_dir.exists() {
+        if std::fs::create_dir_all(&paths.docs_root).is_ok() {
+            let _ = std::fs::rename(&legacy_logs, &paths.default_logs_dir);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {
-            let app_data_dir = app
+            let is_dev = cfg!(debug_assertions);
+            let raw_app_data_dir = app
                 .path()
                 .app_data_dir()
                 .expect("Failed to resolve app_data_dir");
-            let db_path = app_data_dir.join("himnario.sqlite");
-            let backup_dir = app_data_dir.join("backups");
-            let bibles_dir = app_data_dir.join("bibles");
-            let default_media_dir = app
-                .path()
-                .document_dir()
-                .unwrap_or_else(|_| app_data_dir.clone())
-                .join("HimnarioBiblioteca");
-            let default_logs_dir = app
-                .path()
-                .document_dir()
-                .unwrap_or_else(|_| app_data_dir.clone())
-                .join("HimnarioLogs");
+            let raw_documents_dir = app.path().document_dir().ok();
+
+            let paths = resolve_app_storage_paths(
+                &raw_app_data_dir,
+                raw_documents_dir.as_deref(),
+                is_dev,
+            );
+
+            if !is_dev {
+                if let Some(docs_dir) = raw_documents_dir.as_deref() {
+                    migrate_legacy_documents_dirs(docs_dir, &paths);
+                }
+            }
+
+            // Ensure default user-facing Documents subfolders exist cleanly on fresh installs
+            let _ = std::fs::create_dir_all(paths.default_media_dir.join("audio"));
+            let _ = std::fs::create_dir_all(paths.default_media_dir.join("video"));
+            let _ = std::fs::create_dir_all(&paths.default_logs_dir);
+
+            let db_path = paths.db_path.clone();
+            let backup_dir = paths.backup_dir.clone();
 
             let state = AppState::new_initializing(
-                db_path.clone(),
-                bibles_dir,
-                default_media_dir,
-                default_logs_dir,
+                paths.db_path,
+                paths.bibles_dir,
+                paths.default_media_dir,
+                paths.default_logs_dir,
             );
             app.manage(state);
 
             if let Some(main_win) = app.get_webview_window("main") {
+                if is_dev {
+                    let _ = main_win.set_title("Himnario Desktop [DEV] — Operador");
+                }
                 let _ = main_win.set_focus();
                 let main_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
-                        let _ = main_handle.emit("app:close-requested", ());
+                        let _ = main_handle.emit_to("main", "app:close-requested", ());
                     }
                 });
             }
@@ -214,6 +318,7 @@ pub fn run() {
             commands::open_stage_window,
             commands::close_stage_window,
             commands::get_display_windows_status,
+            commands::exit_current_window_fullscreen,
             commands::broadcast_projection_state,
             commands::broadcast_scroll_sync,
             commands::start_remote_server,
@@ -230,4 +335,62 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Himnario Desktop");
+}
+
+#[cfg(test)]
+mod storage_path_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn isolates_dev_and_prod_paths_and_consolidates_documents() {
+        let app_data = PathBuf::from("/appdata/org.himnario.desktop");
+        let docs = PathBuf::from("/users/test/Documents");
+
+        let prod = resolve_app_storage_paths(&app_data, Some(&docs), false);
+        assert_eq!(prod.data_dir, PathBuf::from("/appdata/org.himnario.desktop"));
+        assert_eq!(prod.db_path, PathBuf::from("/appdata/org.himnario.desktop/himnario.sqlite"));
+        assert_eq!(prod.docs_root, PathBuf::from("/users/test/Documents/Himnario Desktop"));
+        assert_eq!(prod.default_media_dir, PathBuf::from("/users/test/Documents/Himnario Desktop/Biblioteca"));
+        assert_eq!(prod.default_logs_dir, PathBuf::from("/users/test/Documents/Himnario Desktop/Logs"));
+
+        let dev = resolve_app_storage_paths(&app_data, Some(&docs), true);
+        assert_eq!(dev.data_dir, PathBuf::from("/appdata/org.himnario.desktop.dev"));
+        assert_eq!(dev.db_path, PathBuf::from("/appdata/org.himnario.desktop.dev/himnario-dev.sqlite"));
+        assert_eq!(dev.docs_root, PathBuf::from("/users/test/Documents/Himnario Desktop (Dev)"));
+        assert_eq!(dev.default_media_dir, PathBuf::from("/users/test/Documents/Himnario Desktop (Dev)/Biblioteca"));
+        assert_eq!(dev.default_logs_dir, PathBuf::from("/users/test/Documents/Himnario Desktop (Dev)/Logs"));
+
+        // If tauri.dev.conf.json already provided `.dev` identifier, do not double-append `.dev`
+        let already_dev = resolve_app_storage_paths(
+            &PathBuf::from("/appdata/org.himnario.desktop.dev"),
+            Some(&docs),
+            true,
+        );
+        assert_eq!(already_dev.data_dir, PathBuf::from("/appdata/org.himnario.desktop.dev"));
+        assert_eq!(
+            already_dev.db_path,
+            PathBuf::from("/appdata/org.himnario.desktop.dev/himnario-dev.sqlite")
+        );
+    }
+
+    #[test]
+    fn migrates_legacy_documents_folders_into_unified_prod_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let docs = tmp.path().join("Documents");
+        let legacy_media = docs.join("HimnarioBiblioteca").join("audio");
+        let legacy_logs = docs.join("HimnarioLogs");
+        std::fs::create_dir_all(&legacy_media).unwrap();
+        std::fs::create_dir_all(&legacy_logs).unwrap();
+        std::fs::write(legacy_media.join("song.mp3"), b"audio").unwrap();
+        std::fs::write(legacy_logs.join("himnario-2026-12-26.log"), b"log").unwrap();
+
+        let paths = resolve_app_storage_paths(&tmp.path().join("AppData/org.himnario.desktop"), Some(&docs), false);
+        migrate_legacy_documents_dirs(&docs, &paths);
+
+        assert!(paths.default_media_dir.join("audio/song.mp3").exists());
+        assert!(paths.default_logs_dir.join("himnario-2026-12-26.log").exists());
+        assert!(!docs.join("HimnarioBiblioteca").exists());
+        assert!(!docs.join("HimnarioLogs").exists());
+    }
 }

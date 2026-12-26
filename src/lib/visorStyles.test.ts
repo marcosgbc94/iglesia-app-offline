@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  _setBuiltinBackgroundsBaseDirForTests,
   ALL_STYLE_PROFILE_ENTRIES,
   applyModuleStyleToPreferences,
   buildExportedStylesBundle,
+  computeBuiltinBackgroundsDir,
   parseAndApplyImportedStylesBundle,
   resetModuleStyleInPreferences,
+  resolveMediaAssetUrl,
   resolveModuleStyle,
+  stripWindowsExtendedPrefix,
 } from "./visorStyles";
 import type { ProjectorPreferences } from "@/types/models";
 
@@ -266,5 +270,53 @@ describe("visorStyles export/import JSON bundle", () => {
     expect(s.screensaverImageOpacity).toBe(85);
     expect(s.screensaverImagePosX).toBe(20);
     expect(s.screensaverImagePosY).toBe(22);
+  });
+
+  it("normalizes Windows extended resourceDir paths and nested background image paths", () => {
+    expect(stripWindowsExtendedPrefix("\\\\?\\C:\\Program Files\\Himnario Desktop\\")).toBe(
+      "C:\\Program Files\\Himnario Desktop\\"
+    );
+    expect(stripWindowsExtendedPrefix("\\\\?\\UNC\\server\\share\\Himnario")).toBe(
+      "\\\\server\\share\\Himnario"
+    );
+
+    const base = computeBuiltinBackgroundsDir("\\\\?\\C:\\Program Files\\Himnario Desktop\\");
+    expect(base).toBe("C:\\Program Files\\Himnario Desktop\\backgrounds");
+
+    const win = globalThis as unknown as {
+      window?: { __TAURI_INTERNALS__?: { convertFileSrc: (p: string) => string } };
+    };
+    const prevInternals = win.window?.__TAURI_INTERNALS__;
+    if (win.window) {
+      win.window.__TAURI_INTERNALS__ = {
+        convertFileSrc: (filePath: string) => `http://asset.localhost/${encodeURIComponent(filePath)}`,
+      };
+    }
+
+    _setBuiltinBackgroundsBaseDirForTests(base);
+    try {
+      const imgUrl = resolveMediaAssetUrl("/backgrounds/images/amanecer.jpg");
+      expect(imgUrl).toBeTruthy();
+      expect(decodeURIComponent(imgUrl!)).toContain(
+        "C:\\Program Files\\Himnario Desktop\\backgrounds\\images\\amanecer.jpg"
+      );
+      expect(decodeURIComponent(imgUrl!)).not.toContain("images/amanecer.jpg");
+      expect(decodeURIComponent(imgUrl!)).not.toContain("\\\\?\\");
+
+      const spaceVideoUrl = resolveMediaAssetUrl("/backgrounds/noche esferica.mp4");
+      expect(spaceVideoUrl).toBeTruthy();
+      expect(decodeURIComponent(spaceVideoUrl!)).toContain(
+        "C:\\Program Files\\Himnario Desktop\\backgrounds\\noche esferica.mp4"
+      );
+    } finally {
+      _setBuiltinBackgroundsBaseDirForTests(null);
+      if (win.window) {
+        if (prevInternals === undefined) {
+          delete win.window.__TAURI_INTERNALS__;
+        } else {
+          win.window.__TAURI_INTERNALS__ = prevInternals;
+        }
+      }
+    }
   });
 });
