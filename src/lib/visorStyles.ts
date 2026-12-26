@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { resourceDir } from "@tauri-apps/api/path";
 import { tCurrent, type TranslationKey } from "@/i18n";
 import type {
   ProjectorPreferences,
@@ -700,15 +701,48 @@ export function decodeGradientPath(path: string | null | undefined): {
   return { gradientEndColor: "#1e293b", gradientAngle: 135 };
 }
 
+let builtinBackgroundsBaseDir: string | null = null;
+
+/**
+ * Resolves Tauri's bundled `Resources/backgrounds` directory once at startup in production
+ * so built-in videos and images stream directly from disk via `asset://` instead of
+ * Brotli-decompressing from inside the executable.
+ */
+export async function initBuiltinBackgroundsDir(): Promise<void> {
+  if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) return;
+  try {
+    const dir = await resourceDir();
+    if (dir && dir.trim()) {
+      const normalized = dir.replace(/[\\/]+$/, "");
+      const sep = normalized.includes("\\") ? "\\" : "/";
+      builtinBackgroundsBaseDir = `${normalized}${sep}backgrounds`;
+    }
+  } catch {
+    builtinBackgroundsBaseDir = null;
+  }
+}
+
 export function resolveMediaAssetUrl(path: string | null | undefined): string | null {
   if (!path) return null;
+  if (path.startsWith("/backgrounds/")) {
+    if (builtinBackgroundsBaseDir) {
+      const fileName = path.slice("/backgrounds/".length);
+      const sep = builtinBackgroundsBaseDir.includes("\\") ? "\\" : "/";
+      const fullPath = `${builtinBackgroundsBaseDir}${sep}${fileName}`;
+      try {
+        return convertFileSrc(fullPath);
+      } catch {
+        return encodeURI(path);
+      }
+    }
+    return encodeURI(path);
+  }
   if (
     path.startsWith("http://") ||
     path.startsWith("https://") ||
     path.startsWith("data:") ||
     path.startsWith("blob:") ||
-    path.startsWith("asset:") ||
-    path.startsWith("/backgrounds/")
+    path.startsWith("asset:")
   ) {
     return encodeURI(path);
   }

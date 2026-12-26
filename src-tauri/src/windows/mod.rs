@@ -88,9 +88,12 @@ pub fn open_or_focus_display_window(
             place_window_on_monitor(&existing, mon);
         }
         let _ = existing.show();
+        if let Some(mon) = &target_monitor {
+            place_window_on_monitor(&existing, mon);
+        }
         let _ = existing.set_focus();
         if fullscreen {
-            schedule_fullscreen(app.clone(), label.to_string());
+            schedule_fullscreen(app.clone(), label.to_string(), target_monitor.clone());
         }
         return Ok(());
     }
@@ -99,13 +102,28 @@ pub fn open_or_focus_display_window(
 
     // Important for macOS: keep `decorations(true)` when entering native fullscreen,
     // otherwise AppKit ignores or misplaces borderless windows during fullscreen transitions.
-    // Start hidden, move with exact PhysicalPosition/PhysicalSize, then show & fullscreen.
-    let window = WebviewWindowBuilder::new(app, label, url)
+    // Initialize directly on the target monitor's logical coordinates so the OS assigns
+    // the right display immediately on creation.
+    let mut builder = WebviewWindowBuilder::new(app, label, url)
         .title(title)
         .decorations(true)
         .resizable(true)
-        .visible(false)
-        .inner_size(1280.0, 720.0)
+        .visible(false);
+
+    if let Some(mon) = &target_monitor {
+        let sf = if mon.scale_factor > 0.0 { mon.scale_factor } else { 1.0 };
+        let logical_w = ((mon.width as f64) / sf - 40.0).max(800.0);
+        let logical_h = ((mon.height as f64) / sf - 40.0).max(600.0);
+        let logical_x = (mon.x as f64) / sf + 20.0;
+        let logical_y = (mon.y as f64) / sf + 20.0;
+        builder = builder
+            .inner_size(logical_w, logical_h)
+            .position(logical_x, logical_y);
+    } else {
+        builder = builder.inner_size(1280.0, 720.0);
+    }
+
+    let window = builder
         .build()
         .map_err(|e| AppError::Internal(format!("Failed to open {label} window: {e}")))?;
 
@@ -128,10 +146,13 @@ pub fn open_or_focus_display_window(
     }
 
     let _ = window.show();
+    if let Some(mon) = &target_monitor {
+        place_window_on_monitor(&window, mon);
+    }
     let _ = window.set_focus();
 
     if fullscreen {
-        schedule_fullscreen(app.clone(), label.to_string());
+        schedule_fullscreen(app.clone(), label.to_string(), target_monitor.clone());
     }
 
     let _ = app.emit(
@@ -146,18 +167,34 @@ pub fn open_or_focus_display_window(
 }
 
 fn place_window_on_monitor(window: &tauri::WebviewWindow, mon: &MonitorDescriptor) {
-    // Move slightly inset first so macOS registers the target screen reliably
-    let inset_w = mon.width.saturating_sub(80).max(800);
-    let inset_h = mon.height.saturating_sub(80).max(600);
+    // Set position FIRST so the OS moves the window to the target monitor and adopts
+    // its scale factor before sizing.
+    let inset_w = mon.width.saturating_sub(40).max(800);
+    let inset_h = mon.height.saturating_sub(40).max(600);
+    let _ = window.set_position(PhysicalPosition::new(mon.x + 20, mon.y + 20));
     let _ = window.set_size(PhysicalSize::new(inset_w, inset_h));
-    let _ = window.set_position(PhysicalPosition::new(mon.x + 40, mon.y + 40));
 }
 
-fn schedule_fullscreen(app: AppHandle, label: String) {
-    tauri::async_runtime::spawn(async move {
-        // Allow macOS WindowServer to settle the window on the target display before toggling fullscreen
-        tokio::time::sleep(Duration::from_millis(180)).await;
+fn schedule_fullscreen(app: AppHandle, label: String, target_monitor: Option<MonitorDescriptor>) {
+    #[cfg(target_os = "windows")]
+    {
         if let Some(win) = app.get_webview_window(&label) {
+            if let Some(mon) = &target_monitor {
+                place_window_on_monitor(&win, mon);
+            }
+            let _ = win.set_fullscreen(true);
+        }
+        return;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    tauri::async_runtime::spawn(async move {
+        // Brief settle for macOS WindowServer so fullscreen opens on the extended monitor
+        tokio::time::sleep(Duration::from_millis(75)).await;
+        if let Some(win) = app.get_webview_window(&label) {
+            if let Some(mon) = &target_monitor {
+                place_window_on_monitor(&win, mon);
+            }
             let _ = win.set_fullscreen(true);
         }
     });

@@ -1,11 +1,31 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import fs from "fs";
 import path from "path";
 
 const host = process.env.TAURI_DEV_HOST;
 
+/**
+ * Exclude built-in background videos/images from `dist/backgrounds` during production builds.
+ * Tauri bundles them as external disk files via `bundle.resources` so `<video>` streams
+ * directly via `asset://` with native HTTP Range Requests instead of Brotli-decompressing
+ * 100+ MB from inside the executable on every playback.
+ */
+function excludeBuiltinBackgroundsFromDist(): Plugin {
+  return {
+    name: "exclude-builtin-backgrounds-from-dist",
+    apply: "build",
+    closeBundle() {
+      const distBackgrounds = path.resolve(__dirname, "dist", "backgrounds");
+      if (fs.existsSync(distBackgrounds)) {
+        fs.rmSync(distBackgrounds, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), excludeBuiltinBackgroundsFromDist()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

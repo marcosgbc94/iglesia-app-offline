@@ -46,9 +46,11 @@ jobs:
           - platform: macos-latest
             args: "--target universal-apple-darwin"
             rust_targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+            apple_signing_identity: "-"
           - platform: windows-latest
             args: ""
             rust_targets: ""
+            apple_signing_identity: ""
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v6
@@ -63,6 +65,7 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: ${{ matrix.apple_signing_identity }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Himnario Desktop ${{ github.ref_name }}"
