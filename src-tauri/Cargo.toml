@@ -1,6 +1,6 @@
 [package]
 name = "himnario-desktop"
-version = "1.0.0"
+version = "1.0.3"
 description = "Offline-first church hymnal and Bible projection desktop application"
 authors = ["Himnario Desktop"]
 edition = "2021"
