@@ -148,6 +148,7 @@ export const HymnalWorkspace: React.FC = () => {
     slides: liveSlides,
     slideIndex: liveIndex,
     source: liveSource,
+    songUuid: liveSongUuid,
     preferences,
     projectorOpen,
     maxCharsPerLine,
@@ -325,9 +326,16 @@ export const HymnalWorkspace: React.FC = () => {
           }
         );
         const safeIdx = Math.min(liveIndex, Math.max(0, rebuilt.length - 1));
+        const matchedColor =
+          saved.songTypeColor ??
+          songTypes.find((t) => t.uuid === saved.songTypeUuid)?.color ??
+          null;
         projectSlides("song", rebuilt, safeIdx, {
+          songUuid: saved.uuid,
           songTitle: saved.title,
           songTone: saved.toneName ?? null,
+          songTypeColor: matchedColor,
+          songIsMix: saved.isMix,
         });
       }
       setExpressEditSlide(null);
@@ -612,13 +620,16 @@ export const HymnalWorkspace: React.FC = () => {
           const alreadyLiveThisSong =
             proj.source === "song" &&
             proj.panicMode !== "screensaver" &&
-            proj.slides[0]?.id === formatted[0]?.id;
+            (proj.songUuid
+              ? proj.songUuid === song.uuid
+              : proj.slides[0]?.id === formatted[0]?.id);
           if (!alreadyLiveThisSong) {
             const matchedColor =
               song.songTypeColor ??
               songTypes.find((t) => t.uuid === song.songTypeUuid)?.color ??
               null;
             proj.projectSlides("song", formatted, 0, {
+              songUuid: song.uuid,
               songTitle: song.title,
               songTone: song.toneName,
               songTypeColor: matchedColor,
@@ -672,7 +683,9 @@ export const HymnalWorkspace: React.FC = () => {
     livePayload.source === "song" &&
     livePayload.panicMode !== "screensaver" &&
     songSlides.length > 0 &&
-    liveSlides[0]?.id === songSlides[0]?.id;
+    (liveSongUuid
+      ? liveSongUuid === activeSong?.uuid
+      : liveSlides[0]?.id === songSlides[0]?.id);
 
   // Keep live projection slides in sync when line-limit / split toggles change mid-song
   const lastLiveFormatSigRef = useRef<string>("");
@@ -691,6 +704,7 @@ export const HymnalWorkspace: React.FC = () => {
         songTypes.find((t) => t.uuid === activeSong.songTypeUuid)?.color ??
         null;
       projectSlides("song", songSlides, Math.min(liveIndex, songSlides.length - 1), {
+        songUuid: activeSong.uuid,
         songTitle: activeSong.title,
         songTone: activeSong.toneName,
         songTypeColor: matchedColor,
@@ -816,7 +830,10 @@ export const HymnalWorkspace: React.FC = () => {
       lastSlideTimestampRef.current = Date.now();
     }
 
-    if (liveSource !== "song" || liveSlides[0]?.id !== songSlides[0]?.id) {
+    if (
+      liveSource !== "song" ||
+      (liveSongUuid ? liveSongUuid !== activeSong.uuid : liveSlides[0]?.id !== songSlides[0]?.id)
+    ) {
       void api.recordSongView(activeSong.uuid).catch(() => {});
     }
     const matchedColor =
@@ -824,6 +841,7 @@ export const HymnalWorkspace: React.FC = () => {
       songTypes.find((t) => t.uuid === activeSong.songTypeUuid)?.color ??
       null;
     projectSlides("song", songSlides, index, {
+      songUuid: activeSong.uuid,
       songTitle: activeSong.title,
       songTone: activeSong.toneName,
       songTypeColor: matchedColor,
@@ -956,6 +974,43 @@ export const HymnalWorkspace: React.FC = () => {
     }
   };
 
+  const cleanupDeletedSongs = (uuids: string[]) => {
+    const deletedSet = new Set(uuids.filter(Boolean));
+    if (deletedSet.size === 0) return;
+
+    useProjectionStore.getState().clearDeletedSongs(uuids);
+
+    const currentSelectedUuid = useAppStore.getState().selectedSongUuid;
+    if (currentSelectedUuid && deletedSet.has(currentSelectedUuid)) {
+      setSelectedSongUuid(null);
+    }
+    if (previewSong && deletedSet.has(previewSong.uuid)) {
+      setPreviewDrawerOpen(false);
+      setPreviewSong(null);
+    }
+    if (propertiesSongUuid && deletedSet.has(propertiesSongUuid)) {
+      setPropertiesSongUuid(null);
+    }
+    if (versionHistoryTarget && deletedSet.has(versionHistoryTarget.uuid)) {
+      setVersionHistoryTarget(null);
+    }
+    setCheckedUuids((prev) => {
+      let changed = false;
+      for (const uuid of deletedSet) {
+        if (prev.has(uuid)) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return prev;
+      const next = new Set(prev);
+      for (const uuid of deletedSet) {
+        next.delete(uuid);
+      }
+      return next;
+    });
+  };
+
   const handleDeleteSongItem = async (song: SongSummary) => {
     const ok = await confirmAction({
       title: t("hymnalExtra.deleteConfirmTitle", { title: song.title }),
@@ -966,8 +1021,7 @@ export const HymnalWorkspace: React.FC = () => {
     if (!ok) return;
     try {
       await api.deleteSong(song.uuid);
-      if (selectedSongUuid === song.uuid) setSelectedSongUuid(null);
-      if (previewSong?.uuid === song.uuid) setPreviewDrawerOpen(false);
+      cleanupDeletedSongs([song.uuid]);
       notifySuccess(
         t("hymnalExtra.deleteSuccessTitle"),
         t("hymnalExtra.deleteSuccessDesc", { title: song.title })
@@ -1960,13 +2014,13 @@ export const HymnalWorkspace: React.FC = () => {
                       variant: "destructive",
                     });
                     if (!ok) return;
+                    const deletedUuids: string[] = [];
                     try {
                       for (const uuid of checkedUuids) {
                         await api.deleteSong(uuid);
+                        deletedUuids.push(uuid);
                       }
-                      if (selectedSongUuid && checkedUuids.has(selectedSongUuid)) {
-                        setSelectedSongUuid(null);
-                      }
+                      cleanupDeletedSongs(deletedUuids);
                       setCheckedUuids(new Set());
                       notifySuccess(
                         t("hymnalExtra.bulkDeleteSuccessTitle"),
@@ -1974,6 +2028,10 @@ export const HymnalWorkspace: React.FC = () => {
                       );
                       await refreshSongs();
                     } catch (err) {
+                      if (deletedUuids.length > 0) {
+                        cleanupDeletedSongs(deletedUuids);
+                        await refreshSongs();
+                      }
                       showErrorDialog(t("hymnalExtra.bulkDeleteError"), err);
                     }
                   }}
@@ -2238,7 +2296,7 @@ export const HymnalWorkspace: React.FC = () => {
                           if (!ok) return;
                           try {
                             await api.deleteSong(activeSong.uuid);
-                            setSelectedSongUuid(null);
+                            cleanupDeletedSongs([activeSong.uuid]);
                             notifySuccess(
                               t("hymnalExtra.trashSongSuccessTitle"),
                               t("hymnalExtra.deleteSuccessDesc", { title: activeSong.title })
@@ -2372,7 +2430,7 @@ export const HymnalWorkspace: React.FC = () => {
                               if (!ok) return;
                               try {
                                 await api.deleteSong(activeSong.uuid);
-                                setSelectedSongUuid(null);
+                                cleanupDeletedSongs([activeSong.uuid]);
                                 notifySuccess(
                                   t("hymnalExtra.trashSongSuccessTitle"),
                                   t("hymnalExtra.deleteSuccessDesc", { title: activeSong.title })
@@ -3113,6 +3171,7 @@ export const HymnalWorkspace: React.FC = () => {
           setSelectedSongUuid(uuid);
           setViewMode("presentation");
         }}
+        onSongsDeleted={cleanupDeletedSongs}
         onChanged={async () => {
           await refreshSongs();
           await refreshCatalogs();
@@ -3182,9 +3241,7 @@ export const HymnalWorkspace: React.FC = () => {
                   licenseDeletePassword,
                   licenseDeleteReason
                 );
-                if (selectedSongUuid === target.uuid) {
-                  setSelectedSongUuid(null);
-                }
+                cleanupDeletedSongs([target.uuid]);
                 setLicenseDeleteSongTarget(null);
                 setLicenseDeletePassword("");
                 setLicenseDeleteReason("");

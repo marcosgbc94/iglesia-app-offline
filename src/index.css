@@ -478,7 +478,17 @@ html[data-accent-gradient="true"] .live-bar-accent-solid {
   }
 }
 
-.projection-slide-fade,
+@keyframes projection-opacity-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Opacity-only fade for positioned screensaver overlays so inline translate/rotate transforms are never overridden */
+.projection-slide-fade {
+  animation: projection-opacity-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .projection-transition-fade {
   animation: projection-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }

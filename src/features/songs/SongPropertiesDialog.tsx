@@ -98,10 +98,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
             {loading ? t("songProperties.loading") : t("songProperties.noInfo")}
           </div>
         ) : (
-          <div
-            data-no-scroll-fade
-            className="max-h-[60vh] overflow-y-auto space-y-4 px-0.5 pt-0.5 pb-2 pr-1.5 text-xs"
-          >
+          <div className="max-h-[60vh] overflow-y-auto space-y-4 px-0.5 pt-0.5 pb-2 pr-1.5 text-xs">
             {/* General Information */}
             <div className="rounded-xl border border-border/80 bg-card p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">

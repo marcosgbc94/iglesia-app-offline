@@ -20,7 +20,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
   const licenseRequired =
     !song.isNote &&
     !song.publicDomain &&
-    Boolean(song.copyright || song.ccliSong || churchCcli || footerCredits);
+    Boolean(song.copyright || song.ccliSong || churchCcli);
 
   const slides: PresentationSlide[] = [];
 

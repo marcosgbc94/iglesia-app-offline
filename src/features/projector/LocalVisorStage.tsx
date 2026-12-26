@@ -539,6 +539,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
               scrollRatio={scrollRatio}
               onScrollRatioChange={onScrollRatioChange}
               interactiveScroll={interactiveScroll}
+              videoPaused={expanded}
             />
             {renderStatusBadges()}
             {renderControlsBar(false)}

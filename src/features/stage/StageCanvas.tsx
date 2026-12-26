@@ -1,8 +1,9 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/i18n";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
-import { CrossfadeLoopVideo } from "@/features/projector/ProjectionCanvas";
+import { CrossfadeLoopVideo, SingleLoopVideo } from "@/features/projector/ProjectionCanvas";
+import { useLowPowerMode } from "@/lib/usePowerStatus";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
@@ -15,14 +16,48 @@ interface StageCanvasProps {
   payload: LiveProjectionPayload;
   clock: string;
   compact?: boolean;
+  disableVideoCrossfade?: boolean;
+  videoPaused?: boolean;
 }
 
 export const StageCanvas: React.FC<StageCanvasProps> = ({
   payload,
   clock,
   compact = false,
+  disableVideoCrossfade = false,
+  videoPaused = false,
 }) => {
   const { t } = useT();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const lowPowerMode = useLowPowerMode();
+  const [isCanvasVisible, setIsCanvasVisible] = useState(true);
+  const [isDocHidden, setIsDocHidden] = useState<boolean>(
+    () => typeof document !== "undefined" && document.visibilityState === "hidden"
+  );
+
+  useEffect(() => {
+    const onVisChange = () => {
+      setIsDocHidden(document.visibilityState === "hidden");
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => document.removeEventListener("visibilitychange", onVisChange);
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setIsCanvasVisible(rect.width >= 10 && rect.height >= 10);
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const visible = entry.contentRect.width >= 10 && entry.contentRect.height >= 10;
+        setIsCanvasVisible((prev) => (prev === visible ? prev : visible));
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const {
     currentSlide,
     nextSlide,
@@ -80,6 +115,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
 
   return (
     <div
+      ref={containerRef}
       className={`relative w-full h-full flex flex-col overflow-hidden ${
         compact ? "p-3 gap-2" : "p-6 gap-4"
       } ${resolveProjectionFontClass(style.fontFamily)}`}
@@ -107,20 +143,22 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
       )}
       {panicMode !== "blackout" && style.backgroundType === "video" && bgAssetUrl && (
         <>
-          {style.backgroundVideoCrossfade !== false ? (
-            <CrossfadeLoopVideo key={bgAssetUrl} src={bgAssetUrl} blurPx={style.backgroundBlur} />
-          ) : (
-            <video
+          {style.backgroundVideoCrossfade !== false &&
+          !lowPowerMode &&
+          !disableVideoCrossfade &&
+          !compact ? (
+            <CrossfadeLoopVideo
               key={bgAssetUrl}
               src={bgAssetUrl}
-              autoPlay
-              loop
-              muted
-              playsInline
-              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-              style={{
-                filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
-              }}
+              blurPx={style.backgroundBlur}
+              paused={videoPaused || !isCanvasVisible || isDocHidden}
+            />
+          ) : (
+            <SingleLoopVideo
+              key={bgAssetUrl}
+              src={bgAssetUrl}
+              blurPx={!lowPowerMode ? style.backgroundBlur : 0}
+              paused={videoPaused || !isCanvasVisible || isDocHidden}
             />
           )}
           <div
@@ -255,9 +293,11 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
             )}
           </div>
 
-          {/* Next Slide Preview + Mandatory License Footer */}
+          {/* Next Slide Preview + Optional/Mandatory Credits Footer */}
           {(style.showStageNextSlide ||
-            (!isNonHymnalLive && currentSlide?.licenseRequired && currentSlide.footerCredits)) && (
+            (!isNonHymnalLive &&
+              currentSlide?.footerCredits &&
+              (currentSlide.licenseRequired || style.showCredits))) && (
             <div
               className={`relative z-10 border-t border-white/15 ${
                 compact ? "pt-1.5 min-h-[44px]" : "pt-3 min-h-[110px]"
@@ -291,7 +331,9 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                       )}
                     </div>
                   )}
-                  {!isNonHymnalLive && currentSlide?.licenseRequired && currentSlide.footerCredits && (
+                  {!isNonHymnalLive &&
+                    currentSlide?.footerCredits &&
+                    (currentSlide.licenseRequired || style.showCredits) && (
                     <div
                       className={`truncate ${compact ? "text-[9px]" : "text-xs"}`}
                       style={{ color: style.textColor, opacity: 0.6 }}

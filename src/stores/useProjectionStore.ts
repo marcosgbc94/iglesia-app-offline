@@ -100,7 +100,20 @@ function loadSavedScreensaverLogo(): LiveScreensaverLogo | null {
         parsed.position === "bottom-right"
           ? parsed.position
           : "center";
-      return { dataUrl: parsed.dataUrl, position: pos };
+      const visibility = parsed.visibility === "always" ? "always" : "screensaver";
+      const slideCounterPosition =
+        parsed.slideCounterPosition === "top-right" ||
+        parsed.slideCounterPosition === "top-left" ||
+        parsed.slideCounterPosition === "bottom-right" ||
+        parsed.slideCounterPosition === "bottom-left"
+          ? parsed.slideCounterPosition
+          : "auto";
+      return {
+        dataUrl: parsed.dataUrl,
+        position: pos,
+        visibility,
+        slideCounterPosition,
+      };
     }
   } catch {
     // ignore storage errors
@@ -114,6 +127,7 @@ interface ProjectionState {
   slideIndex: number;
   panicMode: ProjectionPanicMode;
   transposeSemitones: number;
+  songUuid: string | null;
   songTitle: string | null;
   songTone: string | null;
   songTypeColor: string | null;
@@ -164,6 +178,7 @@ interface ProjectionState {
     slides: PresentationSlide[],
     startIndex?: number,
     meta?: {
+      songUuid?: string | null;
       songTitle?: string | null;
       songTone?: string | null;
       songTypeColor?: string | null;
@@ -178,6 +193,7 @@ interface ProjectionState {
   setPanicMode: (mode: ProjectionPanicMode) => void;
   togglePanicMode: (mode: ProjectionPanicMode) => void;
   clearScreen: () => void;
+  clearDeletedSongs: (songUuids: string[]) => void;
   setTransposeSemitones: (semitones: number) => void;
   setAutoplayActive: (active: boolean) => void;
   setAutoplayRemainingSeconds: (seconds: number | null) => void;
@@ -195,6 +211,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   slideIndex: 0,
   panicMode: "screensaver",
   transposeSemitones: 0,
+  songUuid: null,
   songTitle: null,
   songTone: null,
   songTypeColor: null,
@@ -345,21 +362,26 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   projectSlides: (source, slides, startIndex = 0, meta) => {
     const clampedIndex = Math.max(0, Math.min(startIndex, Math.max(0, slides.length - 1)));
+    const resolvedSongUuid =
+      source === "song" ? (meta?.songUuid ?? inferSongUuidFromSlides(slides)) : null;
     const prevMedia = get().mediaOverlay;
     const keepMedia =
       prevMedia !== null &&
       source === "song" &&
       !prevMedia.songUuid.startsWith("channel:") &&
-      slides.some(
-        (s) =>
-          s.id === `${prevMedia.songUuid}-cover` || s.id.startsWith(prevMedia.songUuid)
-      );
+      (resolvedSongUuid !== null
+        ? prevMedia.songUuid === resolvedSongUuid
+        : slides.some(
+            (s) =>
+              s.id === `${prevMedia.songUuid}-cover` || s.id.startsWith(prevMedia.songUuid)
+          ));
     set({
       source,
       slides,
       slideIndex: clampedIndex,
       panicMode: "normal",
       scrollRatio: 0,
+      songUuid: resolvedSongUuid,
       songTitle: meta?.songTitle ?? null,
       songTone: meta?.songTone ?? null,
       songTypeColor: meta?.songTypeColor ?? null,
@@ -431,6 +453,136 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     get().broadcastNow();
   },
 
+  clearDeletedSongs: (songUuids) => {
+    const deletedSet = new Set(songUuids.filter(Boolean));
+    if (deletedSet.size === 0) return;
+
+    const state = get();
+    const currentProjectedSongUuid =
+      state.source === "song"
+        ? (state.songUuid ?? inferSongUuidFromSlides(state.slides))
+        : null;
+    const matchesCurrentSong =
+      state.source === "song" &&
+      ((currentProjectedSongUuid !== null && deletedSet.has(currentProjectedSongUuid)) ||
+        state.slides.some((slide) => {
+          for (const uuid of deletedSet) {
+            if (
+              slide.id === uuid ||
+              slide.id === `${uuid}-cover` ||
+              slide.id === `${uuid}-end`
+            ) {
+              return true;
+            }
+          }
+          return false;
+        }));
+
+    const activeSetlistItem = state.setlistPlayback
+      ? (state.setlistPlayback.items[state.setlistPlayback.activeIndex] ?? null)
+      : null;
+    const matchesActiveSetlistSong =
+      activeSetlistItem?.itemType === "song" &&
+      Boolean(activeSetlistItem.songUuid) &&
+      deletedSet.has(activeSetlistItem.songUuid!);
+
+    const shouldClearLiveSong = matchesCurrentSong || matchesActiveSetlistSong;
+    const shouldClearMediaOverlay =
+      state.mediaOverlay !== null && deletedSet.has(state.mediaOverlay.songUuid);
+    const shouldClearSongAudio =
+      state.songAudioState !== null && deletedSet.has(state.songAudioState.songUuid);
+    const shouldClearSongVideo =
+      state.songVideoState !== null && deletedSet.has(state.songVideoState.songUuid);
+
+    const nextQuickQueue = state.quickQueue.filter((item) => !deletedSet.has(item.uuid));
+    const quickQueueChanged = nextQuickQueue.length !== state.quickQueue.length;
+
+    let nextSetlistPlayback = state.setlistPlayback;
+    let setlistChanged = false;
+    if (shouldClearLiveSong) {
+      if (state.setlistPlayback !== null) {
+        nextSetlistPlayback = null;
+        setlistChanged = true;
+      }
+    } else if (state.setlistPlayback) {
+      const filteredItems = state.setlistPlayback.items.filter(
+        (item) => !(item.itemType === "song" && item.songUuid && deletedSet.has(item.songUuid))
+      );
+      if (filteredItems.length !== state.setlistPlayback.items.length) {
+        setlistChanged = true;
+        if (filteredItems.length === 0) {
+          nextSetlistPlayback = null;
+        } else {
+          const removedBeforeActive = state.setlistPlayback.items
+            .slice(0, state.setlistPlayback.activeIndex)
+            .filter(
+              (item) =>
+                item.itemType === "song" && item.songUuid && deletedSet.has(item.songUuid)
+            ).length;
+          const nextActiveIndex = Math.max(
+            0,
+            Math.min(
+              state.setlistPlayback.activeIndex - removedBeforeActive,
+              filteredItems.length - 1
+            )
+          );
+          nextSetlistPlayback = {
+            ...state.setlistPlayback,
+            items: filteredItems,
+            activeIndex: nextActiveIndex,
+          };
+        }
+      }
+    }
+
+    if (
+      !shouldClearLiveSong &&
+      !shouldClearMediaOverlay &&
+      !shouldClearSongAudio &&
+      !shouldClearSongVideo &&
+      !quickQueueChanged &&
+      !setlistChanged
+    ) {
+      return;
+    }
+
+    const nextMediaOverlay =
+      shouldClearMediaOverlay ||
+      (shouldClearLiveSong &&
+        state.mediaOverlay !== null &&
+        !state.mediaOverlay.songUuid.startsWith("channel:"))
+        ? null
+        : state.mediaOverlay;
+
+    set({
+      ...(shouldClearLiveSong
+        ? {
+            source: "none" as const,
+            slides: [],
+            slideIndex: 0,
+            panicMode: "screensaver" as const,
+            songUuid: null,
+            songTitle: null,
+            songTone: null,
+            songTypeColor: null,
+            songIsMix: false,
+            autoplayActive: false,
+            autoplayRemainingSeconds: null,
+            scrollRatio: 0,
+          }
+        : {}),
+      mediaOverlay: nextMediaOverlay,
+      songAudioState: shouldClearSongAudio ? null : state.songAudioState,
+      songVideoState: shouldClearSongVideo ? null : state.songVideoState,
+      quickQueue: nextQuickQueue,
+      setlistPlayback: nextSetlistPlayback,
+    });
+
+    if (shouldClearLiveSong || shouldClearMediaOverlay || setlistChanged) {
+      get().broadcastNow();
+    }
+  },
+
   setTransposeSemitones: (semitones) => {
     const clamped = Math.max(-11, Math.min(11, semitones));
     set({ transposeSemitones: clamped });
@@ -496,6 +648,18 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     void api.broadcastProjectionState(payload);
   },
 }));
+
+function inferSongUuidFromSlides(slides: PresentationSlide[]): string | null {
+  for (const slide of slides) {
+    if (slide.id.endsWith("-cover")) {
+      return slide.id.slice(0, -"-cover".length);
+    }
+    if (slide.id.endsWith("-end")) {
+      return slide.id.slice(0, -"-end".length);
+    }
+  }
+  return null;
+}
 
 function computeNextSetlistItem(
   ctx: SetlistPlaybackContext | null

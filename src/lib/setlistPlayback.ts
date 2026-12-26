@@ -44,12 +44,14 @@ export async function projectSetlistSequenceItem(
       setlistName,
       items,
       activeIndex: itemIndex,
-      onNavigateItem: (nextIndex, atEnd = false) =>
-        projectSetlistSequenceItem(setlistUuid, setlistName, items, nextIndex, {
+      onNavigateItem: (nextIndex, atEnd = false) => {
+        const currentItems = useProjectionStore.getState().setlistPlayback?.items ?? items;
+        return projectSetlistSequenceItem(setlistUuid, setlistName, currentItems, nextIndex, {
           startAtEnd: atEnd,
           openProjector: false,
           bibles: options.bibles,
-        }),
+        });
+      },
     });
   };
 
@@ -87,6 +89,7 @@ export async function projectSetlistSequenceItem(
         formatted,
         startAtEnd ? Math.max(0, formatted.length - 1) : 0,
         {
+          songUuid: song.uuid,
           songTitle: song.title,
           songTone: song.toneName,
           songTypeColor: song.songTypeColor ?? null,

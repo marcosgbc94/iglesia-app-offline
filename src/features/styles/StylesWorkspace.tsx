@@ -228,7 +228,7 @@ export const StylesWorkspace: React.FC = () => {
         chordText: t("stylesExtra.sampleSongChordText"),
         tone: "G",
         footerCredits: "Stuart K. Hine • CCLI #14181",
-        licenseRequired: true,
+        licenseRequired: false,
       },
       next: {
         id: "preview-song-2",
@@ -247,7 +247,7 @@ export const StylesWorkspace: React.FC = () => {
         isSectionStart: true,
         text: t("stylesExtra.sampleBibleText"),
         footerCredits: t("stylesExtra.sampleBibleCredits"),
-        licenseRequired: true,
+        licenseRequired: false,
       },
       alert: {
         id: "preview-alert-1",
@@ -940,9 +940,18 @@ export const StylesWorkspace: React.FC = () => {
             <div className="my-auto py-1 w-full flex items-center justify-center shrink-0">
               <div className="w-full max-w-[660px] aspect-video rounded-2xl overflow-hidden border border-border shadow-xl bg-black">
                 {effectiveTarget === "stage" ? (
-                  <StageCanvas payload={previewPayload} clock={clock} compact />
+                  <StageCanvas
+                    payload={previewPayload}
+                    clock={clock}
+                    compact
+                    disableVideoCrossfade
+                  />
                 ) : (
-                  <ProjectionCanvas payload={previewPayload} visorTarget={effectiveTarget} />
+                  <ProjectionCanvas
+                    payload={previewPayload}
+                    visorTarget={effectiveTarget}
+                    disableVideoCrossfade
+                  />
                 )}
               </div>
             </div>
@@ -1714,6 +1723,11 @@ export const StylesWorkspace: React.FC = () => {
                                   key: "showStageNextSlide" as const,
                                   label: t("stylesExtra.elStageNextLabel"),
                                   desc: t("stylesExtra.elStageNextDesc"),
+                                },
+                                {
+                                  key: "showCredits" as const,
+                                  label: t("stylesExtra.elHymnalCreditsLabel"),
+                                  desc: t("stylesExtra.elHymnalCreditsDesc"),
                                 },
                               ] as const
                             ).map((item) => (

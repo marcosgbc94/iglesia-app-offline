@@ -76,6 +76,41 @@ describe("Slide sequence & pagination engine", () => {
     expect(seq[0].footerCredits).toBeNull();
   });
 
+  it("does not mark licenseRequired when a song only has authors (no copyright or CCLI)", () => {
+    const seq = buildSongSlideSequence(
+      makeBaseSong({
+        publicDomain: false,
+        copyright: null,
+        ccliSong: null,
+      }),
+      null
+    );
+    expect(seq[1].footerCredits).toBe("John Newton");
+    expect(seq[1].licenseRequired).toBe(false);
+  });
+
+  it("marks licenseRequired when a non-public-domain song has copyright or CCLI", () => {
+    const withCopyright = buildSongSlideSequence(
+      makeBaseSong({
+        publicDomain: false,
+        copyright: "© 2024 Iglesia",
+        ccliSong: null,
+      }),
+      null
+    );
+    expect(withCopyright[1].licenseRequired).toBe(true);
+
+    const withCcli = buildSongSlideSequence(
+      makeBaseSong({
+        publicDomain: false,
+        copyright: null,
+        ccliSong: "123456",
+      }),
+      null
+    );
+    expect(withCcli[1].licenseRequired).toBe(true);
+  });
+
   it("preserves individual block title and tone in Mix songs", () => {
     const seq = buildSongSlideSequence(
       makeBaseSong({

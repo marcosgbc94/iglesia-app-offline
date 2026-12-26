@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
+  BatteryMedium,
   Bell,
   BookMarked,
   BookOpen,
@@ -69,6 +70,11 @@ import {
   resolveLiveBarStyle,
 } from "@/lib/theme";
 import { formatMediaTime } from "@/lib/mediaUrl";
+import {
+  activateLowPowerProfile,
+  useBatteryStatus,
+  useLowPowerMode,
+} from "@/lib/usePowerStatus";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 import { HymnalWorkspace } from "@/features/songs/HymnalWorkspace";
@@ -257,6 +263,30 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   );
   const [liveBarGlass, setLiveBarGlass] = useState<boolean>(() => getSavedLiveBarGlass());
   const [liveBarDock, setLiveBarDock] = useState<boolean>(() => getSavedLiveBarDock());
+  const lowPowerMode = useLowPowerMode();
+  const battery = useBatteryStatus();
+  const [batteryPromptDismissed, setBatteryPromptDismissed] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem("himnario.batteryPromptDismissed") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissBatteryPrompt = () => {
+    setBatteryPromptDismissed(true);
+    try {
+      window.sessionStorage.setItem("himnario.batteryPromptDismissed", "true");
+    } catch {}
+  };
+
+  const handleEnableLowPowerFromBattery = () => {
+    activateLowPowerProfile(activeUser?.uuid);
+    notifySuccess(
+      t("settingsAppearance.lowPowerEnabledTitle"),
+      t("settingsAppearance.lowPowerEnabledDesc")
+    );
+  };
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem("himnario.sidebarOpen") === "true";
@@ -1648,6 +1678,45 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               })()}
             </PageContainer>
           </div>
+
+          {battery.onBattery && !lowPowerMode && !batteryPromptDismissed && (
+            <div className="shrink-0 pt-2">
+              <PageContainer>
+                <div
+                  role="status"
+                  className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BatteryMedium className="h-4 w-4 text-amber-500 shrink-0" />
+                    <span className="text-foreground/90 leading-snug">
+                      {battery.level != null
+                        ? t("shell.batteryLowPowerBannerWithLevel", { level: battery.level })
+                        : t("shell.batteryLowPowerBanner")}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={handleEnableLowPowerFromBattery}
+                    >
+                      {t("shell.batteryLowPowerEnable")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                      onClick={dismissBatteryPrompt}
+                    >
+                      {t("shell.batteryLowPowerDismiss")}
+                    </Button>
+                  </div>
+                </div>
+              </PageContainer>
+            </div>
+          )}
 
           <div className="flex-1 min-h-0 overflow-hidden">
           {activeTab === "dashboard" && (

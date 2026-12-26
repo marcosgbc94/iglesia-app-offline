@@ -220,7 +220,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           onClick={() => setActiveTab("hymnal")}
           className="card-gradient group relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-primary/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="card-glow-orb pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-primary/15 blur-2xl transition-opacity group-hover:opacity-100 opacity-75" />
+          <div
+            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
+            style={{ background: "radial-gradient(circle, hsl(var(--primary) / 0.24) 0%, transparent 70%)" }}
+          />
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
@@ -246,7 +249,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           onClick={() => setActiveTab("bible")}
           className="card-gradient group relative overflow-hidden rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-sky-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="card-glow-orb pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-sky-500/15 blur-2xl transition-opacity group-hover:opacity-100 opacity-75" />
+          <div
+            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
+            style={{ background: "radial-gradient(circle, rgb(14 165 233 / 0.24) 0%, transparent 70%)" }}
+          />
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
@@ -272,7 +278,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           onClick={() => setActiveTab("setlists")}
           className="card-gradient group relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-emerald-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="card-glow-orb pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-emerald-500/15 blur-2xl transition-opacity group-hover:opacity-100 opacity-75" />
+          <div
+            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
+            style={{ background: "radial-gradient(circle, rgb(16 185 129 / 0.24) 0%, transparent 70%)" }}
+          />
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
@@ -296,7 +305,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           onClick={() => setActiveTab("alerts")}
           className="card-gradient group relative overflow-hidden rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-amber-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="card-glow-orb pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-amber-500/15 blur-2xl transition-opacity group-hover:opacity-100 opacity-75" />
+          <div
+            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
+            style={{ background: "radial-gradient(circle, rgb(245 158 11 / 0.24) 0%, transparent 70%)" }}
+          />
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
@@ -373,7 +385,8 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               ) : (
                 <div
                   ref={songShelfRef}
-                  className="flex items-start gap-3.5 overflow-x-auto pb-2 pt-1 scroll-smooth"
+                  className="flex items-start gap-3.5 overflow-x-auto pb-2 pt-1"
+                  style={{ contain: "layout paint", willChange: "scroll-position" }}
                 >
                   {topSongs.map((song) => {
                     const accent = song.songTypeColor?.trim() || "";
@@ -408,24 +421,28 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                                 }
                               : undefined
                           }
-                          className={`relative w-full aspect-square rounded-2xl border shadow-sm flex items-center justify-center overflow-hidden transition-all duration-200 group-hover:scale-[1.03] group-hover:shadow-md ${
+                          className={`relative w-full aspect-square rounded-2xl border shadow-sm flex items-center justify-center overflow-hidden transition-transform duration-150 group-hover:scale-[1.03] ${
                             !accent
                               ? "bg-primary border-primary text-primary-foreground"
                               : ""
                           }`}
                         >
-                          {/* Subtle corner sheen */}
+                          {/* Subtle corner sheen (radial gradient avoids GPU blur-xl passes during scroll) */}
                           <div
-                            className="card-glow-orb pointer-events-none absolute -right-5 -top-5 h-16 w-16 rounded-full bg-white/20 blur-xl"
+                            className="card-glow-orb pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full"
+                            style={{
+                              background:
+                                "radial-gradient(circle, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 70%)",
+                            }}
                           />
 
                           {/* Centered initials */}
-                          <span className="text-2xl font-extrabold tracking-tight select-none transition-opacity duration-200 group-hover:opacity-25">
+                          <span className="text-2xl font-extrabold tracking-tight select-none transition-opacity duration-150 group-hover:opacity-25">
                             {initials}
                           </span>
 
                           {/* Hover Play pill (matching reference shelf) */}
-                          <span className="absolute inset-0 flex items-center justify-center opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 transition-all duration-200">
+                          <span className="absolute inset-0 flex items-center justify-center opacity-0 scale-90 group-hover:opacity-100 group-hover:scale-100 transition-[opacity,transform] duration-150">
                             <span className="h-10 w-10 rounded-full bg-background/95 text-primary shadow-lg flex items-center justify-center">
                               <Play className="h-4 w-4 fill-current ml-0.5" />
                             </span>
@@ -433,7 +450,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
                           {/* Tone badge top-left */}
                           {song.toneName && (
-                            <span className="absolute top-2 left-2 rounded-md bg-background/75 backdrop-blur-sm px-1.5 py-0.5 text-[9.5px] font-bold font-mono text-foreground shadow-sm">
+                            <span className="absolute top-2 left-2 rounded-md bg-background/85 px-1.5 py-0.5 text-[9.5px] font-bold font-mono text-foreground shadow-sm">
                               {song.toneName}
                             </span>
                           )}
@@ -609,7 +626,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         <div className="space-y-5 min-w-0">
           {/* Live Projection Status — Hero Gradient Card */}
           <Card className="card-gradient relative overflow-hidden border-primary/30 bg-gradient-to-br from-primary/20 via-primary/[0.06] to-card">
-            <div className="card-glow-orb pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary/20 blur-3xl" />
+            <div
+              className="card-glow-orb pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full"
+              style={{ background: "radial-gradient(circle, hsl(var(--primary) / 0.25) 0%, transparent 70%)" }}
+            />
             <CardHeader className="relative">
               <div className="flex items-center gap-2 min-w-0">
                 <Monitor className="h-4 w-4 text-primary shrink-0" />

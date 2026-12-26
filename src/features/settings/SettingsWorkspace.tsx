@@ -215,6 +215,18 @@ export const SettingsWorkspace: React.FC = () => {
     getSavedVisorAmbientGlow()
   );
   const [lowPowerMode, setLowPowerMode] = useState<boolean>(() => getSavedLowPowerMode());
+
+  useEffect(() => {
+    const syncPowerAppearance = () => {
+      setLowPowerMode(getSavedLowPowerMode());
+      setLiveBarGlass(getSavedLiveBarGlass());
+      setNavSolidBackground(getSavedNavSolidBackground());
+      setCardGradients(getSavedCardGradients(activeUser?.uuid));
+      setVisorAmbientGlow(getSavedVisorAmbientGlow());
+    };
+    window.addEventListener("himnario:low-power-changed", syncPowerAppearance);
+    return () => window.removeEventListener("himnario:low-power-changed", syncPowerAppearance);
+  }, [activeUser?.uuid]);
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
   const [biblesPage, setBiblesPage] = useState(1);
   const [biblesPageSize, setBiblesPageSize] = useState(10);
@@ -1800,133 +1812,265 @@ export const SettingsWorkspace: React.FC = () => {
                       {t("settingsChurch.logoDesc")}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {screensaverLogo?.dataUrl ? (
-                        <img
-                          src={screensaverLogo.dataUrl}
-                          alt={t("settingsChurch.logoAlt")}
-                          className="h-12 w-12 rounded-lg border border-border bg-slate-950 object-contain p-1 shrink-0"
-                        />
-                      ) : (
-                        <div className="h-12 w-12 rounded-lg border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground shrink-0">
-                          {t("settingsChurch.logoPlaceholder")}
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="font-semibold text-xs">
-                          {screensaverLogo?.dataUrl
-                            ? t("settingsChurch.logoLoaded")
-                            : t("settingsChurch.logoEmpty")}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {t("settingsChurch.logoHint")}
+                  <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {screensaverLogo?.dataUrl ? (
+                          <img
+                            src={screensaverLogo.dataUrl}
+                            alt={t("settingsChurch.logoAlt")}
+                            className="h-12 w-12 rounded-lg border border-border bg-slate-950 object-contain p-1 shrink-0"
+                          />
+                        ) : (
+                          <div className="h-12 w-12 rounded-lg border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground shrink-0">
+                            {t("settingsChurch.logoPlaceholder")}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-semibold text-xs">
+                            {screensaverLogo?.dataUrl
+                              ? t("settingsChurch.logoLoaded")
+                              : t("settingsChurch.logoEmpty")}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {t("settingsChurch.logoHint")}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                      {screensaverLogo?.dataUrl && (
-                        <select
-                          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                          value={screensaverLogo.position}
-                          onChange={(e) =>
-                            setScreensaverLogo({
-                              ...screensaverLogo,
-                              position: e.target.value as
-                                | "none"
-                                | "center"
-                                | "top-left"
-                                | "top-right"
-                                | "bottom-left"
-                                | "bottom-right",
-                            })
-                          }
-                        >
-                          <option value="none">{t("settingsChurch.logoPosNone")}</option>
-                          <option value="center">{t("settingsChurch.logoPosCenter")}</option>
-                          <option value="top-left">{t("settingsChurch.logoPosTopLeft")}</option>
-                          <option value="top-right">{t("settingsChurch.logoPosTopRight")}</option>
-                          <option value="bottom-left">{t("settingsChurch.logoPosBottomLeft")}</option>
-                          <option value="bottom-right">{t("settingsChurch.logoPosBottomRight")}</option>
-                        </select>
-                      )}
-                      <label className="inline-flex">
-                        <input
-                          type="file"
-                          accept="image/png,image/webp,image/jpeg,image/svg+xml"
-                          className="hidden"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = "";
-                            if (!file) return;
-                            if (file.size > 2 * 1024 * 1024) {
-                              showErrorDialog(
-                                t("settingsChurch.logoTooBigTitle"),
-                                t("settingsChurch.logoTooBigDesc")
-                              );
-                              return;
-                            }
-                            const reader = new FileReader();
-                            reader.onload = () => {
-                              if (typeof reader.result !== "string") return;
-                              const dataUrl = reader.result;
-                              const img = new Image();
-                              img.onload = () => {
-                                if (img.naturalWidth > 300 || img.naturalHeight > 300) {
-                                  showErrorDialog(
-                                    t("settingsChurch.logoDimsTitle"),
-                                    t("settingsChurch.logoDimsDesc", {
-                                      width: img.naturalWidth,
-                                      height: img.naturalHeight,
-                                    })
-                                  );
-                                  return;
-                                }
-                                setScreensaverLogo({
-                                  dataUrl,
-                                  position: screensaverLogo?.position ?? "center",
-                                });
-                                notifySuccess(
-                                  t("settingsChurch.logoUpdatedTitle"),
-                                  t("settingsChurch.logoUpdatedDesc")
-                                );
-                              };
-                              img.onerror = () => {
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        <label className="inline-flex">
+                          <input
+                            type="file"
+                            accept="image/png,image/webp,image/jpeg,image/svg+xml"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              if (file.size > 2 * 1024 * 1024) {
                                 showErrorDialog(
-                                  t("settingsChurch.logoInvalidTitle"),
-                                  t("settingsChurch.logoInvalidDesc")
+                                  t("settingsChurch.logoTooBigTitle"),
+                                  t("settingsChurch.logoTooBigDesc")
                                 );
+                                return;
+                              }
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result !== "string") return;
+                                const dataUrl = reader.result;
+                                const img = new Image();
+                                img.onload = () => {
+                                  if (img.naturalWidth > 300 || img.naturalHeight > 300) {
+                                    showErrorDialog(
+                                      t("settingsChurch.logoDimsTitle"),
+                                      t("settingsChurch.logoDimsDesc", {
+                                        width: img.naturalWidth,
+                                        height: img.naturalHeight,
+                                      })
+                                    );
+                                    return;
+                                  }
+                                  setScreensaverLogo({
+                                    dataUrl,
+                                    position: screensaverLogo?.position ?? "center",
+                                    visibility: screensaverLogo?.visibility ?? "screensaver",
+                                    slideCounterPosition:
+                                      screensaverLogo?.slideCounterPosition ?? "auto",
+                                  });
+                                  notifySuccess(
+                                    t("settingsChurch.logoUpdatedTitle"),
+                                    t("settingsChurch.logoUpdatedDesc")
+                                  );
+                                };
+                                img.onerror = () => {
+                                  showErrorDialog(
+                                    t("settingsChurch.logoInvalidTitle"),
+                                    t("settingsChurch.logoInvalidDesc")
+                                  );
+                                };
+                                img.src = dataUrl;
                               };
-                              img.src = dataUrl;
-                            };
-                            reader.readAsDataURL(file);
-                          }}
-                        />
-                        <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-primary/50 text-primary hover:bg-primary/10 text-xs font-medium cursor-pointer transition-colors">
-                          <Upload className="h-3.5 w-3.5" />
-                          {screensaverLogo?.dataUrl
-                            ? t("settingsChurch.changeLogoBtn")
-                            : t("settingsChurch.uploadLogoBtn")}
-                        </span>
-                      </label>
-                      {screensaverLogo?.dataUrl && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="h-8 text-xs text-destructive hover:text-destructive"
-                          onClick={() => {
-                            setScreensaverLogo(null);
-                            notifySuccess(
-                              t("settingsChurch.logoRemovedTitle"),
-                              t("settingsChurch.logoRemovedDesc")
-                            );
-                          }}
-                        >
-                          {t("settingsChurch.removeLogoBtn")}
-                        </Button>
-                      )}
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                          <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-primary/50 text-primary hover:bg-primary/10 text-xs font-medium cursor-pointer transition-colors">
+                            <Upload className="h-3.5 w-3.5" />
+                            {screensaverLogo?.dataUrl
+                              ? t("settingsChurch.changeLogoBtn")
+                              : t("settingsChurch.uploadLogoBtn")}
+                          </span>
+                        </label>
+                        {screensaverLogo?.dataUrl && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 text-xs text-destructive hover:text-destructive"
+                            onClick={() => {
+                              setScreensaverLogo(null);
+                              notifySuccess(
+                                t("settingsChurch.logoRemovedTitle"),
+                                t("settingsChurch.logoRemovedDesc")
+                              );
+                            }}
+                          >
+                            {t("settingsChurch.removeLogoBtn")}
+                          </Button>
+                        )}
+                      </div>
                     </div>
+
+                    {screensaverLogo?.dataUrl && (() => {
+                      const activeVisibility = screensaverLogo.visibility ?? "screensaver";
+                      const activeCounterPos = screensaverLogo.slideCounterPosition ?? "auto";
+                      const logoCornerInLive =
+                        activeVisibility === "always" &&
+                        (screensaverLogo.position === "top-left" ||
+                          screensaverLogo.position === "top-right" ||
+                          screensaverLogo.position === "bottom-left" ||
+                          screensaverLogo.position === "bottom-right")
+                          ? screensaverLogo.position
+                          : null;
+
+                      return (
+                        <div className="pt-3 border-t border-border/60 space-y-2.5">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <label className="space-y-1">
+                              <span className="text-[11px] font-medium text-muted-foreground block">
+                                {t("settingsChurch.logoPositionLabel")}
+                              </span>
+                              <select
+                                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                value={screensaverLogo.position}
+                                onChange={(e) => {
+                                  const nextPos = e.target.value as
+                                    | "none"
+                                    | "center"
+                                    | "top-left"
+                                    | "top-right"
+                                    | "bottom-left"
+                                    | "bottom-right";
+                                  const conflictsCounter =
+                                    activeVisibility === "always" &&
+                                    activeCounterPos !== "auto" &&
+                                    activeCounterPos === nextPos;
+                                  setScreensaverLogo({
+                                    ...screensaverLogo,
+                                    position: nextPos,
+                                    slideCounterPosition: conflictsCounter
+                                      ? "auto"
+                                      : activeCounterPos,
+                                  });
+                                }}
+                              >
+                                <option value="none">{t("settingsChurch.logoPosNone")}</option>
+                                <option value="center">{t("settingsChurch.logoPosCenter")}</option>
+                                <option value="top-left">{t("settingsChurch.logoPosTopLeft")}</option>
+                                <option value="top-right">{t("settingsChurch.logoPosTopRight")}</option>
+                                <option value="bottom-left">{t("settingsChurch.logoPosBottomLeft")}</option>
+                                <option value="bottom-right">{t("settingsChurch.logoPosBottomRight")}</option>
+                              </select>
+                            </label>
+
+                            <label className="space-y-1">
+                              <span className="text-[11px] font-medium text-muted-foreground block">
+                                {t("settingsChurch.logoVisibilityLabel")}
+                              </span>
+                              <select
+                                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs disabled:opacity-50"
+                                disabled={screensaverLogo.position === "none"}
+                                value={activeVisibility}
+                                onChange={(e) => {
+                                  const nextVis = e.target.value as "screensaver" | "always";
+                                  const conflictsCounter =
+                                    nextVis === "always" &&
+                                    activeCounterPos !== "auto" &&
+                                    activeCounterPos === screensaverLogo.position;
+                                  setScreensaverLogo({
+                                    ...screensaverLogo,
+                                    visibility: nextVis,
+                                    slideCounterPosition: conflictsCounter
+                                      ? "auto"
+                                      : activeCounterPos,
+                                  });
+                                }}
+                              >
+                                <option value="screensaver">
+                                  {t("settingsChurch.logoVisScreensaver")}
+                                </option>
+                                <option value="always">
+                                  {t("settingsChurch.logoVisAlways")}
+                                </option>
+                              </select>
+                            </label>
+
+                            <label className="space-y-1">
+                              <span className="text-[11px] font-medium text-muted-foreground block">
+                                {t("settingsChurch.slideCounterPosLabel")}
+                              </span>
+                              <select
+                                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                value={activeCounterPos}
+                                onChange={(e) =>
+                                  setScreensaverLogo({
+                                    ...screensaverLogo,
+                                    slideCounterPosition: e.target.value as
+                                      | "auto"
+                                      | "top-right"
+                                      | "top-left"
+                                      | "bottom-right"
+                                      | "bottom-left",
+                                  })
+                                }
+                              >
+                                <option value="auto">
+                                  {t("settingsChurch.slideCounterPosAuto")}
+                                </option>
+                                <option
+                                  value="top-right"
+                                  disabled={logoCornerInLive === "top-right"}
+                                >
+                                  {t("settingsChurch.slideCounterPosTopRight")}
+                                  {logoCornerInLive === "top-right"
+                                    ? ` ${t("settingsChurch.slideCounterPosLogoTag")}`
+                                    : ""}
+                                </option>
+                                <option
+                                  value="top-left"
+                                  disabled={logoCornerInLive === "top-left"}
+                                >
+                                  {t("settingsChurch.slideCounterPosTopLeft")}
+                                  {logoCornerInLive === "top-left"
+                                    ? ` ${t("settingsChurch.slideCounterPosLogoTag")}`
+                                    : ""}
+                                </option>
+                                <option
+                                  value="bottom-right"
+                                  disabled={logoCornerInLive === "bottom-right"}
+                                >
+                                  {t("settingsChurch.slideCounterPosBottomRight")}
+                                  {logoCornerInLive === "bottom-right"
+                                    ? ` ${t("settingsChurch.slideCounterPosLogoTag")}`
+                                    : ""}
+                                </option>
+                                <option
+                                  value="bottom-left"
+                                  disabled={logoCornerInLive === "bottom-left"}
+                                >
+                                  {t("settingsChurch.slideCounterPosBottomLeft")}
+                                  {logoCornerInLive === "bottom-left"
+                                    ? ` ${t("settingsChurch.slideCounterPosLogoTag")}`
+                                    : ""}
+                                </option>
+                              </select>
+                            </label>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            {t("settingsChurch.logoCollisionHint")}
+                          </p>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </section>
 

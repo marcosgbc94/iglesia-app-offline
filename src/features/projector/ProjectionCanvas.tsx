@@ -3,7 +3,8 @@ import { toIntlLocale, useT } from "@/i18n";
 import { computeAutoFitFontSize, wrapTextByMaxChars } from "@/lib/slides";
 import { stripChords } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
-import { getSavedLowPowerMode } from "@/lib/theme";
+import { useLowPowerMode } from "@/lib/usePowerStatus";
+import { resolveExternalOverlayLayout } from "@/lib/projectionLayout";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
@@ -16,24 +17,81 @@ import type { LiveProjectionPayload } from "@/types/models";
 interface CrossfadeLoopVideoProps {
   src: string;
   blurPx: number;
+  paused?: boolean;
 }
+
+/**
+ * Single-decoder looping background video that automatically pauses when hidden
+ * (e.g., inactive workspace tabs or minimized window) to preserve GPU/battery.
+ */
+export const SingleLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
+  src,
+  blurPx,
+  paused = false,
+}) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (paused) {
+      v.pause();
+    } else {
+      void v.play().catch(() => {});
+    }
+  }, [paused, src]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    return () => {
+      v?.pause();
+    };
+  }, [src]);
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      autoPlay={!paused}
+      loop
+      muted
+      playsInline
+      preload={paused ? "none" : "auto"}
+      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      style={{
+        filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
+        transform: "translateZ(0)",
+      }}
+    />
+  );
+};
 
 /**
  * Dual-video seamless crossfade looper for short ambient background videos.
  * Only one video decodes frames normally; the standby video starts right before
  * the active video ends so both smoothly crossfade instead of hard-jumping.
+ * Automatically pauses both decoders when hidden (`paused = true`).
  */
-export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blurPx }) => {
+export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
+  src,
+  blurPx,
+  paused = false,
+}) => {
   const videoARef = useRef<HTMLVideoElement | null>(null);
   const videoBRef = useRef<HTMLVideoElement | null>(null);
   const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
   const [fadeMs, setFadeMs] = useState<number>(1000);
   const fadingRef = useRef(false);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const activeSlotRef = useRef<0 | 1>(0);
+  activeSlotRef.current = activeSlot;
   const cleanupTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     fadingRef.current = false;
     setActiveSlot(0);
+    activeSlotRef.current = 0;
     if (cleanupTimerRef.current !== null) {
       window.clearTimeout(cleanupTimerRef.current);
       cleanupTimerRef.current = null;
@@ -54,7 +112,11 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blu
       } catch {
         // ignore
       }
-      void vA.play().catch(() => {});
+      if (pausedRef.current) {
+        vA.pause();
+      } else {
+        void vA.play().catch(() => {});
+      }
     }
     return () => {
       if (cleanupTimerRef.current !== null) {
@@ -70,8 +132,27 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blu
     };
   }, [src]);
 
+  useEffect(() => {
+    const vA = videoARef.current;
+    const vB = videoBRef.current;
+    if (paused) {
+      if (cleanupTimerRef.current !== null) {
+        window.clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
+        fadingRef.current = false;
+      }
+      vA?.pause();
+      vB?.pause();
+      return;
+    }
+    const activeVideo = activeSlotRef.current === 0 ? vA : vB;
+    const idleVideo = activeSlotRef.current === 0 ? vB : vA;
+    idleVideo?.pause();
+    void activeVideo?.play().catch(() => {});
+  }, [paused]);
+
   const triggerCrossfade = (fromSlot: 0 | 1, durationSec: number) => {
-    if (fadingRef.current) return;
+    if (fadingRef.current || pausedRef.current) return;
     const nextSlot: 0 | 1 = fromSlot === 0 ? 1 : 0;
     const outgoing = fromSlot === 0 ? videoARef.current : videoBRef.current;
     const incoming = nextSlot === 0 ? videoARef.current : videoBRef.current;
@@ -108,7 +189,7 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blu
   };
 
   const handleTimeUpdate = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
-    if (slot !== activeSlot || fadingRef.current) return;
+    if (pausedRef.current || slot !== activeSlot || fadingRef.current) return;
     const v = e.currentTarget;
     const dur = v.duration;
     if (!Number.isFinite(dur) || dur <= 0.5) return;
@@ -119,7 +200,7 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blu
   };
 
   const handleEnded = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
-    if (slot !== activeSlot) return;
+    if (pausedRef.current || slot !== activeSlot) return;
     const dur = e.currentTarget.duration;
     triggerCrossfade(slot, Number.isFinite(dur) && dur > 0 ? dur : 4);
   };
@@ -131,10 +212,10 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blu
       <video
         ref={videoARef}
         src={src}
-        autoPlay
+        autoPlay={!paused}
         muted
         playsInline
-        preload="auto"
+        preload={paused ? "none" : "auto"}
         onTimeUpdate={(e) => handleTimeUpdate(0, e)}
         onEnded={(e) => handleEnded(0, e)}
         className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
@@ -152,7 +233,7 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({ src, blu
         src={src}
         muted
         playsInline
-        preload="metadata"
+        preload={paused ? "none" : "metadata"}
         onTimeUpdate={(e) => handleTimeUpdate(1, e)}
         onEnded={(e) => handleEnded(1, e)}
         className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
@@ -346,6 +427,8 @@ interface ProjectionCanvasProps {
   scrollRatio?: number;
   onScrollRatioChange?: (ratio: number) => void;
   interactiveScroll?: boolean;
+  disableVideoCrossfade?: boolean;
+  videoPaused?: boolean;
   className?: string;
 }
 
@@ -382,6 +465,8 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   scrollRatio = 0,
   onScrollRatioChange,
   interactiveScroll = false,
+  disableVideoCrossfade = false,
+  videoPaused = false,
   className = "",
 }) => {
   const { t, locale } = useT();
@@ -391,20 +476,18 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   const [dims, setDims] = useState({ width: 960, height: 540 });
   const [fittedFontPx, setFittedFontPx] = useState<number | null>(null);
   const [countdownNow, setCountdownNow] = useState(() => Date.now());
-  const [lowPowerMode, setLowPowerMode] = useState<boolean>(() => getSavedLowPowerMode());
+  const lowPowerMode = useLowPowerMode();
+  const [isCanvasVisible, setIsCanvasVisible] = useState(true);
+  const [isDocHidden, setIsDocHidden] = useState<boolean>(
+    () => typeof document !== "undefined" && document.visibilityState === "hidden"
+  );
 
   useEffect(() => {
-    const syncLowPower = () => setLowPowerMode(getSavedLowPowerMode());
-    const onCustom = (e: Event) => setLowPowerMode(Boolean((e as CustomEvent<boolean>).detail));
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "himnario.lowPowerMode") syncLowPower();
+    const onVisChange = () => {
+      setIsDocHidden(document.visibilityState === "hidden");
     };
-    window.addEventListener("himnario:low-power-changed", onCustom);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener("himnario:low-power-changed", onCustom);
-      window.removeEventListener("storage", onStorage);
-    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => document.removeEventListener("visibilitychange", onVisChange);
   }, []);
 
   // Tick every 500ms while countdown overlay is active on screensaver
@@ -418,12 +501,17 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
+    const initialRect = el.getBoundingClientRect();
+    setIsCanvasVisible(initialRect.width >= 10 && initialRect.height >= 10);
+
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const rawW = entry.contentRect.width;
         const rawH = entry.contentRect.height;
+        const visible = rawW >= 10 && rawH >= 10;
+        setIsCanvasVisible((prev) => (prev === visible ? prev : visible));
         // Ignore hidden (display: none) 0x0 measurements when switching tabs
-        if (rawW < 10 || rawH < 10) continue;
+        if (!visible) continue;
         const nextW = Math.round(Math.max(200, rawW));
         const nextH = Math.round(Math.max(120, rawH));
         setDims((prev) =>
@@ -598,6 +686,29 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
       (currentSlide.licenseRequired || style.showCredits)
   );
 
+  const hasLowerThird = Boolean(
+    panicMode !== "blackout" &&
+      payload.lowerThird?.active &&
+      payload.lowerThird.text.trim()
+  );
+
+  const overlayLayout = resolveExternalOverlayLayout({
+    logo: payload.screensaverLogo,
+    panicMode,
+    visorTarget,
+    hasLowerThird,
+  });
+
+  const showSlideCounter = Boolean(
+    panicMode === "normal" &&
+      currentSlide &&
+      style.showSlideCounter &&
+      totalSlides > 0 &&
+      currentSlide.kind !== "note"
+  );
+
+  const slideCounterText = showSlideCounter ? `${slideIndex + 1} / ${totalSlides}` : null;
+
   return (
     <div
       ref={containerRef}
@@ -616,20 +727,19 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         />
       )}
       {panicMode !== "blackout" && style.backgroundType === "video" && bgAssetUrl && (
-        style.backgroundVideoCrossfade !== false && !lowPowerMode ? (
-          <CrossfadeLoopVideo key={bgAssetUrl} src={bgAssetUrl} blurPx={style.backgroundBlur} />
-        ) : (
-          <video
+        style.backgroundVideoCrossfade !== false && !lowPowerMode && !disableVideoCrossfade ? (
+          <CrossfadeLoopVideo
             key={bgAssetUrl}
             src={bgAssetUrl}
-            autoPlay
-            loop
-            muted
-            playsInline
-            className="absolute inset-0 w-full h-full object-cover"
-            style={{
-              filter: !lowPowerMode && style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
-            }}
+            blurPx={style.backgroundBlur}
+            paused={videoPaused || !isCanvasVisible || isDocHidden}
+          />
+        ) : (
+          <SingleLoopVideo
+            key={bgAssetUrl}
+            src={bgAssetUrl}
+            blurPx={!lowPowerMode ? style.backgroundBlur : 0}
+            paused={videoPaused || !isCanvasVisible || isDocHidden}
           />
         )
       )}
@@ -650,38 +760,55 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
       {panicMode === "normal" && currentSlide && (
         <div className="relative z-10 w-full h-full flex flex-col justify-between px-[6%] py-[5%]">
           {/* Header (Bible reference / Mix title / Section) */}
-          <div className="flex items-center justify-between text-xs opacity-85 min-h-[1.5em]">
-            <div
-              style={{
-                color: style.accentColor,
-                fontSize: `${Math.max(11, computedFontSize * 0.42)}px`,
-              }}
-              className="font-semibold tracking-wide"
-            >
-              {currentSlide.kind === "bible" && style.showBibleReference && currentSlide.title}
-              {currentSlide.kind === "alert" && style.showSectionHeader && currentSlide.title}
-              {currentSlide.kind === "lyric" &&
-                style.showSectionHeader &&
-                (currentSlide.title && payload.songTitle !== currentSlide.title
-                  ? currentSlide.section
-                    ? `${currentSlide.title} — ${currentSlide.section}`
-                    : currentSlide.title
-                  : currentSlide.section || null)}
-              {style.showSlideCounter &&
-              currentSlide.subPageIndex &&
-              currentSlide.subPageTotal
-                ? ` (${currentSlide.subPageIndex}/${currentSlide.subPageTotal})`
-                : ""}
+          <div
+            className={`flex items-center justify-between gap-3 text-xs opacity-85 min-h-[1.5em] ${
+              overlayLayout.headerInsetLeft ? "pl-[16%]" : ""
+            } ${overlayLayout.headerInsetRight ? "pr-[16%]" : ""}`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              {showSlideCounter && overlayLayout.slideCounterCorner === "top-left" && (
+                <div
+                  style={{
+                    color: style.textColor,
+                    fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
+                  }}
+                  className="opacity-70 tabular-nums shrink-0"
+                >
+                  {slideCounterText}
+                </div>
+              )}
+              <div
+                style={{
+                  color: style.accentColor,
+                  fontSize: `${Math.max(11, computedFontSize * 0.42)}px`,
+                }}
+                className="font-semibold tracking-wide truncate"
+              >
+                {currentSlide.kind === "bible" && style.showBibleReference && currentSlide.title}
+                {currentSlide.kind === "alert" && style.showSectionHeader && currentSlide.title}
+                {currentSlide.kind === "lyric" &&
+                  style.showSectionHeader &&
+                  (currentSlide.title && payload.songTitle !== currentSlide.title
+                    ? currentSlide.section
+                      ? `${currentSlide.title} — ${currentSlide.section}`
+                      : currentSlide.title
+                    : currentSlide.section || null)}
+                {style.showSlideCounter &&
+                currentSlide.subPageIndex &&
+                currentSlide.subPageTotal
+                  ? ` (${currentSlide.subPageIndex}/${currentSlide.subPageTotal})`
+                  : ""}
+              </div>
             </div>
-            {style.showSlideCounter && totalSlides > 0 && currentSlide.kind !== "note" && (
+            {showSlideCounter && overlayLayout.slideCounterCorner === "top-right" && (
               <div
                 style={{
                   color: style.textColor,
                   fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
                 }}
-                className="opacity-70 tabular-nums"
+                className="opacity-70 tabular-nums shrink-0"
               >
-                {slideIndex + 1} / {totalSlides}
+                {slideCounterText}
               </div>
             )}
           </div>
@@ -762,7 +889,11 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
           </div>
 
           {/* Footer Credits / Mandatory License */}
-          <div className="min-h-[1.2em] text-center">
+          <div
+            className={`min-h-[1.2em] text-center ${
+              overlayLayout.footerInsetSides ? "px-[16%]" : ""
+            }`}
+          >
             {shouldShowFooterCredits && (
               <p
                 style={{
@@ -778,7 +909,25 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         </div>
       )}
 
-      {/* Screensaver Church Logo */}
+      {/* Bottom-corner Slide / Page Counter (when positioned at bottom-left or bottom-right) */}
+      {showSlideCounter &&
+        (overlayLayout.slideCounterCorner === "bottom-left" ||
+          overlayLayout.slideCounterCorner === "bottom-right") && (
+          <div
+            style={{
+              color: style.textColor,
+              fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
+              bottom: overlayLayout.slideCounterLiftedForLowerThird ? "11%" : "4.2%",
+              left: overlayLayout.slideCounterCorner === "bottom-left" ? "5%" : "auto",
+              right: overlayLayout.slideCounterCorner === "bottom-right" ? "5%" : "auto",
+            }}
+            className="pointer-events-none absolute z-10 opacity-70 tabular-nums transition-[bottom] duration-200"
+          >
+            {slideCounterText}
+          </div>
+        )}
+
+      {/* Church Logo (Screensaver and optional Live Projection) + Screensaver Overlays */}
       {(() => {
         const cd = payload.countdown;
         const cdRemaining =
@@ -792,34 +941,66 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
           cd.finishAction === "hide_to_screensaver";
         const isCountdownVisible = Boolean(cd?.active && !isCountdownHiddenOnFinish);
 
+        const cornerBottomOffset = overlayLayout.logoLiftedForLowerThird ? "11%" : "3.5%";
+
         return (
           <>
-            {panicMode === "screensaver" &&
-              payload.screensaverLogo?.dataUrl &&
-              payload.screensaverLogo.position !== "none" && (
-              payload.screensaverLogo.position === "center" ? (
-                !isCountdownVisible && (
+            {overlayLayout.showLogo && payload.screensaverLogo?.dataUrl && (
+              overlayLayout.logoPosition === "center" ? (
+                !(panicMode === "screensaver" && isCountdownVisible) && (
                   <img
                     src={payload.screensaverLogo.dataUrl}
                     alt={t("projectionCanvas.churchLogoAlt")}
-                    className="relative z-10 max-h-[38%] max-w-[50%] object-contain opacity-60 drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
+                    className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 object-contain object-center projection-slide-fade ${
+                      overlayLayout.logoMode === "screensaver"
+                        ? "z-[5] max-h-[38%] max-w-[50%] opacity-60 drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
+                        : "z-[2] max-h-[34%] max-w-[44%] opacity-15"
+                    }`}
                   />
                 )
               ) : (
                 <img
-                  key={payload.screensaverLogo.position}
+                  key={`${overlayLayout.logoPosition}-${overlayLayout.logoMode}`}
                   src={payload.screensaverLogo.dataUrl}
                   alt={t("projectionCanvas.churchLogoAlt")}
                   style={
-                    payload.screensaverLogo.position === "top-left"
-                      ? { top: "2.5%", left: "2.5%", right: "auto", bottom: "auto" }
-                      : payload.screensaverLogo.position === "top-right"
-                        ? { top: "2.5%", right: "2.5%", left: "auto", bottom: "auto" }
-                        : payload.screensaverLogo.position === "bottom-left"
-                          ? { bottom: "2.5%", left: "2.5%", top: "auto", right: "auto" }
-                          : { bottom: "2.5%", right: "2.5%", top: "auto", left: "auto" }
+                    overlayLayout.logoPosition === "top-left"
+                      ? {
+                          top: "3.5%",
+                          left: "3.5%",
+                          right: "auto",
+                          bottom: "auto",
+                          objectPosition: "top left",
+                        }
+                      : overlayLayout.logoPosition === "top-right"
+                        ? {
+                            top: "3.5%",
+                            right: "3.5%",
+                            left: "auto",
+                            bottom: "auto",
+                            objectPosition: "top right",
+                          }
+                        : overlayLayout.logoPosition === "bottom-left"
+                          ? {
+                              bottom: cornerBottomOffset,
+                              left: "3.5%",
+                              top: "auto",
+                              right: "auto",
+                              objectPosition: "bottom left",
+                            }
+                          : {
+                              bottom: cornerBottomOffset,
+                              right: "3.5%",
+                              top: "auto",
+                              left: "auto",
+                              objectPosition: "bottom right",
+                            }
                   }
-                  className="absolute z-10 max-h-[16%] max-w-[22%] object-contain opacity-60 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
+                  className={`pointer-events-none absolute z-10 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] transition-[bottom] duration-200 projection-slide-fade ${
+                    overlayLayout.logoMode === "screensaver"
+                      ? "max-h-[16%] max-w-[22%] opacity-65"
+                      : "max-h-[11%] max-w-[15%] opacity-75"
+                  }`}
                 />
               )
             )}

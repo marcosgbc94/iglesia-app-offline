@@ -747,9 +747,20 @@ export type ScreensaverLogoPosition =
   | "bottom-left"
   | "bottom-right";
 
+export type ChurchLogoVisibility = "screensaver" | "always";
+
+export type SlideCounterPosition =
+  | "auto"
+  | "top-right"
+  | "top-left"
+  | "bottom-right"
+  | "bottom-left";
+
 export interface LiveScreensaverLogo {
   dataUrl: string;
   position: ScreensaverLogoPosition;
+  visibility?: ChurchLogoVisibility;
+  slideCounterPosition?: SlideCounterPosition;
 }
 
 export type SlideTransitionStyle = "fade" | "slide-up" | "zoom" | "blur" | "none";

@@ -10,6 +10,8 @@ import {
 import { api } from "@/lib/tauriApi";
 import { useT } from "@/i18n";
 import { findDuplicateSongGroups, type DuplicateSongGroup } from "@/lib/songImporter";
+import { useAppStore } from "@/stores/useAppStore";
+import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,7 @@ interface DuplicateSongsDialogProps {
   onOpenChange: (open: boolean) => void;
   songs: SongSummary[];
   onOpenSong: (uuid: string) => void;
+  onSongsDeleted?: (uuids: string[]) => void;
   onChanged: () => Promise<void>;
 }
 
@@ -38,6 +41,7 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
   onOpenChange,
   songs,
   onOpenSong,
+  onSongsDeleted,
   onChanged,
 }) => {
   const { t } = useT();
@@ -132,6 +136,11 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
     setBusyGroupId(song.uuid);
     try {
       await api.deleteSong(song.uuid);
+      useProjectionStore.getState().clearDeletedSongs([song.uuid]);
+      if (useAppStore.getState().selectedSongUuid === song.uuid) {
+        useAppStore.getState().setSelectedSongUuid(null);
+      }
+      onSongsDeleted?.([song.uuid]);
       await onChanged();
       notifySuccess(
         t("songDuplicates.trashSuccessTitle"),
