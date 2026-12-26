@@ -5,17 +5,17 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
-pub fn list_setlists(state: State<'_, AppState>) -> AppResult<Vec<Setlist>> {
+pub async fn list_setlists(state: State<'_, AppState>) -> AppResult<Vec<Setlist>> {
     state.with_session(|conn, _| setlist_service::list_setlists(conn))
 }
 
 #[tauri::command]
-pub fn save_setlist(state: State<'_, AppState>, input: SetlistInput) -> AppResult<Setlist> {
+pub async fn save_setlist(state: State<'_, AppState>, input: SetlistInput) -> AppResult<Setlist> {
     state.with_editor(|conn, user| setlist_service::save_setlist(conn, user, input))
 }
 
 #[tauri::command]
-pub fn duplicate_setlist(
+pub async fn duplicate_setlist(
     state: State<'_, AppState>,
     setlist_uuid: String,
     new_name: Option<String>,
@@ -27,12 +27,12 @@ pub fn duplicate_setlist(
 }
 
 #[tauri::command]
-pub fn delete_setlist(state: State<'_, AppState>, setlist_uuid: String) -> AppResult<()> {
+pub async fn delete_setlist(state: State<'_, AppState>, setlist_uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| setlist_service::delete_setlist(conn, user, &setlist_uuid))
 }
 
 #[tauri::command]
-pub fn export_setlist_whatsapp(
+pub async fn export_setlist_whatsapp(
     state: State<'_, AppState>,
     setlist_uuid: String,
 ) -> AppResult<String> {
@@ -43,7 +43,7 @@ pub fn export_setlist_whatsapp(
 }
 
 #[tauri::command]
-pub fn export_setlist_pdf(
+pub async fn export_setlist_pdf(
     state: State<'_, AppState>,
     setlist_uuid: String,
     output_path: String,
@@ -54,7 +54,7 @@ pub fn export_setlist_pdf(
 }
 
 #[tauri::command]
-pub fn print_current_window(window: tauri::WebviewWindow) -> AppResult<()> {
+pub async fn print_current_window(window: tauri::WebviewWindow) -> AppResult<()> {
     window
         .print()
         .map_err(|e| crate::error::AppError::Internal(format!("No se pudo abrir el diálogo de impresión: {e}")))

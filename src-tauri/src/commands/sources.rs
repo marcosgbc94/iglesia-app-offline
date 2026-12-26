@@ -5,7 +5,7 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
-pub fn list_song_sources(
+pub async fn list_song_sources(
     state: State<'_, AppState>,
     include_inactive: bool,
     deleted_only: bool,
@@ -14,7 +14,7 @@ pub fn list_song_sources(
 }
 
 #[tauri::command]
-pub fn save_song_source(
+pub async fn save_song_source(
     state: State<'_, AppState>,
     input: SongSourceInput,
 ) -> AppResult<SongSource> {
@@ -22,11 +22,11 @@ pub fn save_song_source(
 }
 
 #[tauri::command]
-pub fn delete_song_source(state: State<'_, AppState>, source_uuid: String) -> AppResult<()> {
+pub async fn delete_song_source(state: State<'_, AppState>, source_uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| source_service::delete_song_source(conn, admin, &source_uuid))
 }
 
 #[tauri::command]
-pub fn restore_song_source(state: State<'_, AppState>, source_uuid: String) -> AppResult<()> {
+pub async fn restore_song_source(state: State<'_, AppState>, source_uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| source_service::restore_song_source(conn, admin, &source_uuid))
 }

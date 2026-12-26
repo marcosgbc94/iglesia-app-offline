@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --accent-primary-light: 208 100% 41%;
     --accent-primary-dark: 208 96% 56%;
     --accent-primary-fg-light: 0 0% 100%;
@@ -37,6 +38,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --background: 228 28% 7%;
     --workspace-surface: 228 25% 9.2%;
     --side-pane: 228 21% 18.5%;
@@ -79,6 +81,20 @@
   #main-content:focus,
   #main-content:focus-visible {
     outline: none !important;
+  }
+
+  /* Ensure native <select> / <option> popups on Windows WebView2 keep high contrast
+     in both light and dark modes instead of rendering white text on a white popup. */
+  select {
+    color-scheme: light;
+  }
+  .dark select {
+    color-scheme: dark;
+  }
+  select option,
+  select optgroup {
+    background-color: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
   }
 }
 

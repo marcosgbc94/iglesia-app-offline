@@ -294,7 +294,13 @@
   },
   "app": {
     "starting": "Iniciando aplicación...",
-    "bootError": "Error al iniciar Himnario Desktop: {error}"
+    "bootError": "Error al iniciar Himnario Desktop: {error}",
+    "bootStage_opening": "Abriendo base de datos local...",
+    "bootStage_migrating": "Migrando estructura de base de datos...",
+    "bootStage_seeding_catalogs": "Preparando catálogos y configuración...",
+    "bootStage_indexing_bible": "Indexando Biblia local (primera vez)...",
+    "bootStage_finalizing": "Finalizando inicialización...",
+    "bootStage_ready": "Cargando interfaz..."
   },
   "i18nErrors": {
     "fileTooLarge": "El archivo de idioma excede el tamaño máximo permitido (512 KB).",

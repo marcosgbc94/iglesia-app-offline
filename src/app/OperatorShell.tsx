@@ -296,9 +296,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     return () => window.clearTimeout(timer);
   }, [activeUser?.uuid]);
 
-  // Run due auto-backup silently & subscribe to live-bar toggles on mount
+  // Run due auto-backup silently (delayed so login/dashboard render first) & subscribe to live-bar toggles on mount
   useEffect(() => {
-    void api.checkAndRunAutoBackup().catch(() => {});
+    const autoBackupTimer = window.setTimeout(() => {
+      void api.checkAndRunAutoBackup().catch(() => {});
+    }, 4000);
     const onGlassChanged = (e: Event) => {
       const enabled = (e as CustomEvent<boolean>).detail;
       setLiveBarGlass(Boolean(enabled));
@@ -315,6 +317,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     window.addEventListener("himnario:live-bar-dock-changed", onDockChanged);
     window.addEventListener("himnario:nav-solid-changed", onNavSolidChanged);
     return () => {
+      window.clearTimeout(autoBackupTimer);
       window.removeEventListener("himnario:live-bar-glass-changed", onGlassChanged);
       window.removeEventListener("himnario:live-bar-dock-changed", onDockChanged);
       window.removeEventListener("himnario:nav-solid-changed", onNavSolidChanged);

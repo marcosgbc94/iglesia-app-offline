@@ -5,12 +5,12 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
-pub fn get_setup_status(state: State<'_, AppState>) -> AppResult<SetupStatus> {
+pub async fn get_setup_status(state: State<'_, AppState>) -> AppResult<SetupStatus> {
     state.with_db(auth::get_setup_status)
 }
 
 #[tauri::command]
-pub fn run_initial_setup(
+pub async fn run_initial_setup(
     state: State<'_, AppState>,
     input: InitialSetupInput,
 ) -> AppResult<SetupInitialResult> {
@@ -18,7 +18,7 @@ pub fn run_initial_setup(
 }
 
 #[tauri::command]
-pub fn login_user(
+pub async fn login_user(
     state: State<'_, AppState>,
     user_uuid: String,
     password: Option<String>,
@@ -33,7 +33,7 @@ pub fn login_user(
 }
 
 #[tauri::command]
-pub fn logout_user(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn logout_user(state: State<'_, AppState>) -> AppResult<()> {
     let mut active = state
         .active_user
         .lock()
@@ -43,7 +43,7 @@ pub fn logout_user(state: State<'_, AppState>) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn get_active_user(state: State<'_, AppState>) -> AppResult<Option<User>> {
+pub async fn get_active_user(state: State<'_, AppState>) -> AppResult<Option<User>> {
     let active = state
         .active_user
         .lock()
@@ -52,7 +52,7 @@ pub fn get_active_user(state: State<'_, AppState>) -> AppResult<Option<User>> {
 }
 
 #[tauri::command]
-pub fn create_local_user(
+pub async fn create_local_user(
     state: State<'_, AppState>,
     username: String,
     display_name: String,
@@ -65,12 +65,12 @@ pub fn create_local_user(
 }
 
 #[tauri::command]
-pub fn list_all_users(state: State<'_, AppState>) -> AppResult<Vec<User>> {
+pub async fn list_all_users(state: State<'_, AppState>) -> AppResult<Vec<User>> {
     state.with_admin(|conn, _| auth::list_all_users(conn))
 }
 
 #[tauri::command]
-pub fn update_local_user(
+pub async fn update_local_user(
     state: State<'_, AppState>,
     user_uuid: String,
     display_name: String,
@@ -94,7 +94,7 @@ pub fn update_local_user(
 }
 
 #[tauri::command]
-pub fn set_church_account_password(
+pub async fn set_church_account_password(
     state: State<'_, AppState>,
     admin_password: String,
     new_password: Option<String>,
@@ -105,7 +105,7 @@ pub fn set_church_account_password(
 }
 
 #[tauri::command]
-pub fn reset_admin_password(
+pub async fn reset_admin_password(
     state: State<'_, AppState>,
     admin_username: String,
     recovery_code: String,
@@ -122,7 +122,7 @@ pub fn reset_admin_password(
 }
 
 #[tauri::command]
-pub fn regenerate_recovery_code(
+pub async fn regenerate_recovery_code(
     state: State<'_, AppState>,
     admin_password: String,
 ) -> AppResult<String> {
@@ -143,7 +143,7 @@ pub fn regenerate_recovery_code(
 }
 
 #[tauri::command]
-pub fn update_church_config(
+pub async fn update_church_config(
     state: State<'_, AppState>,
     name: String,
     address: Option<String>,
@@ -163,7 +163,7 @@ pub fn update_church_config(
 }
 
 #[tauri::command]
-pub fn update_my_account(
+pub async fn update_my_account(
     state: State<'_, AppState>,
     display_name: String,
     current_password: Option<String>,

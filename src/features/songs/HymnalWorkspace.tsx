@@ -2437,7 +2437,7 @@ export const HymnalWorkspace: React.FC = () => {
           </CardHeader>
 
             {/* LEFT PANE: Local Live Projection Preview */}
-            <div className="flex-1 min-h-0 overflow-y-auto text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
               <LocalVisorStage
                 mode="hymnal"
                 payload={hymnalPreviewPayload}

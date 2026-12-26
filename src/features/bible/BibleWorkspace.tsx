@@ -1135,7 +1135,7 @@ export const BibleWorkspace: React.FC = () => {
             </CardHeader>
 
               {/* LEFT PANE: Local Live Projection Preview + Bible Projection Controls */}
-              <div className="flex-1 min-h-0 overflow-y-auto text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
                 <LocalVisorStage
                   mode="bible"
                   payload={biblePreviewPayload}

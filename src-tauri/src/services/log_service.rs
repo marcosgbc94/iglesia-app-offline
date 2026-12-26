@@ -120,17 +120,14 @@ pub fn clear_old_logs(logs_dir: &Path) -> AppResult<usize> {
 pub fn open_folder_in_os(dir: &Path) -> AppResult<()> {
     fs::create_dir_all(dir)?;
     #[cfg(target_os = "macos")]
-    let status = std::process::Command::new("open").arg(dir).status();
+    let res = std::process::Command::new("open").arg(dir).spawn();
     #[cfg(target_os = "windows")]
-    let status = std::process::Command::new("explorer").arg(dir).status();
+    let res = std::process::Command::new("explorer").arg(dir).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
-    let status = std::process::Command::new("xdg-open").arg(dir).status();
+    let res = std::process::Command::new("xdg-open").arg(dir).spawn();
 
-    match status {
-        Ok(s) if s.success() => Ok(()),
-        Ok(s) => Err(AppError::Internal(format!(
-            "No se pudo abrir la carpeta de logs (código {s})"
-        ))),
+    match res {
+        Ok(_) => Ok(()),
         Err(e) => Err(AppError::Internal(format!(
             "No se pudo abrir la carpeta de logs: {e}"
         ))),

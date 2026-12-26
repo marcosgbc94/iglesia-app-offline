@@ -294,7 +294,13 @@
   },
   "app": {
     "starting": "Starting application...",
-    "bootError": "Error starting Himnario Desktop: {error}"
+    "bootError": "Error starting Himnario Desktop: {error}",
+    "bootStage_opening": "Opening local database...",
+    "bootStage_migrating": "Migrating database schema...",
+    "bootStage_seeding_catalogs": "Preparing catalogs and settings...",
+    "bootStage_indexing_bible": "Indexing offline Bible (first launch)...",
+    "bootStage_finalizing": "Finalizing startup...",
+    "bootStage_ready": "Loading interface..."
   },
   "i18nErrors": {
     "fileTooLarge": "The language file exceeds the maximum allowed size (512 KB).",

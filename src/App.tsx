@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/stores/useAppStore";
+import { confirmAction } from "@/stores/useConfirmStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { LoginScreen } from "@/features/auth/LoginScreen";
 import { GlobalConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,7 +29,7 @@ import {
 } from "@/lib/theme";
 import { initGlobalScrollFades } from "@/lib/scrollFade";
 import { tCurrent, useI18nStore, useT } from "@/i18n";
-import type { SetupStatus } from "@/types/models";
+import type { BootProgress, SetupStatus } from "@/types/models";
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -97,11 +99,43 @@ const OperatorEntry: React.FC = () => {
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [splashDone, setSplashDone] = useState(false);
+  const [bootProgress, setBootProgress] = useState<BootProgress>({
+    stage: "opening",
+    progress: 10,
+    ready: false,
+    error: null,
+  });
 
   useEffect(() => {
     applyAccentPalette(getChurchDefaultAccentPalette());
     applyCardGradients(getChurchDefaultCardGradients());
     return initGlobalScrollFades();
+  }, []);
+
+  // Intercept native OS window close button (red X on macOS / top-right X on Windows)
+  useEffect(() => {
+    let promptOpen = false;
+    const unlistenPromise = listen("app:close-requested", async () => {
+      if (promptOpen) return;
+      promptOpen = true;
+      try {
+        const ok = await confirmAction({
+          title: tCurrent("header.exitAppConfirmTitle"),
+          description: tCurrent("header.exitAppConfirmDesc"),
+          confirmLabel: tCurrent("header.exitApp"),
+          variant: "destructive",
+        });
+        if (ok) {
+          await api.exitApp();
+        }
+      } finally {
+        promptOpen = false;
+      }
+    }).catch(() => null);
+
+    return () => {
+      void unlistenPromise.then((unlisten) => unlisten?.());
+    };
   }, []);
 
   // Apply the church's default UI theme, accent styles, and locale while on Splash / Setup / Login
@@ -144,10 +178,80 @@ const OperatorEntry: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadBootStatus();
-    const timer = window.setTimeout(() => setSplashDone(true), 850);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    let loadedSetup = false;
+    let pollTimer: number | null = null;
+
+    const triggerSetupLoad = () => {
+      if (loadedSetup || cancelled) return;
+      loadedSetup = true;
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      void loadBootStatus();
+    };
+
+    const applyProgress = (p: BootProgress) => {
+      if (cancelled) return;
+      setBootProgress(p);
+      if (p.error) {
+        setBootError(p.error);
+        if (pollTimer !== null) {
+          window.clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        return;
+      }
+      if (p.ready) {
+        triggerSetupLoad();
+      }
+    };
+
+    const unlistenPromise = listen<BootProgress>("boot:progress", (event) => {
+      applyProgress(event.payload);
+    }).catch(() => null);
+
+    const checkNow = () => {
+      void api
+        .getBootProgress()
+        .then(applyProgress)
+        .catch(() => {
+          // Non-Tauri browser preview fallback
+          triggerSetupLoad();
+        });
+    };
+
+    checkNow();
+    pollTimer = window.setInterval(checkNow, 250);
+    const minSplashTimer = window.setTimeout(() => setSplashDone(true), 600);
+
+    return () => {
+      cancelled = true;
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      window.clearTimeout(minSplashTimer);
+      void unlistenPromise.then((unlisten) => unlisten?.());
+    };
   }, []);
+
+  const bootStageLabel = (() => {
+    switch (bootProgress.stage) {
+      case "opening":
+        return t("app.bootStage_opening");
+      case "migrating":
+        return t("app.bootStage_migrating");
+      case "seeding_catalogs":
+        return t("app.bootStage_seeding_catalogs");
+      case "indexing_bible":
+        return t("app.bootStage_indexing_bible");
+      case "finalizing":
+        return t("app.bootStage_finalizing");
+      case "ready":
+        return t("app.bootStage_ready");
+      default:
+        return t("app.starting");
+    }
+  })();
 
   if (bootError) {
     return (
@@ -158,22 +262,30 @@ const OperatorEntry: React.FC = () => {
   }
 
   if (!setupStatus || !splashDone) {
+    const pct = Math.max(8, Math.min(100, bootProgress.progress));
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center gap-5 bg-background bg-shell-gradient select-none">
         <div className="relative flex items-center justify-center">
-          <div className="absolute -inset-6 rounded-full bg-primary/20 blur-2xl animate-pulse" />
           <img
             src="/logo.png"
             alt="Himnario Desktop"
-            className="relative h-24 w-24 rounded-3xl object-contain drop-shadow-2xl"
+            className="relative h-24 w-24 rounded-3xl object-contain drop-shadow-xl"
           />
         </div>
-        <div className="text-center space-y-1">
+        <div className="text-center space-y-1 max-w-xs px-4">
           <h1 className="text-lg font-bold tracking-tight">Himnario</h1>
-          <p className="text-xs text-muted-foreground">{t("app.starting")}</p>
+          <p className="text-xs text-muted-foreground">{bootStageLabel}</p>
         </div>
-        <div className="w-40 h-1 rounded-full bg-muted overflow-hidden">
-          <div className="h-full w-1/2 rounded-full bg-primary animate-pulse" />
+        <div className="w-56 space-y-1.5">
+          <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <div className="text-center text-[10px] tabular-nums text-muted-foreground">
+            {pct}%
+          </div>
         </div>
       </div>
     );

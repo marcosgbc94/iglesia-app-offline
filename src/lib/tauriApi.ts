@@ -5,6 +5,7 @@ import type {
   AlertInput,
   AudioOutputInfo,
   AutoBackupStatus,
+  BootProgress,
   ContentPackageExportOptions,
   ContentPackageExportResult,
   ContentPackageImportResult,
@@ -53,7 +54,8 @@ import type {
 } from "@/types/models";
 
 export const api = {
-  // Setup & Auth
+  // Boot & Setup / Auth
+  getBootProgress: () => invoke<BootProgress>("get_boot_progress"),
   getSetupStatus: () => invoke<SetupStatus>("get_setup_status"),
   runInitialSetup: (input: {
     churchName: string;

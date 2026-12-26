@@ -681,6 +681,13 @@ export interface AudioOutputInfo {
   kind: "hdmi" | "bluetooth" | "headphones" | "usb" | "speaker" | string;
 }
 
+export interface BootProgress {
+  stage: string;
+  progress: number;
+  ready: boolean;
+  error?: string | null;
+}
+
 export interface AutoBackupStatus {
   enabled: boolean;
   interval: "diario" | "semanal" | "mensual" | string;

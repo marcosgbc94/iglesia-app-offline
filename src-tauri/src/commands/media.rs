@@ -161,7 +161,7 @@ pub async fn get_default_audio_output() -> AppResult<AudioOutputInfo> {
 }
 
 #[tauri::command]
-pub fn attach_song_media(
+pub async fn attach_song_media(
     state: State<'_, AppState>,
     song_uuid: String,
     media_type: String,
@@ -182,7 +182,7 @@ pub fn attach_song_media(
 }
 
 #[tauri::command]
-pub fn remove_song_media(
+pub async fn remove_song_media(
     state: State<'_, AppState>,
     song_uuid: String,
     media_type: String,
@@ -194,7 +194,7 @@ pub fn remove_song_media(
 }
 
 #[tauri::command]
-pub fn get_media_library_usage(state: State<'_, AppState>) -> AppResult<(String, u64)> {
+pub async fn get_media_library_usage(state: State<'_, AppState>) -> AppResult<(String, u64)> {
     state.with_session(|conn, user| {
         let library_root = state.resolve_media_dir(conn, &user.uuid);
         let bytes = media::calculate_library_disk_usage(&library_root);
@@ -203,7 +203,7 @@ pub fn get_media_library_usage(state: State<'_, AppState>) -> AppResult<(String,
 }
 
 #[tauri::command]
-pub fn open_media_library_folder(state: State<'_, AppState>) -> AppResult<String> {
+pub async fn open_media_library_folder(state: State<'_, AppState>) -> AppResult<String> {
     let library_root = state.with_session(|conn, user| Ok(state.resolve_media_dir(conn, &user.uuid)))?;
 
     std::fs::create_dir_all(library_root.join("audio"))?;
@@ -237,7 +237,7 @@ pub fn open_media_library_folder(state: State<'_, AppState>) -> AppResult<String
 }
 
 #[tauri::command]
-pub fn resolve_song_media_path(
+pub async fn resolve_song_media_path(
     state: State<'_, AppState>,
     relative_path: String,
 ) -> AppResult<String> {
@@ -249,7 +249,7 @@ pub fn resolve_song_media_path(
 }
 
 #[tauri::command]
-pub fn set_song_video_url(
+pub async fn set_song_video_url(
     state: State<'_, AppState>,
     song_uuid: String,
     video_url: Option<String>,

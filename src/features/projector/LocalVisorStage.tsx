@@ -518,14 +518,14 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   return (
     <>
       {/* Inline padded & rounded 16:9 local visor */}
-      <div className="px-3.5 pt-2.5 shrink-0">
+      <div className="px-3.5 pt-2.5 shrink-0 overflow-x-clip">
         <div className="relative">
           {/* YouTube-style Ambient Mode glow behind the internal visor */}
           {ambientGlowStyle && (
             <div
               aria-hidden="true"
               style={ambientGlowStyle}
-              className="pointer-events-none absolute -inset-3 rounded-2xl blur-2xl saturate-150 opacity-55 dark:opacity-70 scale-[1.03] transition-all duration-500"
+              className="pointer-events-none absolute -inset-1.5 rounded-2xl blur-2xl saturate-150 opacity-55 dark:opacity-70 transition-all duration-500"
             />
           )}
           <div

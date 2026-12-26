@@ -10,8 +10,13 @@ pub mod sync;
 pub mod windows;
 
 use crate::db::DatabaseManager;
-use crate::state::AppState;
-use tauri::Manager;
+use crate::state::{AppState, BootProgress};
+use tauri::{Emitter, Manager, State};
+
+#[tauri::command]
+async fn get_boot_progress(state: State<'_, AppState>) -> Result<BootProgress, String> {
+    Ok(state.get_boot_progress())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -37,27 +42,58 @@ pub fn run() {
                 .unwrap_or_else(|_| app_data_dir.clone())
                 .join("HimnarioLogs");
 
-            let manager = DatabaseManager::new(db_path.clone(), backup_dir);
-            let conn = manager
-                .open_and_migrate()
-                .expect("Failed to initialize SQLite database");
-
-            let state = AppState::new(conn, db_path, bibles_dir, default_media_dir, default_logs_dir);
-            if let Ok(logs_dir) = state.with_db(|c| Ok(state.resolve_logs_dir(c))) {
-                let _ = crate::services::log_service::append_log(
-                    &logs_dir,
-                    "INFO",
-                    "startup",
-                    "Himnario Desktop iniciado y base de datos SQLite lista.",
-                );
-            }
+            let state = AppState::new_initializing(
+                db_path.clone(),
+                bibles_dir,
+                default_media_dir,
+                default_logs_dir,
+            );
             app.manage(state);
+
             if let Some(main_win) = app.get_webview_window("main") {
                 let _ = main_win.set_focus();
+                let main_handle = app.handle().clone();
+                main_win.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = main_handle.emit("app:close-requested", ());
+                    }
+                });
             }
+
+            let app_handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let manager = DatabaseManager::new(db_path, backup_dir);
+                let result = manager.open_and_migrate_with_progress(|stage, progress| {
+                    let state = app_handle.state::<AppState>();
+                    let payload = state.set_boot_stage(stage, progress);
+                    let _ = app_handle.emit("boot:progress", payload);
+                });
+
+                let state = app_handle.state::<AppState>();
+                match result {
+                    Ok(conn) => {
+                        let payload = state.finish_boot(conn);
+                        if let Ok(logs_dir) = state.with_db(|c| Ok(state.resolve_logs_dir(c))) {
+                            let _ = crate::services::log_service::append_log(
+                                &logs_dir,
+                                "INFO",
+                                "startup",
+                                "Himnario Desktop iniciado y base de datos SQLite lista.",
+                            );
+                        }
+                        let _ = app_handle.emit("boot:progress", payload);
+                    }
+                    Err(err) => {
+                        let payload = state.fail_boot(err.to_string());
+                        let _ = app_handle.emit("boot:progress", payload);
+                    }
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_boot_progress,
             commands::get_setup_status,
             commands::run_initial_setup,
             commands::login_user,

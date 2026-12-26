@@ -38,6 +38,14 @@ impl DatabaseManager {
     }
 
     pub fn open_and_migrate(&self) -> AppResult<Connection> {
+        self.open_and_migrate_with_progress(|_, _| {})
+    }
+
+    pub fn open_and_migrate_with_progress(
+        &self,
+        mut on_progress: impl FnMut(&str, u8),
+    ) -> AppResult<Connection> {
+        on_progress("opening", 15);
         let conn = match &self.db_path {
             Some(path) => {
                 if let Some(parent) = path.parent() {
@@ -64,13 +72,17 @@ impl DatabaseManager {
 
         let existing_version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if existing_version < CURRENT_SCHEMA_VERSION {
+            on_progress("migrating", 30);
             self.create_rotating_pre_migration_backup()?;
             apply_migrations(&conn)?;
+            on_progress("seeding_catalogs", 50);
             seed_reference_catalogs(&conn)?;
+            on_progress("indexing_bible", 65);
             seed_bundled_rv1909(&conn)?;
             conn.pragma_update(None, "user_version", CURRENT_SCHEMA_VERSION)?;
         }
 
+        on_progress("finalizing", 88);
         crate::services::song_service::backfill_missing_song_codes(&conn)?;
         seed_reference_catalogs(&conn)?;
         seed_bundled_rv1909(&conn)?;
@@ -82,6 +94,7 @@ impl DatabaseManager {
         crate::services::catalog::ensure_user_activity_table(&conn)?;
         crate::services::audit_service::ensure_audit_and_versioning_schema(&conn)?;
 
+        on_progress("ready", 100);
         Ok(conn)
     }
 

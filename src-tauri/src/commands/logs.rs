@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tauri::State;
 
 #[tauri::command]
-pub fn write_app_log(
+pub async fn write_app_log(
     state: State<'_, AppState>,
     level: String,
     module: String,
@@ -18,13 +18,13 @@ pub fn write_app_log(
 }
 
 #[tauri::command]
-pub fn get_logs_info(state: State<'_, AppState>, max_lines: Option<usize>) -> AppResult<LogsInfo> {
+pub async fn get_logs_info(state: State<'_, AppState>, max_lines: Option<usize>) -> AppResult<LogsInfo> {
     let logs_dir = state.with_db(|conn| Ok(state.resolve_logs_dir(conn)))?;
     log_service::get_logs_info(&logs_dir, max_lines.unwrap_or(120))
 }
 
 #[tauri::command]
-pub fn set_logs_directory(
+pub async fn set_logs_directory(
     state: State<'_, AppState>,
     directory: Option<String>,
 ) -> AppResult<LogsInfo> {
@@ -56,13 +56,13 @@ pub fn set_logs_directory(
 }
 
 #[tauri::command]
-pub fn open_logs_folder(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn open_logs_folder(state: State<'_, AppState>) -> AppResult<()> {
     let logs_dir = state.with_db(|conn| Ok(state.resolve_logs_dir(conn)))?;
     log_service::open_folder_in_os(&logs_dir)
 }
 
 #[tauri::command]
-pub fn clear_old_logs(state: State<'_, AppState>) -> AppResult<usize> {
+pub async fn clear_old_logs(state: State<'_, AppState>) -> AppResult<usize> {
     state.with_admin(|conn, admin| {
         let logs_dir = state.resolve_logs_dir(conn);
         let removed = log_service::clear_old_logs(&logs_dir)?;

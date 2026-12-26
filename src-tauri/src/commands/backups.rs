@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, State};
 
 #[tauri::command]
-pub fn check_and_run_auto_backup(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
+pub async fn check_and_run_auto_backup(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
     state.with_db(|conn| {
         backup_service::run_auto_backup_if_due(
             conn,
@@ -26,12 +26,12 @@ pub fn check_and_run_auto_backup(state: State<'_, AppState>) -> AppResult<AutoBa
 }
 
 #[tauri::command]
-pub fn get_auto_backup_status(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
+pub async fn get_auto_backup_status(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
     state.with_db(|conn| backup_service::get_auto_backup_status(conn, &state.db_path))
 }
 
 #[tauri::command]
-pub fn run_auto_backup_now(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
+pub async fn run_auto_backup_now(state: State<'_, AppState>) -> AppResult<AutoBackupStatus> {
     state.with_admin(|conn, admin| {
         let media_dir = state.resolve_media_dir(conn, &admin.uuid);
         backup_service::run_auto_backup_if_due(
@@ -45,7 +45,7 @@ pub fn run_auto_backup_now(state: State<'_, AppState>) -> AppResult<AutoBackupSt
 }
 
 #[tauri::command]
-pub fn open_auto_backups_folder(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn open_auto_backups_folder(state: State<'_, AppState>) -> AppResult<()> {
     let dir = backup_service::resolve_auto_backups_dir(&state.db_path);
     std::fs::create_dir_all(&dir)?;
     #[cfg(target_os = "macos")]
@@ -64,7 +64,7 @@ pub fn open_auto_backups_folder(state: State<'_, AppState>) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn export_backup(
+pub async fn export_backup(
     state: State<'_, AppState>,
     output_path: String,
     include_media: bool,
@@ -83,7 +83,7 @@ pub fn export_backup(
 }
 
 #[tauri::command]
-pub fn import_backup(state: State<'_, AppState>, input_path: String) -> AppResult<()> {
+pub async fn import_backup(state: State<'_, AppState>, input_path: String) -> AppResult<()> {
     state.with_admin(|conn, admin| {
         let media_dir = state.resolve_media_dir(conn, &admin.uuid);
         backup_service::import_backup_archive(
@@ -96,7 +96,7 @@ pub fn import_backup(state: State<'_, AppState>, input_path: String) -> AppResul
 }
 
 #[tauri::command]
-pub fn export_content_package(
+pub async fn export_content_package(
     state: State<'_, AppState>,
     output_path: String,
     options: Option<ContentPackageExportOptions>,
@@ -111,7 +111,7 @@ pub fn export_content_package(
 }
 
 #[tauri::command]
-pub fn import_content_package(
+pub async fn import_content_package(
     state: State<'_, AppState>,
     input_path: String,
 ) -> AppResult<ContentPackageImportResult> {
@@ -121,12 +121,12 @@ pub fn import_content_package(
 }
 
 #[tauri::command]
-pub fn get_sync_status(state: State<'_, AppState>) -> AppResult<SyncStatusSummary> {
+pub async fn get_sync_status(state: State<'_, AppState>) -> AppResult<SyncStatusSummary> {
     state.with_db(|conn| Ok(sync::get_sync_status_summary(conn)))
 }
 
 #[tauri::command]
-pub fn check_database_integrity(state: State<'_, AppState>) -> AppResult<String> {
+pub async fn check_database_integrity(state: State<'_, AppState>) -> AppResult<String> {
     state.with_db(|conn| {
         let result: String =
             conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
@@ -135,14 +135,14 @@ pub fn check_database_integrity(state: State<'_, AppState>) -> AppResult<String>
 }
 
 #[tauri::command]
-pub fn get_factory_defaults_manifest(
+pub async fn get_factory_defaults_manifest(
     state: State<'_, AppState>,
 ) -> AppResult<FactoryDefaultsManifest> {
     state.with_admin(|_, _| Ok(build_factory_defaults_manifest()))
 }
 
 #[tauri::command]
-pub fn factory_reset_system(
+pub async fn factory_reset_system(
     app: AppHandle,
     state: State<'_, AppState>,
     admin_password: String,

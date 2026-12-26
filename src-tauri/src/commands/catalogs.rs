@@ -9,7 +9,7 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
-pub fn list_song_types(
+pub async fn list_song_types(
     state: State<'_, AppState>,
     include_inactive: Option<bool>,
     deleted_only: Option<bool>,
@@ -27,7 +27,7 @@ pub fn list_song_types(
 }
 
 #[tauri::command]
-pub fn save_song_type(
+pub async fn save_song_type(
     state: State<'_, AppState>,
     uuid: Option<String>,
     name: String,
@@ -47,17 +47,17 @@ pub fn save_song_type(
 }
 
 #[tauri::command]
-pub fn delete_song_type(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn delete_song_type(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| catalog::delete_song_type(conn, user, &uuid))
 }
 
 #[tauri::command]
-pub fn restore_song_type(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn restore_song_type(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| catalog::restore_song_type(conn, admin, &uuid))
 }
 
 #[tauri::command]
-pub fn list_music_genres(
+pub async fn list_music_genres(
     state: State<'_, AppState>,
     include_inactive: Option<bool>,
     deleted_only: Option<bool>,
@@ -75,7 +75,7 @@ pub fn list_music_genres(
 }
 
 #[tauri::command]
-pub fn save_music_genre(
+pub async fn save_music_genre(
     state: State<'_, AppState>,
     uuid: Option<String>,
     name: String,
@@ -87,17 +87,17 @@ pub fn save_music_genre(
 }
 
 #[tauri::command]
-pub fn delete_music_genre(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn delete_music_genre(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| catalog::delete_music_genre(conn, user, &uuid))
 }
 
 #[tauri::command]
-pub fn restore_music_genre(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn restore_music_genre(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| catalog::restore_music_genre(conn, admin, &uuid))
 }
 
 #[tauri::command]
-pub fn list_languages(
+pub async fn list_languages(
     state: State<'_, AppState>,
     include_inactive: Option<bool>,
     deleted_only: Option<bool>,
@@ -115,7 +115,7 @@ pub fn list_languages(
 }
 
 #[tauri::command]
-pub fn save_language(
+pub async fn save_language(
     state: State<'_, AppState>,
     uuid: Option<String>,
     name: String,
@@ -127,22 +127,22 @@ pub fn save_language(
 }
 
 #[tauri::command]
-pub fn delete_language(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn delete_language(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| catalog::delete_language(conn, user, &uuid))
 }
 
 #[tauri::command]
-pub fn restore_language(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn restore_language(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| catalog::restore_language(conn, admin, &uuid))
 }
 
 #[tauri::command]
-pub fn list_tones(state: State<'_, AppState>) -> AppResult<Vec<Tone>> {
+pub async fn list_tones(state: State<'_, AppState>) -> AppResult<Vec<Tone>> {
     state.with_db(catalog::list_tones)
 }
 
 #[tauri::command]
-pub fn list_authors(
+pub async fn list_authors(
     state: State<'_, AppState>,
     include_inactive: Option<bool>,
     deleted_only: Option<bool>,
@@ -160,7 +160,7 @@ pub fn list_authors(
 }
 
 #[tauri::command]
-pub fn save_author(
+pub async fn save_author(
     state: State<'_, AppState>,
     uuid: Option<String>,
     name: String,
@@ -172,17 +172,17 @@ pub fn save_author(
 }
 
 #[tauri::command]
-pub fn delete_author(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn delete_author(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| catalog::delete_author(conn, user, &uuid))
 }
 
 #[tauri::command]
-pub fn restore_author(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn restore_author(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| catalog::restore_author(conn, admin, &uuid))
 }
 
 #[tauri::command]
-pub fn list_tags(
+pub async fn list_tags(
     state: State<'_, AppState>,
     include_inactive: Option<bool>,
     deleted_only: Option<bool>,
@@ -198,7 +198,7 @@ pub fn list_tags(
 }
 
 #[tauri::command]
-pub fn save_tag(
+pub async fn save_tag(
     state: State<'_, AppState>,
     uuid: Option<String>,
     name: String,
@@ -211,22 +211,22 @@ pub fn save_tag(
 }
 
 #[tauri::command]
-pub fn delete_tag(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn delete_tag(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| catalog::delete_tag(conn, user, &uuid))
 }
 
 #[tauri::command]
-pub fn restore_tag(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
+pub async fn restore_tag(state: State<'_, AppState>, uuid: String) -> AppResult<()> {
     state.with_admin(|conn, admin| catalog::restore_tag(conn, admin, &uuid))
 }
 
 #[tauri::command]
-pub fn get_preferences(state: State<'_, AppState>) -> AppResult<ProjectorPreferences> {
+pub async fn get_preferences(state: State<'_, AppState>) -> AppResult<ProjectorPreferences> {
     state.with_session(|conn, user| catalog::get_effective_preferences(conn, &user.uuid))
 }
 
 #[tauri::command]
-pub fn save_preferences(
+pub async fn save_preferences(
     state: State<'_, AppState>,
     prefs: ProjectorPreferences,
     as_church_default: bool,
@@ -235,19 +235,19 @@ pub fn save_preferences(
 }
 
 #[tauri::command]
-pub fn reset_preferences_to_church_default(
+pub async fn reset_preferences_to_church_default(
     state: State<'_, AppState>,
 ) -> AppResult<ProjectorPreferences> {
     state.with_session(|conn, user| catalog::reset_preferences_to_church_default(conn, user))
 }
 
 #[tauri::command]
-pub fn list_projector_styles(state: State<'_, AppState>) -> AppResult<Vec<ProjectorStylePreset>> {
+pub async fn list_projector_styles(state: State<'_, AppState>) -> AppResult<Vec<ProjectorStylePreset>> {
     state.with_session(|conn, user| catalog::list_projector_styles(conn, &user.uuid))
 }
 
 #[tauri::command]
-pub fn save_projector_style(
+pub async fn save_projector_style(
     state: State<'_, AppState>,
     input: ProjectorStyleInput,
 ) -> AppResult<ProjectorStylePreset> {
@@ -255,17 +255,17 @@ pub fn save_projector_style(
 }
 
 #[tauri::command]
-pub fn delete_projector_style(state: State<'_, AppState>, style_uuid: String) -> AppResult<()> {
+pub async fn delete_projector_style(state: State<'_, AppState>, style_uuid: String) -> AppResult<()> {
     state.with_session(|conn, user| catalog::delete_projector_style(conn, user, &style_uuid))
 }
 
 #[tauri::command]
-pub fn list_keyboard_shortcuts(state: State<'_, AppState>) -> AppResult<Vec<KeyboardShortcut>> {
+pub async fn list_keyboard_shortcuts(state: State<'_, AppState>) -> AppResult<Vec<KeyboardShortcut>> {
     state.with_session(|conn, user| catalog::list_keyboard_shortcuts(conn, &user.uuid))
 }
 
 #[tauri::command]
-pub fn save_keyboard_shortcuts(
+pub async fn save_keyboard_shortcuts(
     state: State<'_, AppState>,
     shortcuts: Vec<KeyboardShortcut>,
 ) -> AppResult<()> {
@@ -273,12 +273,12 @@ pub fn save_keyboard_shortcuts(
 }
 
 #[tauri::command]
-pub fn list_system_parameters(state: State<'_, AppState>) -> AppResult<Vec<SystemParameter>> {
+pub async fn list_system_parameters(state: State<'_, AppState>) -> AppResult<Vec<SystemParameter>> {
     state.with_session(|conn, _| catalog::list_system_parameters(conn))
 }
 
 #[tauri::command]
-pub fn save_system_parameters(
+pub async fn save_system_parameters(
     state: State<'_, AppState>,
     updates: Vec<SystemParameterUpdate>,
 ) -> AppResult<Vec<SystemParameter>> {
@@ -286,17 +286,17 @@ pub fn save_system_parameters(
 }
 
 #[tauri::command]
-pub fn reset_system_parameters(state: State<'_, AppState>) -> AppResult<Vec<SystemParameter>> {
+pub async fn reset_system_parameters(state: State<'_, AppState>) -> AppResult<Vec<SystemParameter>> {
     state.with_admin(|conn, admin| catalog::reset_system_parameters_to_default(conn, admin))
 }
 
 #[tauri::command]
-pub fn get_dashboard_stats(state: State<'_, AppState>) -> AppResult<DashboardStats> {
+pub async fn get_dashboard_stats(state: State<'_, AppState>) -> AppResult<DashboardStats> {
     state.with_session(|conn, user| catalog::get_dashboard_stats(conn, user))
 }
 
 #[tauri::command]
-pub fn record_user_activity(
+pub async fn record_user_activity(
     state: State<'_, AppState>,
     kind: String,
     reference_id: String,
@@ -308,7 +308,7 @@ pub fn record_user_activity(
 }
 
 #[tauri::command]
-pub fn get_user_daily_activity(
+pub async fn get_user_daily_activity(
     state: State<'_, AppState>,
     user_uuid: Option<String>,
     days: Option<i64>,
@@ -319,7 +319,7 @@ pub fn get_user_daily_activity(
 }
 
 #[tauri::command]
-pub fn get_user_daily_activity_detail(
+pub async fn get_user_daily_activity_detail(
     state: State<'_, AppState>,
     user_uuid: Option<String>,
     date: String,
@@ -330,7 +330,7 @@ pub fn get_user_daily_activity_detail(
 }
 
 #[tauri::command]
-pub fn generate_ccli_report(
+pub async fn generate_ccli_report(
     state: State<'_, AppState>,
     start_date: Option<String>,
     end_date: Option<String>,

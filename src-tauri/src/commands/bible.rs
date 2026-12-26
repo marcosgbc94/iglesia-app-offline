@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use tauri::State;
 
 #[tauri::command]
-pub fn list_bibles(
+pub async fn list_bibles(
     state: State<'_, AppState>,
     include_inactive: bool,
 ) -> AppResult<Vec<BibleVersion>> {
@@ -16,7 +16,7 @@ pub fn list_bibles(
 }
 
 #[tauri::command]
-pub fn list_bible_books(
+pub async fn list_bible_books(
     state: State<'_, AppState>,
     bible_code: String,
 ) -> AppResult<Vec<BibleBook>> {
@@ -24,7 +24,7 @@ pub fn list_bible_books(
 }
 
 #[tauri::command]
-pub fn get_bible_chapter(
+pub async fn get_bible_chapter(
     state: State<'_, AppState>,
     bible_code: String,
     book_index: i64,
@@ -36,7 +36,7 @@ pub fn get_bible_chapter(
 }
 
 #[tauri::command]
-pub fn search_bible(
+pub async fn search_bible(
     state: State<'_, AppState>,
     bible_code: String,
     query: String,
@@ -48,7 +48,7 @@ pub fn search_bible(
 }
 
 #[tauri::command]
-pub fn import_bible_json(
+pub async fn import_bible_json(
     state: State<'_, AppState>,
     file_path: String,
     name: Option<String>,
@@ -84,7 +84,7 @@ pub fn import_bible_json(
 }
 
 #[tauri::command]
-pub fn update_bible(
+pub async fn update_bible(
     state: State<'_, AppState>,
     original_code: String,
     code: String,
@@ -110,7 +110,7 @@ pub fn update_bible(
 }
 
 #[tauri::command]
-pub fn set_bible_active(
+pub async fn set_bible_active(
     state: State<'_, AppState>,
     bible_code: String,
     active_flag: bool,
@@ -121,7 +121,7 @@ pub fn set_bible_active(
 }
 
 #[tauri::command]
-pub fn delete_bible(
+pub async fn delete_bible(
     state: State<'_, AppState>,
     bible_code: String,
     admin_password: Option<String>,
@@ -132,12 +132,12 @@ pub fn delete_bible(
 }
 
 #[tauri::command]
-pub fn list_bible_favorites(state: State<'_, AppState>) -> AppResult<Vec<BibleFavorite>> {
+pub async fn list_bible_favorites(state: State<'_, AppState>) -> AppResult<Vec<BibleFavorite>> {
     state.with_session(|conn, user| bible_service::list_bible_favorites(conn, user))
 }
 
 #[tauri::command]
-pub fn add_bible_favorite(
+pub async fn add_bible_favorite(
     state: State<'_, AppState>,
     bible_code: String,
     book_index: i64,
@@ -161,6 +161,6 @@ pub fn add_bible_favorite(
 }
 
 #[tauri::command]
-pub fn remove_bible_favorite(state: State<'_, AppState>, favorite_uuid: String) -> AppResult<()> {
+pub async fn remove_bible_favorite(state: State<'_, AppState>, favorite_uuid: String) -> AppResult<()> {
     state.with_session(|conn, user| bible_service::remove_bible_favorite(conn, user, &favorite_uuid))
 }

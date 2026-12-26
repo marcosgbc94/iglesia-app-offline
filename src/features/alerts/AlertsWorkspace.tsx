@@ -1443,7 +1443,7 @@ export const AlertsWorkspace: React.FC = () => {
                 </div>
               </CardHeader>
 
-              <div className="flex-1 min-h-0 overflow-y-auto text-xs">
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
                 <LocalVisorStage
                   mode="alerts"
                   payload={mediaPreviewPayload}
@@ -1845,7 +1845,7 @@ export const AlertsWorkspace: React.FC = () => {
           </CardHeader>
 
             {/* LEFT/CENTER: Edge-to-edge Local Visor + Quick Style Controls (identical to Hymnal & Bible) */}
-            <div className="flex-1 min-h-0 overflow-y-auto text-xs">
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
               <LocalVisorStage
                 mode="alerts"
                 payload={alertPreviewPayload}
