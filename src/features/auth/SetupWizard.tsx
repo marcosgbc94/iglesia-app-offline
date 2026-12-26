@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   Info,
   KeyRound,
+  Languages,
   Lock,
   MapPin,
   ShieldCheck,
@@ -19,11 +20,18 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
-import { useT } from "@/i18n";
+import { setChurchDefaultLocale, useT } from "@/i18n";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Stepper, type StepperStep } from "@/components/ui/stepper";
 import { Input } from "@/components/ui/primitives";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -40,7 +48,7 @@ interface SetupWizardProps {
 }
 
 export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
-  const { t } = useT();
+  const { t, locale, setLocale, availableLocales } = useT();
   const setupSteps: StepperStep[] = [
     { id: 1, title: t("setup.stepChurchTitle"), description: t("setup.stepChurchDesc") },
     { id: 2, title: t("setup.stepUsersTitle"), description: t("setup.stepUsersDesc") },
@@ -112,7 +120,35 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
   };
 
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-background p-6 overflow-hidden">
+    <div className="relative h-screen w-screen flex items-center justify-center bg-background p-6 overflow-hidden">
+      <div className="absolute top-4 right-4 z-10">
+        <Select
+          value={locale}
+          onValueChange={(val) => {
+            const prevDefaultAdmin = t("auth.roleAdmin");
+            setChurchDefaultLocale(val);
+            setLocale(val, null);
+            if (!adminDisplayName.trim() || adminDisplayName === prevDefaultAdmin) {
+              setAdminDisplayName(val === "en" ? "Administrator" : "Administrador");
+            }
+          }}
+        >
+          <SelectTrigger
+            aria-label={t("settings.languageLabel")}
+            className="h-8 w-auto min-w-[120px] gap-1.5 rounded-full bg-card/85 px-3 text-xs shadow-sm backdrop-blur-sm"
+          >
+            <Languages className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {availableLocales.map((loc) => (
+              <SelectItem key={loc.code} value={loc.code} className="text-xs">
+                {loc.nativeName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="w-full max-w-2xl max-h-[calc(100vh-3rem)] rounded-xl border bg-card shadow-lg flex flex-col overflow-hidden">
         <div className="px-6 pt-6 pb-4 border-b shrink-0 space-y-6">
           <div className="flex items-start justify-between gap-3">

@@ -196,6 +196,11 @@ const OperatorEntry: React.FC = () => {
   return (
     <OperatorShell
       onLockSession={async () => {
+        await Promise.allSettled([
+          api.closeProjectorWindow(),
+          api.closeStageWindow(),
+        ]);
+        useProjectionStore.getState().setDisplayStatus(false, false);
         await api.logoutUser();
         useProjectionStore.getState().clearScreen();
         useProjectionStore.getState().clearQuickQueue();

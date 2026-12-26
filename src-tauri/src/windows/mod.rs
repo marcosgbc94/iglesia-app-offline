@@ -184,6 +184,9 @@ fn schedule_fullscreen(app: AppHandle, label: String, target_monitor: Option<Mon
             }
             let _ = win.set_fullscreen(true);
         }
+        if let Some(main_win) = app.get_webview_window("main") {
+            let _ = main_win.set_focus();
+        }
         return;
     }
 
@@ -196,6 +199,11 @@ fn schedule_fullscreen(app: AppHandle, label: String, target_monitor: Option<Mon
                 place_window_on_monitor(&win, mon);
             }
             let _ = win.set_fullscreen(true);
+        }
+        // Return OS focus to the operator window so hover states, focus rings, and shortcuts stay active
+        tokio::time::sleep(Duration::from_millis(220)).await;
+        if let Some(main_win) = app.get_webview_window("main") {
+            let _ = main_win.set_focus();
         }
     });
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import esLocale from "@/i18n/locales/es.json";
 import enLocale from "@/i18n/locales/en.json";
 import {
+  detectSystemDefaultLocale,
   getActiveCustomLocaleTree,
   getCurrentLocale,
   MAX_CUSTOM_LOCALE_BYTES,
@@ -172,5 +173,15 @@ describe("JSON i18n engine", () => {
       }
       expect(() => parseCustomLocaleJson(c.input)).toThrow(expected);
     }
+  });
+
+  it("detects system default locale: es for Spanish, en for English and any other language", () => {
+    expect(detectSystemDefaultLocale("es")).toBe("es");
+    expect(detectSystemDefaultLocale("es-CL")).toBe("es");
+    expect(detectSystemDefaultLocale("es_MX")).toBe("es");
+    expect(detectSystemDefaultLocale("en")).toBe("en");
+    expect(detectSystemDefaultLocale("en-US")).toBe("en");
+    expect(detectSystemDefaultLocale("pt-BR")).toBe("en");
+    expect(detectSystemDefaultLocale("fr-FR")).toBe("en");
   });
 });

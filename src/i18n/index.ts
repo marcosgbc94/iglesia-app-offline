@@ -56,6 +56,20 @@ function saveCustomLocales(customs: Record<string, TranslationTree>): void {
   }
 }
 
+export function detectSystemDefaultLocale(rawLang?: string | null): "es" | "en" {
+  const candidate =
+    rawLang ??
+    (typeof navigator !== "undefined"
+      ? navigator.languages?.[0] || navigator.language || ""
+      : "");
+  const normalized = candidate.trim().toLowerCase();
+  if (!normalized) return "es";
+  if (normalized === "es" || normalized.startsWith("es-") || normalized.startsWith("es_")) {
+    return "es";
+  }
+  return "en";
+}
+
 export function getChurchDefaultLocale(): string {
   try {
     const saved = window.localStorage.getItem(CHURCH_DEFAULT_LOCALE_KEY);
@@ -63,7 +77,7 @@ export function getChurchDefaultLocale(): string {
   } catch {
     // ignore
   }
-  return "es";
+  return detectSystemDefaultLocale();
 }
 
 export function setChurchDefaultLocale(code: string): void {

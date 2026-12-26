@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Input } from "@/components/ui/input";
+import { useI18nStore } from "@/i18n";
 
 const ControlledInputHarness: React.FC<{ initial?: string }> = ({ initial = "Hola mundo" }) => {
   const [val, setVal] = useState(initial);
@@ -9,6 +10,10 @@ const ControlledInputHarness: React.FC<{ initial?: string }> = ({ initial = "Hol
 };
 
 describe("Input clear button and Delete shortcut", () => {
+  beforeEach(() => {
+    useI18nStore.getState().setLocale("es");
+  });
+
   it("clears content when clicking the inline X button", () => {
     render(<ControlledInputHarness initial="Alabanza" />);
     const input = screen.getByLabelText("Campo prueba") as HTMLInputElement;

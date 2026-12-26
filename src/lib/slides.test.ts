@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useI18nStore } from "@/i18n";
 import {
   applySlideLineFormatting,
@@ -49,6 +49,10 @@ function makeBaseSong(overrides: Partial<Song> = {}): Song {
 }
 
 describe("Slide sequence & pagination engine", () => {
+  beforeEach(() => {
+    useI18nStore.getState().setLocale("es");
+  });
+
   afterEach(() => {
     useI18nStore.getState().setLocale("es");
     window.localStorage?.clear?.();

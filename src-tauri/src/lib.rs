@@ -52,6 +52,9 @@ pub fn run() {
                 );
             }
             app.manage(state);
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.set_focus();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
