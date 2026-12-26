@@ -3,6 +3,7 @@ import { toIntlLocale, useT } from "@/i18n";
 import { computeAutoFitFontSize, wrapTextByMaxChars } from "@/lib/slides";
 import { stripChords } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
+import { getSavedLowPowerMode } from "@/lib/theme";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
@@ -390,6 +391,21 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   const [dims, setDims] = useState({ width: 960, height: 540 });
   const [fittedFontPx, setFittedFontPx] = useState<number | null>(null);
   const [countdownNow, setCountdownNow] = useState(() => Date.now());
+  const [lowPowerMode, setLowPowerMode] = useState<boolean>(() => getSavedLowPowerMode());
+
+  useEffect(() => {
+    const syncLowPower = () => setLowPowerMode(getSavedLowPowerMode());
+    const onCustom = (e: Event) => setLowPowerMode(Boolean((e as CustomEvent<boolean>).detail));
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "himnario.lowPowerMode") syncLowPower();
+    };
+    window.addEventListener("himnario:low-power-changed", onCustom);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("himnario:low-power-changed", onCustom);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   // Tick every 500ms while countdown overlay is active on screensaver
   useEffect(() => {
@@ -600,7 +616,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         />
       )}
       {panicMode !== "blackout" && style.backgroundType === "video" && bgAssetUrl && (
-        style.backgroundVideoCrossfade !== false ? (
+        style.backgroundVideoCrossfade !== false && !lowPowerMode ? (
           <CrossfadeLoopVideo key={bgAssetUrl} src={bgAssetUrl} blurPx={style.backgroundBlur} />
         ) : (
           <video
@@ -612,7 +628,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
             playsInline
             className="absolute inset-0 w-full h-full object-cover"
             style={{
-              filter: style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
+              filter: !lowPowerMode && style.backgroundBlur > 0 ? `blur(${style.backgroundBlur}px)` : undefined,
             }}
           />
         )

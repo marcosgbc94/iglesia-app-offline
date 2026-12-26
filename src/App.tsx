@@ -24,8 +24,10 @@ const StageWindow = lazy(() =>
 import {
   applyAccentPalette,
   applyCardGradients,
+  applyLowPowerMode,
   getChurchDefaultAccentPalette,
   getChurchDefaultCardGradients,
+  getSavedLowPowerMode,
 } from "@/lib/theme";
 import { initGlobalScrollFades } from "@/lib/scrollFade";
 import { tCurrent, useI18nStore, useT } from "@/i18n";
@@ -143,6 +145,7 @@ const OperatorEntry: React.FC = () => {
   useEffect(() => {
     applyAccentPalette(getChurchDefaultAccentPalette());
     applyCardGradients(getChurchDefaultCardGradients());
+    applyLowPowerMode(getSavedLowPowerMode());
     return initGlobalScrollFades();
   }, []);
 

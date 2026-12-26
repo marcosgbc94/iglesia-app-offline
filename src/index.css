@@ -232,6 +232,12 @@ html.no-card-gradients .card-glow-orb {
   display: none !important;
 }
 
+/* Low-power mode for modest Windows/integrated-GPU notebooks: disable expensive backdrop-blur layers */
+html.low-power * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 /* Hybrid gradient accent theme: applies linear-gradient to filled primary surfaces
    while keeping solid --primary for text, icons, borders, and focus rings */
 html[data-accent-gradient="true"] .bg-primary,

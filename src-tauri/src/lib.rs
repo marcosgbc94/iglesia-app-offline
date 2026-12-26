@@ -155,6 +155,16 @@ pub fn run() {
                 if is_dev {
                     let _ = main_win.set_title("Himnario Desktop [DEV] — Operador");
                 }
+                // On compact screens (e.g. 1360x768 / 1366x768 church notebooks), auto-maximize
+                // so the window fits cleanly inside the OS working area without clipping behind the taskbar.
+                if let Ok(Some(mon)) = main_win.current_monitor() {
+                    let sf = mon.scale_factor().max(1.0);
+                    let logical_w = (mon.size().width as f64) / sf;
+                    let logical_h = (mon.size().height as f64) / sf;
+                    if logical_w <= 1460.0 || logical_h <= 920.0 {
+                        let _ = main_win.maximize();
+                    }
+                }
                 let _ = main_win.set_focus();
                 let main_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {

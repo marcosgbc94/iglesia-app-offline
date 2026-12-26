@@ -143,6 +143,7 @@ const CARD_GRADIENTS_CHURCH_KEY = "himnario.cardGradients.churchDefault";
 const VISOR_AMBIENT_GLOW_STORAGE_KEY = "himnario.visorAmbientGlow";
 const NAV_SOLID_STORAGE_KEY = "himnario.navSolidBackground";
 const SLIDE_TRANSITION_STORAGE_KEY = "himnario.slideTransition";
+const LOW_POWER_MODE_STORAGE_KEY = "himnario.lowPowerMode";
 
 export type SlideTransitionId = "fade" | "slide-up" | "zoom" | "blur" | "none";
 
@@ -172,6 +173,26 @@ export function saveSlideTransition(style: SlideTransitionId): void {
   try {
     localStorage.setItem(SLIDE_TRANSITION_STORAGE_KEY, style);
   } catch {}
+}
+
+export function getSavedLowPowerMode(): boolean {
+  try {
+    return localStorage.getItem(LOW_POWER_MODE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function applyLowPowerMode(enabled: boolean): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.classList.toggle("low-power", enabled);
+  }
+  try {
+    localStorage.setItem(LOW_POWER_MODE_STORAGE_KEY, String(enabled));
+  } catch {}
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("himnario:low-power-changed", { detail: enabled }));
+  }
 }
 
 export function getSavedLiveBarGlass(): boolean {
