@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { notifySuccess } from "@/stores/useNotificationStore";
@@ -48,7 +49,7 @@ import type {
 
 interface PaletteItem {
   id: string;
-  group: "Canciones" | "Biblia" | "Alertas" | "Listas" | "Acciones";
+  group: string;
   title: string;
   subtitle?: string;
   badge?: string;
@@ -77,6 +78,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   onOpenCountdown,
   onOpenShortcutsGuide,
 }) => {
+  const { t, locale } = useT();
   const { setActiveTab, setSelectedSongUuid, setSelectedAlertUuid, openBibleReading } =
     useAppStore();
   const { togglePanicMode, projectSlides, clearMediaOverlay } = useProjectionStore();
@@ -181,19 +183,22 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
             selectedVerse: v.verse,
           });
           setActiveTab("bible");
-          notifySuccess("Versículo al aire", `${refLabel} (${v.bibleCode}) proyectado.`);
+          notifySuccess(
+            t("liveTools.verseLiveTitle"),
+            t("liveTools.verseLiveDesc", { ref: refLabel, bible: v.bibleCode })
+          );
           onOpenChange(false);
         };
         out.push({
           id: `verse-${v.bibleCode}-${v.bookIndex}-${v.chapter}-${v.verse}`,
-          group: "Biblia",
+          group: t("commandPalette.groupBible"),
           title: `${refLabel} (${v.bibleCode})`,
           subtitle: v.text,
-          badge: "Proyectar",
+          badge: t("commandPalette.projectBadge"),
           icon: <BookOpen className="h-3.5 w-3.5 text-sky-500" />,
           onSelect: projectVerseNow,
           onAltSelect: openInBibleOnly,
-          altLabel: "Abrir en Biblia",
+          altLabel: t("commandPalette.openInBible"),
         });
       }
     };
@@ -202,9 +207,12 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       for (const song of songs) {
         out.push({
           id: `song-${song.uuid}`,
-          group: "Canciones",
+          group: t("commandPalette.groupSongs"),
           title: song.title,
-          subtitle: [song.sourceSubtitle, song.toneName ? `Tono ${song.toneName}` : null]
+          subtitle: [
+            song.sourceSubtitle,
+            song.toneName ? `${t("commandPalette.tonePrefix")} ${song.toneName}` : null,
+          ]
             .filter(Boolean)
             .join(" • "),
           icon: <Music className="h-3.5 w-3.5 text-primary" />,
@@ -231,7 +239,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     for (const a of matchingAlerts) {
       out.push({
         id: `alert-${a.uuid}`,
-        group: "Alertas",
+        group: t("commandPalette.groupAlerts"),
         title: a.title,
         subtitle: a.text,
         icon: <Bell className="h-3.5 w-3.5 text-amber-500" />,
@@ -249,9 +257,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     for (const s of matchingSetlists) {
       out.push({
         id: `setlist-${s.uuid}`,
-        group: "Listas",
+        group: t("commandPalette.groupSetlists"),
         title: s.name,
-        subtitle: `${s.items.length} elemento(s)`,
+        subtitle: t("commandPalette.itemsCount", { count: s.items.length }),
         icon: <ListMusic className="h-3.5 w-3.5 text-emerald-500" />,
         onSelect: () => {
           setActiveTab("setlists");
@@ -263,9 +271,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     const quickActions: PaletteItem[] = [
       {
         id: "act-lower-third",
-        group: "Acciones",
-        title: "Banner inferior (Lower Third)",
-        subtitle: "Mostrar aviso sin cortar la proyección actual",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionLowerThirdTitle"),
+        subtitle: t("commandPalette.actionLowerThirdSub"),
         icon: <Megaphone className="h-3.5 w-3.5 text-amber-500" />,
         onSelect: () => {
           onOpenChange(false);
@@ -274,9 +282,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
       {
         id: "act-stage-message",
-        group: "Acciones",
-        title: "Mensaje privado a Escenario (Músicos)",
-        subtitle: "Aviso visible solo en el retorno de escenario, nunca en el proyector",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionStageMsgTitle"),
+        subtitle: t("commandPalette.actionStageMsgSub"),
         icon: <MessageSquareText className="h-3.5 w-3.5 text-emerald-500" />,
         onSelect: () => {
           onOpenChange(false);
@@ -285,9 +293,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
       {
         id: "act-countdown",
-        group: "Acciones",
-        title: "Cuenta regresiva en Salvapantallas",
-        subtitle: "Temporizador previo al inicio del culto",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionCountdownTitle"),
+        subtitle: t("commandPalette.actionCountdownSub"),
         icon: <Timer className="h-3.5 w-3.5 text-sky-500" />,
         onSelect: () => {
           onOpenChange(false);
@@ -296,9 +304,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
       {
         id: "act-shortcuts-guide",
-        group: "Acciones",
-        title: "Guía rápida de atajos de teclado (F1)",
-        subtitle: "Ver todas las teclas rápidas activas",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionShortcutsTitle"),
+        subtitle: t("commandPalette.actionShortcutsSub"),
         icon: <Keyboard className="h-3.5 w-3.5 text-primary" />,
         onSelect: () => {
           onOpenChange(false);
@@ -307,8 +315,8 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
       {
         id: "act-blackout",
-        group: "Acciones",
-        title: "Alternar Pantalla Negra (Blackout)",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionBlackoutTitle"),
         icon: <Square className="h-3.5 w-3.5 text-muted-foreground" />,
         onSelect: () => {
           togglePanicMode("blackout");
@@ -317,8 +325,8 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
       {
         id: "act-styles",
-        group: "Acciones",
-        title: "Abrir Estilos de Visores",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionStylesTitle"),
         icon: <Palette className="h-3.5 w-3.5 text-primary" />,
         onSelect: () => {
           setActiveTab("styles");
@@ -327,8 +335,8 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       },
       {
         id: "act-settings",
-        group: "Acciones",
-        title: "Abrir Configuración",
+        group: t("commandPalette.groupActions"),
+        title: t("commandPalette.actionSettingsTitle"),
         icon: <Settings className="h-3.5 w-3.5 text-muted-foreground" />,
         onSelect: () => {
           setActiveTab("settings");
@@ -366,6 +374,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     togglePanicMode,
     projectSlides,
     clearMediaOverlay,
+    locale,
   ]);
 
   useEffect(() => {
@@ -402,14 +411,14 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Buscar canciones, versículos, alertas, listas o acciones..."
+            placeholder={t("commandPalette.placeholder")}
             className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              title="Limpiar búsqueda"
+              title={t("commandPalette.clearSearch")}
               className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
             >
               <X className="h-3.5 w-3.5" />
@@ -418,7 +427,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            title="Cerrar (Esc)"
+            title={`${t("common.close")} (Esc)`}
             className="rounded border border-border px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
           >
             ESC
@@ -428,7 +437,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         <div className="max-h-[380px] overflow-y-auto p-2 space-y-1">
           {items.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
-              Sin coincidencias para "{query}".
+              {t("commandPalette.noMatches", { query })}
             </div>
           ) : (
             items.map((item, idx) => {
@@ -478,10 +487,10 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
                           e.stopPropagation();
                           item.onAltSelect?.();
                         }}
-                        title={`${item.altLabel || "Abrir"} (Shift+Enter)`}
+                        title={`${item.altLabel || t("common.open")} (Shift+Enter)`}
                         className="shrink-0 rounded-md border border-border/80 bg-background/80 hover:bg-accent px-2 py-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
                       >
-                        {item.altLabel || "Abrir"}
+                        {item.altLabel || t("common.open")}
                       </button>
                     )}
                   </div>
@@ -493,9 +502,9 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
 
         <div className="px-3.5 py-2 border-t border-border/70 bg-muted/30 flex items-center justify-between text-[10.5px] text-muted-foreground">
           <span className="flex items-center gap-1.5">
-            <Command className="h-3 w-3" /> Ej: &quot;jn 3 16&quot; para proyectar versículo al instante
+            <Command className="h-3 w-3" /> {t("commandPalette.footerTip")}
           </span>
-          <span>↑↓ navegar • Enter proyectar / abrir</span>
+          <span>{t("commandPalette.footerKeys")}</span>
         </div>
       </DialogContent>
     </Dialog>
@@ -506,30 +515,31 @@ interface PopoverPanelProps {
   onClose: () => void;
 }
 
-const LOWER_THIRD_PRESETS = [
-  "Niños pasan a Escuela Dominical",
-  "Por favor silenciar teléfonos celulares",
-  "Favor mover vehículo estacionado en la entrada",
-  "Bienvenidos a nuestra reunión de hoy",
-];
-
 export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
+  const { t } = useT();
   const lowerThird = useProjectionStore((s) => s.lowerThird);
   const setLowerThird = useProjectionStore((s) => s.setLowerThird);
   const [bannerText, setBannerText] = useState(lowerThird?.text ?? "");
+
+  const lowerThirdPresets = [
+    t("liveTools.ltPreset1"),
+    t("liveTools.ltPreset2"),
+    t("liveTools.ltPreset3"),
+    t("liveTools.ltPreset4"),
+  ];
 
   const handleShowBanner = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = bannerText.trim();
     if (!clean) return;
     setLowerThird({ text: clean, active: true });
-    notifySuccess("Banner en vivo", "El aviso se muestra en la parte inferior del visor.");
+    notifySuccess(t("liveTools.ltShownTitle"), t("liveTools.ltShownDesc"));
     onClose();
   };
 
   const handleHideBanner = () => {
     setLowerThird(null);
-    notifySuccess("Banner ocultado", "Se quitó el aviso superpuesto.");
+    notifySuccess(t("liveTools.ltHiddenTitle"), t("liveTools.ltHiddenDesc"));
     onClose();
   };
 
@@ -539,21 +549,21 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
             <Megaphone className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-            <span>Banner inferior</span>
+            <span>{t("liveTools.ltTitle")}</span>
             {lowerThird?.active && (
               <span className="rounded-full bg-amber-500/15 text-amber-500 px-1.5 py-0.5 text-[10px] font-semibold">
-                En vivo
+                {t("header.liveBadge")}
               </span>
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Aviso discreto sin interrumpir la proyección.
+            {t("liveTools.ltSubtitle")}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Cerrar"
+          aria-label={t("common.close")}
           className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
         >
           <X className="h-3.5 w-3.5" />
@@ -561,20 +571,20 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
       </div>
 
       <div className="space-y-1.5">
-        <Label className="block text-[11px]">Mensaje</Label>
+        <Label className="block text-[11px]">{t("liveTools.ltMessageLabel")}</Label>
         <Input
           autoFocus
           value={bannerText}
           onChange={(e) => setBannerText(e.target.value)}
-          placeholder="Ej. Auto patente XX-1234 con luces encendidas..."
+          placeholder={t("liveTools.ltPlaceholder")}
           className="h-8 text-xs"
         />
       </div>
 
       <div className="space-y-1">
-        <span className="text-[10px] font-medium text-muted-foreground">Atajos rápidos</span>
+        <span className="text-[10px] font-medium text-muted-foreground">{t("liveTools.ltQuickPresets")}</span>
         <div className="flex flex-wrap gap-1">
-          {LOWER_THIRD_PRESETS.map((preset) => (
+          {lowerThirdPresets.map((preset) => (
             <button
               key={preset}
               type="button"
@@ -590,44 +600,45 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {lowerThird?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleHideBanner}>
-            Ocultar
+            {t("liveTools.ltHide")}
           </Button>
         )}
         <Button type="submit" size="sm" disabled={!bannerText.trim()}>
           <Play className="h-3 w-3" />
-          Mostrar
+          {t("liveTools.ltShow")}
         </Button>
       </div>
     </form>
   );
 };
 
-const STAGE_MESSAGE_PRESETS = [
-  "Repetir el coro",
-  "Bajar intensidad / suave",
-  "Quedan 5 minutos",
-  "Micrófono 2 encendido",
-  "Pasar al siguiente canto",
-  "Momento de oración",
-];
-
 export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
+  const { t } = useT();
   const stageMessage = useProjectionStore((s) => s.stageMessage);
   const setStageMessage = useProjectionStore((s) => s.setStageMessage);
   const [msgText, setMsgText] = useState(stageMessage?.text ?? "");
+
+  const stageMessagePresets = [
+    t("liveTools.smPreset1"),
+    t("liveTools.smPreset2"),
+    t("liveTools.smPreset3"),
+    t("liveTools.smPreset4"),
+    t("liveTools.smPreset5"),
+    t("liveTools.smPreset6"),
+  ];
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = msgText.trim();
     if (!clean) return;
     setStageMessage({ text: clean, active: true, sentAtEpochMs: Date.now() });
-    notifySuccess("Mensaje enviado a Escenario", "Visible solo en el retorno de músicos (no en el proyector).");
+    notifySuccess(t("liveTools.smSentTitle"), t("liveTools.smSentDesc"));
     onClose();
   };
 
   const handleClear = () => {
     setStageMessage(null);
-    notifySuccess("Mensaje de escenario ocultado", "Se quitó el aviso privado.");
+    notifySuccess(t("liveTools.smClearedTitle"), t("liveTools.smClearedDesc"));
     onClose();
   };
 
@@ -637,21 +648,21 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
             <MessageSquareText className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-            <span>Mensaje a Escenario</span>
+            <span>{t("liveTools.smTitle")}</span>
             {stageMessage?.active && (
               <span className="rounded-full bg-emerald-500/15 text-emerald-500 px-1.5 py-0.5 text-[10px] font-semibold">
-                Visible
+                {t("liveTools.smVisibleBadge")}
               </span>
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Solo aparece en el Retorno de Escenario y en /stage LAN. Nunca en el proyector.
+            {t("liveTools.smSubtitle")}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Cerrar"
+          aria-label={t("common.close")}
           className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
         >
           <X className="h-3.5 w-3.5" />
@@ -659,20 +670,20 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
       </div>
 
       <div className="space-y-1.5">
-        <Label className="block text-[11px]">Aviso privado para músicos / predicador</Label>
+        <Label className="block text-[11px]">{t("liveTools.smMessageLabel")}</Label>
         <Input
           autoFocus
           value={msgText}
           onChange={(e) => setMsgText(e.target.value)}
-          placeholder="Ej. Repetir coro, quedan 5 min..."
+          placeholder={t("liveTools.smPlaceholder")}
           className="h-8 text-xs"
         />
       </div>
 
       <div className="space-y-1">
-        <span className="text-[10px] font-medium text-muted-foreground">Mensajes rápidos</span>
+        <span className="text-[10px] font-medium text-muted-foreground">{t("liveTools.smQuickPresets")}</span>
         <div className="flex flex-wrap gap-1">
-          {STAGE_MESSAGE_PRESETS.map((preset) => (
+          {stageMessagePresets.map((preset) => (
             <button
               key={preset}
               type="button"
@@ -688,12 +699,12 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {stageMessage?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
-            Quitar
+            {t("liveTools.smClear")}
           </Button>
         )}
         <Button type="submit" size="sm" disabled={!msgText.trim()}>
           <Play className="h-3 w-3" />
-          Enviar a Escenario
+          {t("liveTools.smSend")}
         </Button>
       </div>
     </form>
@@ -701,6 +712,7 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
 };
 
 export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
+  const { t } = useT();
   const countdown = useProjectionStore((s) => s.countdown);
   const setCountdown = useProjectionStore((s) => s.setCountdown);
   const setPanicMode = useProjectionStore((s) => s.setPanicMode);
@@ -709,7 +721,9 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     countdown?.mode === "clock" ? "clock" : "countdown"
   );
   const [countdownLabel, setCountdownLabel] = useState(
-    countdown?.mode === "clock" ? "Comenzamos en" : (countdown?.label ?? "Comenzamos en")
+    countdown?.mode === "clock"
+      ? t("liveTools.cdDefaultLabel")
+      : (countdown?.label ?? t("liveTools.cdDefaultLabel"))
   );
   const [clockLabel, setClockLabel] = useState(
     countdown?.mode === "clock" ? countdown.label : ""
@@ -719,7 +733,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     countdown?.finishAction ?? "show_message"
   );
   const [finishMessage, setFinishMessage] = useState(
-    countdown?.finishMessage ?? "¡Bienvenidos a nuestra reunión!"
+    countdown?.finishMessage ?? t("liveTools.cdDefaultFinishMessage")
   );
   const [showSeconds, setShowSeconds] = useState(Boolean(countdown?.showSeconds));
   const [use24Hour, setUse24Hour] = useState(countdown?.use24Hour !== false);
@@ -783,18 +797,18 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     }
   };
 
-  const COUNTDOWN_POSITION_PRESETS = [
-    { id: "top", label: "Arriba", x: 50, y: 15 },
-    { id: "center", label: "Centro", x: 50, y: 50 },
-    { id: "bottom", label: "Abajo", x: 50, y: 85 },
-    { id: "top-left", label: "Superior izquierda", x: 10, y: 12 },
-    { id: "top-right", label: "Superior derecha", x: 90, y: 12 },
-    { id: "bottom-left", label: "Inferior izquierda", x: 10, y: 88 },
-    { id: "bottom-right", label: "Inferior derecha", x: 90, y: 88 },
+  const countdownPositionPresets = [
+    { id: "top", label: t("liveTools.posTop"), x: 50, y: 15 },
+    { id: "center", label: t("liveTools.posCenter"), x: 50, y: 50 },
+    { id: "bottom", label: t("liveTools.posBottom"), x: 50, y: 85 },
+    { id: "top-left", label: t("liveTools.posTopLeft"), x: 10, y: 12 },
+    { id: "top-right", label: t("liveTools.posTopRight"), x: 90, y: 12 },
+    { id: "bottom-left", label: t("liveTools.posBottomLeft"), x: 10, y: 88 },
+    { id: "bottom-right", label: t("liveTools.posBottomRight"), x: 90, y: 88 },
   ] as const;
 
   const activePositionPreset =
-    COUNTDOWN_POSITION_PRESETS.find((p) => p.x === posX && p.y === posY)?.id ?? "custom";
+    countdownPositionPresets.find((p) => p.x === posX && p.y === posY)?.id ?? "custom";
 
   const updateShowBackground = (checked: boolean) => {
     setShowBackground(checked);
@@ -829,11 +843,11 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     const totalMs = safeMins * 60 * 1000;
     setCountdown({
       mode: "countdown",
-      label: countdownLabel.trim() || "Comenzamos en",
+      label: countdownLabel.trim() || t("liveTools.cdDefaultLabel"),
       targetEpochMs: Date.now() + totalMs,
       totalDurationMs: totalMs,
       finishAction,
-      finishMessage: finishMessage.trim() || "¡Bienvenidos!",
+      finishMessage: finishMessage.trim() || t("liveTools.cdDefaultFinishMessageShort"),
       active: true,
       posX,
       posY,
@@ -842,7 +856,10 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       accentColor,
     });
     setPanicMode("screensaver");
-    notifySuccess("Cuenta regresiva iniciada", `${safeMins} min en el salvapantallas.`);
+    notifySuccess(
+      t("liveTools.cdStartedTitle"),
+      t("liveTools.cdStartedDesc", { minutes: safeMins })
+    );
     onClose();
   };
 
@@ -861,7 +878,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       accentColor,
     });
     setPanicMode("screensaver");
-    notifySuccess("Reloj en vivo", "Se muestra la hora actual en el salvapantallas.");
+    notifySuccess(t("liveTools.clockStartedTitle"), t("liveTools.clockStartedDesc"));
     onClose();
   };
 
@@ -869,8 +886,8 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     const wasClock = countdown?.mode === "clock";
     setCountdown(null);
     notifySuccess(
-      wasClock ? "Reloj ocultado" : "Cuenta regresiva detenida",
-      wasClock ? "Se ocultó el reloj del salvapantallas." : "El temporizador fue ocultado."
+      wasClock ? t("liveTools.clockStoppedTitle") : t("liveTools.cdStoppedTitle"),
+      wasClock ? t("liveTools.clockStoppedDesc") : t("liveTools.cdStoppedDesc")
     );
     onClose();
   };
@@ -895,23 +912,23 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
             ) : (
               <Timer className="h-3.5 w-3.5 text-sky-500 shrink-0" />
             )}
-            <span>{mode === "clock" ? "Reloj en vivo" : "Cuenta regresiva"}</span>
+            <span>{mode === "clock" ? t("liveTools.clockTitle") : t("liveTools.cdTitle")}</span>
             {countdown?.active && (
               <span className="rounded-full bg-sky-500/15 text-sky-500 px-1.5 py-0.5 text-[10px] font-semibold">
-                {countdown.mode === "clock" ? "Reloj activo" : "Activa"}
+                {countdown.mode === "clock"
+                  ? t("liveTools.clockActiveBadge")
+                  : t("liveTools.cdActiveBadge")}
               </span>
             )}
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            {mode === "clock"
-              ? "Muestra la hora actual sobre el salvapantallas."
-              : "Temporizador sobre el salvapantallas antes del culto."}
+            {mode === "clock" ? t("liveTools.clockSubtitle") : t("liveTools.cdSubtitle")}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Cerrar"
+          aria-label={t("common.close")}
           className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
         >
           <X className="h-3.5 w-3.5" />
@@ -930,7 +947,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
           }`}
         >
           <Timer className="h-3 w-3" />
-          <span>Cuenta regresiva</span>
+          <span>{t("liveTools.cdTitle")}</span>
         </button>
         <button
           type="button"
@@ -942,7 +959,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
           }`}
         >
           <Clock className="h-3 w-3" />
-          <span>Reloj actual</span>
+          <span>{t("liveTools.clockModeTab")}</span>
         </button>
       </div>
 
@@ -950,17 +967,17 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
         <>
           <div className="grid grid-cols-[1fr_84px] gap-2">
             <div className="space-y-1">
-              <Label className="block text-[11px]">Texto de bienvenida</Label>
+              <Label className="block text-[11px]">{t("liveTools.cdLabel")}</Label>
               <Input
                 autoFocus
                 value={countdownLabel}
                 onChange={(e) => setCountdownLabel(e.target.value)}
-                placeholder="Comenzamos en"
+                placeholder={t("liveTools.cdDefaultLabel")}
                 className="h-8 text-xs"
               />
             </div>
             <div className="space-y-1">
-              <Label className="block text-[11px]">Minutos</Label>
+              <Label className="block text-[11px]">{t("liveTools.cdMinutes")}</Label>
               <Input
                 type="number"
                 min={1}
@@ -973,7 +990,9 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
           </div>
 
           <div className="space-y-1">
-            <span className="text-[10px] font-medium text-muted-foreground">Duración rápida</span>
+            <span className="text-[10px] font-medium text-muted-foreground">
+              {t("liveTools.cdQuickDurations")}
+            </span>
             <div className="flex flex-wrap gap-1">
               {[3, 5, 10, 15, 20].map((m) => (
                 <button
@@ -986,20 +1005,22 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
                       : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
                   }`}
                 >
-                  {m} min
+                  {t("liveTools.cdMinutesChip", { count: m })}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="space-y-1.5 pt-1 border-t border-border/60">
-            <span className="text-[10px] font-medium text-muted-foreground">Al llegar a 00:00</span>
+            <span className="text-[10px] font-medium text-muted-foreground">
+              {t("liveTools.cdAtZero")}
+            </span>
             <div className="grid grid-cols-3 gap-1">
               {(
                 [
-                  { id: "show_message", label: "Mensaje" },
-                  { id: "hide_to_screensaver", label: "Salvapantallas" },
-                  { id: "keep_zero", label: "Quedar 00:00" },
+                  { id: "show_message", label: t("liveTools.cdFinishMessageOpt") },
+                  { id: "hide_to_screensaver", label: t("liveTools.cdFinishScreensaverOpt") },
+                  { id: "keep_zero", label: t("liveTools.cdFinishKeepZeroOpt") },
                 ] as const
               ).map((opt) => (
                 <button
@@ -1020,7 +1041,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
               <Input
                 value={finishMessage}
                 onChange={(e) => setFinishMessage(e.target.value)}
-                placeholder="Ej. ¡Bienvenidos a nuestra reunión!"
+                placeholder={t("liveTools.cdFinishPlaceholder")}
                 className="h-8 text-xs"
               />
             )}
@@ -1029,12 +1050,12 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       ) : (
         <>
           <div className="space-y-1">
-            <Label className="block text-[11px]">Título superior (opcional)</Label>
+            <Label className="block text-[11px]">{t("liveTools.clockLabel")}</Label>
             <Input
               autoFocus
               value={clockLabel}
               onChange={(e) => setClockLabel(e.target.value)}
-              placeholder="Ej. Bienvenidos (o dejar vacío)"
+              placeholder={t("liveTools.clockLabelPlaceholder")}
               className="h-8 text-xs"
             />
           </div>
@@ -1049,7 +1070,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
                   : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
               }`}
             >
-              {showSeconds ? "Con segundos (HH:MM:SS)" : "Sin segundos (HH:MM)"}
+              {showSeconds ? t("liveTools.clockWithSeconds") : t("liveTools.clockNoSeconds")}
             </button>
             <button
               type="button"
@@ -1060,7 +1081,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
                   : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
               }`}
             >
-              {use24Hour ? "Formato 24h" : "Formato 12h"}
+              {use24Hour ? t("liveTools.clock24h") : t("liveTools.clock12h")}
             </button>
           </div>
         </>
@@ -1070,9 +1091,9 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       <div className="space-y-2.5 pt-2 border-t border-border/60">
         <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5">
           <div className="min-w-0">
-            <div className="text-[11px] font-medium">Fondo estilo widget</div>
+            <div className="text-[11px] font-medium">{t("liveTools.widgetBgTitle")}</div>
             <p className="text-[10px] text-muted-foreground">
-              Recuadro oscuro semitransparente (50%) para mejor lectura.
+              {t("liveTools.widgetBgDesc")}
             </p>
           </div>
           <Switch checked={showBackground} onCheckedChange={updateShowBackground} />
@@ -1089,10 +1110,10 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
                 value={textColor}
                 onChange={(e) => updateColors(e.target.value, accentColor)}
                 className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
-                aria-label="Color de números"
+                aria-label={t("liveTools.numbersColorAria")}
               />
             </span>
-            <span className="text-[11px] font-medium truncate">Números</span>
+            <span className="text-[11px] font-medium truncate">{t("liveTools.numbersColorLabel")}</span>
           </label>
           <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
             <span
@@ -1104,19 +1125,19 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
                 value={accentColor}
                 onChange={(e) => updateColors(textColor, e.target.value)}
                 className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
-                aria-label="Color de título y barra"
+                aria-label={t("liveTools.accentColorAria")}
               />
             </span>
-            <span className="text-[11px] font-medium truncate">Título / barra</span>
+            <span className="text-[11px] font-medium truncate">{t("liveTools.accentColorLabel")}</span>
           </label>
         </div>
 
         <div className="space-y-1">
-          <Label className="text-[10.5px] text-muted-foreground">Posición en pantalla</Label>
+          <Label className="text-[10.5px] text-muted-foreground">{t("liveTools.screenPosition")}</Label>
           <Select
             value={activePositionPreset}
             onValueChange={(val) => {
-              const found = COUNTDOWN_POSITION_PRESETS.find((p) => p.id === val);
+              const found = countdownPositionPresets.find((p) => p.id === val);
               if (found) updatePosition(found.x, found.y);
             }}
           >
@@ -1124,14 +1145,14 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {COUNTDOWN_POSITION_PRESETS.map((p) => (
+              {countdownPositionPresets.map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-xs">
                   {p.label}
                 </SelectItem>
               ))}
               {activePositionPreset === "custom" && (
                 <SelectItem value="custom" className="text-xs">
-                  Personalizado ({posX}%, {posY}%)
+                  {t("liveTools.posCustom", { x: posX, y: posY })}
                 </SelectItem>
               )}
             </SelectContent>
@@ -1140,7 +1161,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>Horizontal (X)</span>
+              <span>{t("liveTools.posHorizontal")}</span>
               <span className="font-mono tabular-nums">{posX}%</span>
             </div>
             <Slider
@@ -1153,7 +1174,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>Vertical (Y)</span>
+              <span>{t("liveTools.posVertical")}</span>
               <span className="font-mono tabular-nums">{posY}%</span>
             </div>
             <Slider
@@ -1170,19 +1191,19 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {countdown?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleStopCountdown}>
-            {countdown.mode === "clock" ? "Ocultar reloj" : "Detener"}
+            {countdown.mode === "clock" ? t("liveTools.clockHideBtn") : t("liveTools.cdStopBtn")}
           </Button>
         )}
         <Button type="submit" size="sm">
           {mode === "clock" ? (
             <>
               <Clock className="h-3 w-3" />
-              Mostrar reloj
+              {t("liveTools.clockShowBtn")}
             </>
           ) : (
             <>
               <Timer className="h-3 w-3" />
-              Iniciar
+              {t("liveTools.cdStartBtn")}
             </>
           )}
         </Button>

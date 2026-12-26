@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { tCurrent, type TranslationKey } from "@/i18n";
 import type {
   ProjectorPreferences,
   ProjectorStyleInput,
@@ -120,35 +121,35 @@ interface StoredStyleBundleV2 {
 
 export interface BuiltinBackgroundVideo {
   id: string;
-  label: string;
+  labelKey: TranslationKey;
   path: string;
 }
 
 export const BUILTIN_BACKGROUND_VIDEOS: BuiltinBackgroundVideo[] = [
-  { id: "noche_esferica", label: "Noche Esférica", path: "/backgrounds/noche esferica.mp4" },
-  { id: "nubes", label: "Nubes", path: "/backgrounds/nubes.mp4" },
-  { id: "oro_fino", label: "Oro Fino", path: "/backgrounds/oro fino.mp4" },
-  { id: "ventisca", label: "Ventisca", path: "/backgrounds/ventisca.mp4" },
-  { id: "animado_5", label: "Animado", path: "/backgrounds/animado_5.mp4" },
-  { id: "aguas", label: "Aguas", path: "/backgrounds/aguas.mp4" },
-  { id: "ovejas", label: "Ovejas", path: "/backgrounds/ovejas.mp4" },
-  { id: "viento", label: "Viento", path: "/backgrounds/viento.mp4" },
-  { id: "flor", label: "Flor", path: "/backgrounds/flor.mp4" },
-  { id: "playa", label: "Playa", path: "/backgrounds/playa.mp4" },
-  { id: "rayos", label: "Rayos", path: "/backgrounds/rayos.mp4" },
+  { id: "noche_esferica", labelKey: "visorStyles.bgVideo_noche_esferica", path: "/backgrounds/noche esferica.mp4" },
+  { id: "nubes", labelKey: "visorStyles.bgVideo_nubes", path: "/backgrounds/nubes.mp4" },
+  { id: "oro_fino", labelKey: "visorStyles.bgVideo_oro_fino", path: "/backgrounds/oro fino.mp4" },
+  { id: "ventisca", labelKey: "visorStyles.bgVideo_ventisca", path: "/backgrounds/ventisca.mp4" },
+  { id: "animado_5", labelKey: "visorStyles.bgVideo_animado_5", path: "/backgrounds/animado_5.mp4" },
+  { id: "aguas", labelKey: "visorStyles.bgVideo_aguas", path: "/backgrounds/aguas.mp4" },
+  { id: "ovejas", labelKey: "visorStyles.bgVideo_ovejas", path: "/backgrounds/ovejas.mp4" },
+  { id: "viento", labelKey: "visorStyles.bgVideo_viento", path: "/backgrounds/viento.mp4" },
+  { id: "flor", labelKey: "visorStyles.bgVideo_flor", path: "/backgrounds/flor.mp4" },
+  { id: "playa", labelKey: "visorStyles.bgVideo_playa", path: "/backgrounds/playa.mp4" },
+  { id: "rayos", labelKey: "visorStyles.bgVideo_rayos", path: "/backgrounds/rayos.mp4" },
 ];
 
 export const BUILTIN_BACKGROUND_IMAGES: BuiltinBackgroundVideo[] = [
-  { id: "img_amanecer", label: "Amanecer", path: "/backgrounds/images/amanecer.jpg" },
-  { id: "img_montanas", label: "Montañas", path: "/backgrounds/images/montanas.jpg" },
-  { id: "img_cielo_estrellado", label: "Cielo Estrellado", path: "/backgrounds/images/cielo_estrellado.jpg" },
-  { id: "img_aguas", label: "Aguas Tranquilas", path: "/backgrounds/images/aguas_tranquilas.jpg" },
-  { id: "img_luz_dorada", label: "Luz Dorada", path: "/backgrounds/images/luz_dorada.jpg" },
-  { id: "img_nubes", label: "Nubes", path: "/backgrounds/images/nubes.jpg" },
-  { id: "img_particulas", label: "Partículas", path: "/backgrounds/images/particulas.jpg" },
-  { id: "img_particulas_2", label: "Partículas II", path: "/backgrounds/images/particulas_2.png" },
-  { id: "img_particulas_3", label: "Partículas III", path: "/backgrounds/images/particulas_3.jpg" },
-  { id: "img_vibras", label: "Vibras", path: "/backgrounds/images/vibras.jpg" },
+  { id: "img_amanecer", labelKey: "visorStyles.bgImg_amanecer", path: "/backgrounds/images/amanecer.jpg" },
+  { id: "img_montanas", labelKey: "visorStyles.bgImg_montanas", path: "/backgrounds/images/montanas.jpg" },
+  { id: "img_cielo_estrellado", labelKey: "visorStyles.bgImg_cielo_estrellado", path: "/backgrounds/images/cielo_estrellado.jpg" },
+  { id: "img_aguas", labelKey: "visorStyles.bgImg_aguas", path: "/backgrounds/images/aguas_tranquilas.jpg" },
+  { id: "img_luz_dorada", labelKey: "visorStyles.bgImg_luz_dorada", path: "/backgrounds/images/luz_dorada.jpg" },
+  { id: "img_nubes", labelKey: "visorStyles.bgImg_nubes", path: "/backgrounds/images/nubes.jpg" },
+  { id: "img_particulas", labelKey: "visorStyles.bgImg_particulas", path: "/backgrounds/images/particulas.jpg" },
+  { id: "img_particulas_2", labelKey: "visorStyles.bgImg_particulas_2", path: "/backgrounds/images/particulas_2.png" },
+  { id: "img_particulas_3", labelKey: "visorStyles.bgImg_particulas_3", path: "/backgrounds/images/particulas_3.jpg" },
+  { id: "img_vibras", labelKey: "visorStyles.bgImg_vibras", path: "/backgrounds/images/vibras.jpg" },
 ];
 
 export const PROJECTION_FONTS = [
@@ -165,7 +166,7 @@ export const PROJECTION_FONTS = [
 
 export interface BuiltinStylePreset {
   id: string;
-  label: string;
+  labelKey: TranslationKey;
   backgroundType: BackgroundMode;
   backgroundColor: string;
   gradientEndColor: string;
@@ -182,7 +183,7 @@ export interface BuiltinStylePreset {
 export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   {
     id: "classic_night",
-    label: "Noche",
+    labelKey: "visorStyles.preset_classic_night",
     backgroundType: "solid",
     backgroundColor: "#090d16",
     gradientEndColor: "#1e293b",
@@ -194,7 +195,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "sanctuary_blue",
-    label: "Santuario",
+    labelKey: "visorStyles.preset_sanctuary_blue",
     backgroundType: "solid",
     backgroundColor: "#0b1d3a",
     gradientEndColor: "#1e3a8a",
@@ -206,7 +207,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "clean_light",
-    label: "Santidad",
+    labelKey: "visorStyles.preset_clean_light",
     backgroundType: "solid",
     backgroundColor: "#f8fafc",
     gradientEndColor: "#e2e8f0",
@@ -218,7 +219,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "waters_blue",
-    label: "Aguas",
+    labelKey: "visorStyles.preset_waters_blue",
     backgroundType: "solid",
     backgroundColor: "#1d4ed8",
     gradientEndColor: "#0284c7",
@@ -230,7 +231,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "golden_yellow",
-    label: "Oro",
+    labelKey: "visorStyles.preset_golden_yellow",
     backgroundType: "solid",
     backgroundColor: "#eab308",
     gradientEndColor: "#ca8a04",
@@ -242,7 +243,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "crimson_blood",
-    label: "La Sangre",
+    labelKey: "visorStyles.preset_crimson_blood",
     backgroundType: "solid",
     backgroundColor: "#b91c1c",
     gradientEndColor: "#7f1d1d",
@@ -254,7 +255,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "worship_purple",
-    label: "Adoración",
+    labelKey: "visorStyles.preset_worship_purple",
     backgroundType: "solid",
     backgroundColor: "#5b21b6",
     gradientEndColor: "#3b0764",
@@ -266,7 +267,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
   },
   {
     id: "deep_emerald",
-    label: "Bosque",
+    labelKey: "visorStyles.preset_deep_emerald",
     backgroundType: "solid",
     backgroundColor: "#065f46",
     gradientEndColor: "#022c22",
@@ -281,7 +282,7 @@ export const BUILTIN_STYLE_PRESETS: BuiltinStylePreset[] = [
 export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
   {
     id: "grad_cielo_profundo",
-    label: "Cielo Profundo",
+    labelKey: "visorStyles.preset_grad_cielo_profundo",
     backgroundType: "gradient",
     backgroundColor: "#0f172a",
     gradientEndColor: "#1e3a8a",
@@ -293,7 +294,7 @@ export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "grad_atardecer",
-    label: "Atardecer",
+    labelKey: "visorStyles.preset_grad_atardecer",
     backgroundType: "gradient",
     backgroundColor: "#450a0a",
     gradientEndColor: "#b45309",
@@ -305,7 +306,7 @@ export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "grad_aurora_real",
-    label: "Aurora Real",
+    labelKey: "visorStyles.preset_grad_aurora_real",
     backgroundType: "gradient",
     backgroundColor: "#312e81",
     gradientEndColor: "#7e22ce",
@@ -317,7 +318,7 @@ export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "grad_bosque_vivo",
-    label: "Bosque Vivo",
+    labelKey: "visorStyles.preset_grad_bosque_vivo",
     backgroundType: "gradient",
     backgroundColor: "#022c22",
     gradientEndColor: "#047857",
@@ -329,7 +330,7 @@ export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "grad_luz_dorada",
-    label: "Luz Dorada",
+    labelKey: "visorStyles.preset_grad_luz_dorada",
     backgroundType: "gradient",
     backgroundColor: "#fef3c7",
     gradientEndColor: "#f59e0b",
@@ -341,7 +342,7 @@ export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "grad_mar_sereno",
-    label: "Mar Sereno",
+    labelKey: "visorStyles.preset_grad_mar_sereno",
     backgroundType: "gradient",
     backgroundColor: "#0c4a6e",
     gradientEndColor: "#0284c7",
@@ -356,7 +357,7 @@ export const BUILTIN_GRADIENT_THEMES: BuiltinStylePreset[] = [
 export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   {
     id: "img_theme_amanecer",
-    label: "Amanecer",
+    labelKey: "visorStyles.bgImg_amanecer",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/amanecer.jpg",
     backgroundColor: "#1e293b",
@@ -371,7 +372,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_montanas",
-    label: "Montañas",
+    labelKey: "visorStyles.bgImg_montanas",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/montanas.jpg",
     backgroundColor: "#0f172a",
@@ -386,7 +387,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_cielo",
-    label: "Cielo Estrellado",
+    labelKey: "visorStyles.bgImg_cielo_estrellado",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/cielo_estrellado.jpg",
     backgroundColor: "#020617",
@@ -401,7 +402,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_aguas",
-    label: "Aguas Tranquilas",
+    labelKey: "visorStyles.bgImg_aguas",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/aguas_tranquilas.jpg",
     backgroundColor: "#082f49",
@@ -416,7 +417,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_luz",
-    label: "Luz Dorada",
+    labelKey: "visorStyles.bgImg_luz_dorada",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/luz_dorada.jpg",
     backgroundColor: "#451a03",
@@ -431,7 +432,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_nubes",
-    label: "Nubes",
+    labelKey: "visorStyles.bgImg_nubes",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/nubes.jpg",
     backgroundColor: "#0f172a",
@@ -446,7 +447,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_particulas",
-    label: "Partículas",
+    labelKey: "visorStyles.bgImg_particulas",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/particulas.jpg",
     backgroundColor: "#090d16",
@@ -461,7 +462,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_particulas_2",
-    label: "Partículas II",
+    labelKey: "visorStyles.bgImg_particulas_2",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/particulas_2.png",
     backgroundColor: "#090d16",
@@ -476,7 +477,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_particulas_3",
-    label: "Partículas III",
+    labelKey: "visorStyles.bgImg_particulas_3",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/particulas_3.jpg",
     backgroundColor: "#090d16",
@@ -491,7 +492,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "img_theme_vibras",
-    label: "Vibras",
+    labelKey: "visorStyles.bgImg_vibras",
     backgroundType: "image",
     backgroundPath: "/backgrounds/images/vibras.jpg",
     backgroundColor: "#1e1b4b",
@@ -509,7 +510,7 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
 export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   {
     id: "vid_theme_noche_esferica",
-    label: "Noche Esférica",
+    labelKey: "visorStyles.bgVideo_noche_esferica",
     backgroundType: "video",
     backgroundPath: "/backgrounds/noche esferica.mp4",
     backgroundColor: "#090d16",
@@ -524,7 +525,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_nubes",
-    label: "Nubes",
+    labelKey: "visorStyles.bgVideo_nubes",
     backgroundType: "video",
     backgroundPath: "/backgrounds/nubes.mp4",
     backgroundColor: "#0c4a6e",
@@ -539,7 +540,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_oro_fino",
-    label: "Oro Fino",
+    labelKey: "visorStyles.bgVideo_oro_fino",
     backgroundType: "video",
     backgroundPath: "/backgrounds/oro fino.mp4",
     backgroundColor: "#451a03",
@@ -554,7 +555,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_ventisca",
-    label: "Ventisca",
+    labelKey: "visorStyles.bgVideo_ventisca",
     backgroundType: "video",
     backgroundPath: "/backgrounds/ventisca.mp4",
     backgroundColor: "#0f172a",
@@ -569,7 +570,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_animado",
-    label: "Animado",
+    labelKey: "visorStyles.bgVideo_animado_5",
     backgroundType: "video",
     backgroundPath: "/backgrounds/animado_5.mp4",
     backgroundColor: "#1e1b4b",
@@ -584,7 +585,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_aguas",
-    label: "Aguas",
+    labelKey: "visorStyles.bgVideo_aguas",
     backgroundType: "video",
     backgroundPath: "/backgrounds/aguas.mp4",
     backgroundColor: "#0c4a6e",
@@ -599,7 +600,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_ovejas",
-    label: "Ovejas",
+    labelKey: "visorStyles.bgVideo_ovejas",
     backgroundType: "video",
     backgroundPath: "/backgrounds/ovejas.mp4",
     backgroundColor: "#14532d",
@@ -614,7 +615,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_viento",
-    label: "Viento",
+    labelKey: "visorStyles.bgVideo_viento",
     backgroundType: "video",
     backgroundPath: "/backgrounds/viento.mp4",
     backgroundColor: "#0f172a",
@@ -629,7 +630,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_flor",
-    label: "Flor",
+    labelKey: "visorStyles.bgVideo_flor",
     backgroundType: "video",
     backgroundPath: "/backgrounds/flor.mp4",
     backgroundColor: "#4c0519",
@@ -644,7 +645,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_playa",
-    label: "Playa",
+    labelKey: "visorStyles.bgVideo_playa",
     backgroundType: "video",
     backgroundPath: "/backgrounds/playa.mp4",
     backgroundColor: "#0c4a6e",
@@ -659,7 +660,7 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
   },
   {
     id: "vid_theme_rayos",
-    label: "Rayos",
+    labelKey: "visorStyles.bgVideo_rayos",
     backgroundType: "video",
     backgroundPath: "/backgrounds/rayos.mp4",
     backgroundColor: "#0f172a",
@@ -1696,28 +1697,28 @@ export function parseAndApplyImportedStylesBundle(
   currentPrefs: ProjectorPreferences
 ): ImportedStylesResult {
   if (rawJson.length > MAX_STYLES_IMPORT_BYTES) {
-    throw new Error("El archivo de estilos excede el tamaño máximo permitido (512 KB).");
+    throw new Error(tCurrent("visorStyles.importFileTooLarge"));
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
   } catch {
-    throw new Error("El archivo no contiene un JSON válido.");
+    throw new Error(tCurrent("visorStyles.importInvalidJson"));
   }
 
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("El archivo JSON no tiene una estructura de estilos válida.");
+    throw new Error(tCurrent("visorStyles.importInvalidStructure"));
   }
 
   const obj = parsed as Record<string, unknown>;
   if (obj.format && obj.format !== "himnario-styles-bundle") {
-    throw new Error("El archivo JSON no corresponde a un paquete de estilos de Himnario Desktop.");
+    throw new Error(tCurrent("visorStyles.importInvalidFormat"));
   }
 
   const rawProfiles = obj.profiles;
   if (!rawProfiles || typeof rawProfiles !== "object" || Array.isArray(rawProfiles)) {
-    throw new Error("El archivo JSON no contiene la sección 'profiles' con estilos.");
+    throw new Error(tCurrent("visorStyles.importMissingProfiles"));
   }
 
   let nextPrefs = { ...currentPrefs };
@@ -1733,7 +1734,7 @@ export function parseAndApplyImportedStylesBundle(
   }
 
   if (importedProfileCount === 0) {
-    throw new Error("No se encontró ningún perfil de estilo válido para importar en el archivo.");
+    throw new Error(tCurrent("visorStyles.importNoValidProfiles"));
   }
 
   const slideTransition =

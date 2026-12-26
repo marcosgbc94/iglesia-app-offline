@@ -18,6 +18,8 @@ import {
   Youtube,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
+import { formatLocalDateTime } from "@/lib/utils";
 import { showErrorDialog } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
@@ -39,21 +41,9 @@ interface SongPropertiesDialogProps {
   onOpenSongUuid?: (uuid: string) => void;
 }
 
-function formatDateTimeEs(iso?: string | null): string {
+function formatDateTime(iso?: string | null): string {
   if (!iso) return "—";
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso.slice(0, 16).replace("T", " ");
-    return d.toLocaleString("es-CL", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
+  return formatLocalDateTime(iso);
 }
 
 export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
@@ -63,6 +53,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
   isAdmin,
   onOpenSongUuid,
 }) => {
+  const { t } = useT();
   const [song, setSong] = useState<Song | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -79,7 +70,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
         if (!cancelled) setSong(res);
       })
       .catch((err) => {
-        if (!cancelled) showErrorDialog("No se pudieron cargar las propiedades", err);
+        if (!cancelled) showErrorDialog(t("songProperties.loadError"), err);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -95,16 +86,16 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Info className="h-4 w-4 text-primary" />
-            Propiedades de la canción
+            {t("songProperties.title")}
           </DialogTitle>
           <DialogDescription>
-            {song ? song.title : "Información detallada de la canción seleccionada."}
+            {song ? song.title : t("songProperties.defaultDesc")}
           </DialogDescription>
         </DialogHeader>
 
         {loading || !song ? (
           <div className="py-10 text-center text-xs text-muted-foreground">
-            {loading ? "Cargando propiedades..." : "Sin información disponible."}
+            {loading ? t("songProperties.loading") : t("songProperties.noInfo")}
           </div>
         ) : (
           <div
@@ -127,7 +118,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                     </div>
                     {song.altTitle && (
                       <div className="text-[11px] text-muted-foreground truncate">
-                        También conocida como: {song.altTitle}
+                        {t("songProperties.alsoKnownAs", { altTitle: song.altTitle })}
                       </div>
                     )}
                   </div>
@@ -136,12 +127,12 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                   {song.isMix && <Badge className="text-[10px]">MIX</Badge>}
                   {song.isDraft && (
                     <Badge variant="secondary" className="text-[10px]">
-                      Borrador
+                      {t("songProperties.draftBadge")}
                     </Badge>
                   )}
                   {!song.active && (
                     <Badge variant="destructive" className="text-[10px]">
-                      En papelera
+                      {t("songProperties.inTrashBadge")}
                     </Badge>
                   )}
                 </div>
@@ -149,59 +140,82 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
 
               <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-1 text-[11.5px]">
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Tipo</span>
-                  <span className="font-medium">{song.songTypeName || "Sin tipo"}</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.typeLabel")}
+                  </span>
+                  <span className="font-medium">
+                    {song.songTypeName || t("songProperties.noType")}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Estilo / Género</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.genreLabel")}
+                  </span>
                   <span className="font-medium inline-flex items-center gap-1">
                     <Disc3 className="h-3 w-3 text-muted-foreground" />
-                    {song.musicGenreName || "Sin género"}
+                    {song.musicGenreName || t("songProperties.noGenre")}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Idioma</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.languageLabel")}
+                  </span>
                   <span className="font-medium inline-flex items-center gap-1">
                     <Globe className="h-3 w-3 text-muted-foreground" />
-                    {song.languageName || "No especificado"}
+                    {song.languageName || t("songProperties.notSpecified")}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Tono</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.toneLabel")}
+                  </span>
                   <span className="font-mono font-semibold">{song.toneName || "—"}</span>
                 </div>
                 {(song.year || song.album) && (
                   <>
                     <div>
-                      <span className="text-muted-foreground block text-[10.5px]">Año</span>
+                      <span className="text-muted-foreground block text-[10.5px]">
+                        {t("songProperties.yearLabel")}
+                      </span>
                       <span className="font-medium tabular-nums">{song.year ?? "—"}</span>
                     </div>
                     <div>
-                      <span className="text-muted-foreground block text-[10.5px]">Álbum</span>
+                      <span className="text-muted-foreground block text-[10.5px]">
+                        {t("songProperties.albumLabel")}
+                      </span>
                       <span className="font-medium truncate block">{song.album || "—"}</span>
                     </div>
                   </>
                 )}
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Diapositivas</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.slidesLabel")}
+                  </span>
                   <span className="font-medium inline-flex items-center gap-1 tabular-nums">
                     <Layers className="h-3 w-3 text-muted-foreground" />
                     {song.slides.length}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Proyecciones</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.viewsLabel")}
+                  </span>
                   <span className="font-medium inline-flex items-center gap-1 tabular-nums">
                     <Eye className="h-3 w-3 text-muted-foreground" />
                     {song.views}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10.5px]">Licencia</span>
+                  <span className="text-muted-foreground block text-[10.5px]">
+                    {t("songProperties.licenseLabel")}
+                  </span>
                   <span className="font-medium">
                     {song.publicDomain
-                      ? "Dominio Público"
-                      : song.copyright || (song.ccliSong ? `CCLI #${song.ccliSong}` : "Sin especificar")}
+                      ? t("common.publicDomain")
+                      : song.copyright ||
+                        (song.ccliSong
+                          ? t("songProperties.ccliNumber", { ccli: song.ccliSong })
+                          : t("songProperties.unspecifiedLicense"))}
                   </span>
                 </div>
               </div>
@@ -210,7 +224,10 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               {song.relatedVersions && song.relatedVersions.length > 0 && (
                 <div className="pt-2 border-t border-border/60 space-y-1.5">
                   <span className="text-muted-foreground text-[10.5px] flex items-center gap-1">
-                    <GitBranch className="h-3 w-3" /> Otras versiones vinculadas ({song.relatedVersions.length})
+                    <GitBranch className="h-3 w-3" />{" "}
+                    {t("songProperties.relatedVersions", {
+                      count: song.relatedVersions.length,
+                    })}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {song.relatedVersions.map((ver) => (
@@ -235,12 +252,12 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               {/* Authors */}
               <div className="pt-2 border-t border-border/60 space-y-1">
                 <span className="text-[10.5px] text-muted-foreground flex items-center gap-1">
-                  <Mic2 className="h-3 w-3" /> Autores / Intérpretes
+                  <Mic2 className="h-3 w-3" /> {t("songProperties.authorsLabel")}
                 </span>
                 <div className="font-medium">
                   {song.authors.length > 0
                     ? song.authors.map((a) => a.name).join(", ")
-                    : "Sin autores registrados"}
+                    : t("songProperties.noAuthors")}
                 </div>
               </div>
 
@@ -248,7 +265,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               {song.tags.length > 0 && (
                 <div className="pt-2 border-t border-border/60 space-y-1.5">
                   <span className="text-[10.5px] text-muted-foreground flex items-center gap-1">
-                    <Tags className="h-3 w-3" /> Etiquetas
+                    <Tags className="h-3 w-3" /> {t("songProperties.tagsLabel")}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {song.tags.map((tag) => (
@@ -272,7 +289,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               {song.sources && song.sources.length > 0 && (
                 <div className="pt-2 border-t border-border/60 space-y-1.5">
                   <span className="text-[10.5px] text-muted-foreground flex items-center gap-1">
-                    <BookMarked className="h-3 w-3" /> Fuentes vinculadas
+                    <BookMarked className="h-3 w-3" /> {t("songProperties.sourcesLabel")}
                   </span>
                   <div className="space-y-1">
                     {song.sources.map((src) => (
@@ -296,13 +313,15 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               {(song.localMedia.length > 0 || song.videoUrl) && (
                 <div className="pt-2 border-t border-border/60 space-y-1">
                   <span className="text-[10.5px] text-muted-foreground flex items-center gap-1">
-                    <Film className="h-3 w-3" /> Multimedia vinculada
+                    <Film className="h-3 w-3" /> {t("songProperties.mediaLabel")}
                   </span>
                   <div className="space-y-1 text-[11px]">
                     {song.localMedia.map((m) => (
                       <div key={m.id} className="truncate text-foreground">
-                        {m.mediaType === "video" ? "Video local" : "Audio local"}:{" "}
-                        <span className="font-mono">{m.originalFilename}</span>
+                        {m.mediaType === "video"
+                          ? t("songProperties.localVideo")
+                          : t("songProperties.localAudio")}
+                        : <span className="font-mono">{m.originalFilename}</span>
                       </div>
                     ))}
                     {song.videoUrl && (
@@ -318,7 +337,9 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               {/* Notes */}
               {song.notes && song.notes.trim() && (
                 <div className="pt-2 border-t border-border/60 space-y-1">
-                  <span className="text-[10.5px] text-muted-foreground">Observaciones</span>
+                  <span className="text-[10.5px] text-muted-foreground">
+                    {t("songProperties.notesLabel")}
+                  </span>
                   <p className="text-[11.5px] whitespace-pre-wrap text-foreground/90">
                     {song.notes}
                   </p>
@@ -331,67 +352,77 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
               <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
                   <ShieldCheck className="h-4 w-4" />
-                  <span>Auditoría y control (Solo Administrador)</span>
+                  <span>{t("songProperties.auditTitle")}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
                   <div>
-                    <span className="text-muted-foreground block text-[10px]">Código interno</span>
+                    <span className="text-muted-foreground block text-[10px]">
+                      {t("songProperties.internalCode")}
+                    </span>
                     <span className="font-mono font-semibold inline-flex items-center gap-1">
                       <Hash className="h-3 w-3 text-muted-foreground" />
                       {song.code || "—"}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block text-[10px]">Versión</span>
+                    <span className="text-muted-foreground block text-[10px]">
+                      {t("songProperties.versionLabel")}
+                    </span>
                     <span className="font-mono font-semibold">v{song.version}</span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block text-[10px]">Creada por</span>
+                    <span className="text-muted-foreground block text-[10px]">
+                      {t("songProperties.createdBy")}
+                    </span>
                     <span className="font-medium inline-flex items-center gap-1">
                       <UserIcon className="h-3 w-3 text-muted-foreground" />
-                      {song.createdByName || "Sistema / Migración"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block text-[10px]">Fecha de creación</span>
-                    <span className="tabular-nums inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3 text-muted-foreground" />
-                      {formatDateTimeEs(song.createdAt)}
+                      {song.createdByName || t("songProperties.systemMigration")}
                     </span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px]">
-                      Última modificación por
+                      {t("songProperties.createdAt")}
                     </span>
-                    <span className="font-medium inline-flex items-center gap-1">
-                      <UserIcon className="h-3 w-3 text-muted-foreground" />
-                      {song.modifiedByName || song.createdByName || "Sistema"}
+                    <span className="tabular-nums inline-flex items-center gap-1">
+                      <Clock className="h-3 w-3 text-muted-foreground" />
+                      {formatDateTime(song.createdAt)}
                     </span>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[10px]">
-                      Fecha de modificación
+                      {t("songProperties.modifiedBy")}
+                    </span>
+                    <span className="font-medium inline-flex items-center gap-1">
+                      <UserIcon className="h-3 w-3 text-muted-foreground" />
+                      {song.modifiedByName || song.createdByName || t("songProperties.systemUser")}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[10px]">
+                      {t("songProperties.modifiedAt")}
                     </span>
                     <span className="tabular-nums inline-flex items-center gap-1">
                       <Clock className="h-3 w-3 text-muted-foreground" />
-                      {formatDateTimeEs(song.modifiedAt)}
+                      {formatDateTime(song.modifiedAt)}
                     </span>
                   </div>
                   {!song.active && (
                     <>
                       <div>
-                        <span className="text-destructive block text-[10px]">Eliminada por</span>
+                        <span className="text-destructive block text-[10px]">
+                          {t("songProperties.deletedBy")}
+                        </span>
                         <span className="font-medium text-destructive">
-                          {song.deletedByName || "No registrado"}
+                          {song.deletedByName || t("songProperties.notRecorded")}
                         </span>
                       </div>
                       <div>
                         <span className="text-destructive block text-[10px]">
-                          Fecha de eliminación
+                          {t("songProperties.deletedAt")}
                         </span>
                         <span className="tabular-nums text-destructive">
-                          {formatDateTimeEs(song.deletedAt)}
+                          {formatDateTime(song.deletedAt)}
                         </span>
                       </div>
                     </>
@@ -402,7 +433,9 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                   <span className="font-mono truncate" title={song.uuid}>
                     UUID: {song.uuid}
                   </span>
-                  <span className="shrink-0">Sync: {song.syncStatus}</span>
+                  <span className="shrink-0">
+                    {t("songProperties.syncStatus", { status: song.syncStatus })}
+                  </span>
                 </div>
               </div>
             )}
@@ -411,7 +444,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
 
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Cerrar
+            {t("common.close")}
           </Button>
         </DialogFooter>
       </DialogContent>

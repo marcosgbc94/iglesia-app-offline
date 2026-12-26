@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Stepper, type StepperStep } from "@/components/ui/stepper";
@@ -38,13 +39,14 @@ interface SetupWizardProps {
   onCompleted: (result: SetupInitialResult) => void;
 }
 
-const SETUP_STEPS: StepperStep[] = [
-  { id: 1, title: "Mi Iglesia", description: "Datos y logo" },
-  { id: 2, title: "Usuarios", description: "Administrador" },
-  { id: 3, title: "Finalizar", description: "Clave de recuperación" },
-];
-
 export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
+  const { t } = useT();
+  const setupSteps: StepperStep[] = [
+    { id: 1, title: t("setup.stepChurchTitle"), description: t("setup.stepChurchDesc") },
+    { id: 2, title: t("setup.stepUsersTitle"), description: t("setup.stepUsersDesc") },
+    { id: 3, title: t("setup.stepFinishTitle"), description: t("setup.stepFinishDesc") },
+  ];
+
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [churchName, setChurchName] = useState("");
   const [address, setAddress] = useState("");
@@ -53,7 +55,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
   const [churchLogoDataUrl, setChurchLogoDataUrl] = useState<string | null>(null);
 
   const [adminUsername, setAdminUsername] = useState("admin");
-  const [adminDisplayName, setAdminDisplayName] = useState("Administrador");
+  const [adminDisplayName, setAdminDisplayName] = useState(() => t("auth.roleAdmin"));
   const [adminPassword, setAdminPassword] = useState("");
   const [adminPasswordConfirm, setAdminPasswordConfirm] = useState("");
 
@@ -66,20 +68,20 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
   const handleFinish = async () => {
     setError(null);
     if (!churchName.trim()) {
-      setError("El nombre de la iglesia es obligatorio.");
+      setError(t("setup.churchNameRequired"));
       setStep(1);
       return;
     }
     if (!adminUsername.trim()) {
-      setError("El usuario del Administrador es obligatorio.");
+      setError(t("setup.adminUsernameRequired"));
       return;
     }
     if (isPasswordWeak(adminPassword)) {
-      setError("La contraseña del Administrador es demasiado débil. Combina mayúsculas, números o símbolos.");
+      setError(t("setup.adminPasswordWeak"));
       return;
     }
     if (adminPassword !== adminPasswordConfirm) {
-      setError("Las contraseñas del Administrador no coinciden.");
+      setError(t("setup.adminPasswordsMismatch"));
       return;
     }
     setSubmitting(true);
@@ -90,7 +92,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
         pastor: pastor.trim() || undefined,
         ccliNumber: ccliNumber.trim() || undefined,
         adminUsername: adminUsername.trim(),
-        adminDisplayName: adminDisplayName.trim() || "Administrador",
+        adminDisplayName: adminDisplayName.trim() || t("auth.roleAdmin"),
         adminPassword,
         additionalUsers: [],
       });
@@ -121,9 +123,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                 className="h-11 w-11 rounded-xl object-contain shrink-0 shadow-md"
               />
               <div className="min-w-0">
-                <h1 className="text-lg font-bold leading-tight">Hola, te damos la bienvenida</h1>
+                <h1 className="text-lg font-bold leading-tight">{t("auth.welcomeTitle")}</h1>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Configuración local (sin internet) de tu iglesia y usuario administrador
+                  {t("setup.welcomeSubtitle")}
                 </p>
               </div>
             </div>
@@ -131,14 +133,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
               size="sm"
               tone="destructive"
               onClick={() => setExitConfirmOpen(true)}
-              title="Cancelar configuración y cerrar aplicación"
-              aria-label="Cancelar configuración y cerrar aplicación"
+              title={t("setup.cancelAndExitAria")}
+              aria-label={t("setup.cancelAndExitAria")}
             >
               <X className="h-4 w-4" />
             </RoundIconButton>
           </div>
           <Stepper
-            steps={SETUP_STEPS}
+            steps={setupSteps}
             currentStep={step}
             onStepClick={(targetStep) => {
               if (step < 3 && targetStep < step) {
@@ -159,28 +161,28 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
         {step === 1 && (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Nombre de la Iglesia *</label>
+              <label className="text-xs font-medium">{t("setup.churchNameLabel")}</label>
               <Input
                 leftIcon={<Church />}
                 value={churchName}
                 onChange={(e) => setChurchName(e.target.value)}
-                placeholder="Ej. Iglesia Cristiana Central"
+                placeholder={t("setup.churchNamePlaceholder")}
                 autoFocus
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Pastores o encargados (opcional)</label>
-                <Input leftIcon={<Users />} value={pastor} onChange={(e) => setPastor(e.target.value)} placeholder="Nombre del pastor o encargado" />
+                <label className="text-xs font-medium">{t("setup.pastorLabel")}</label>
+                <Input leftIcon={<Users />} value={pastor} onChange={(e) => setPastor(e.target.value)} placeholder={t("setup.pastorPlaceholder")} />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium">Número CCLI (opcional)</label>
-                <Input leftIcon={<Hash />} value={ccliNumber} onChange={(e) => setCcliNumber(e.target.value)} placeholder="Ej. 1234567" />
+                <label className="text-xs font-medium">{t("setup.ccliLabel")}</label>
+                <Input leftIcon={<Hash />} value={ccliNumber} onChange={(e) => setCcliNumber(e.target.value)} placeholder={t("setup.ccliPlaceholder")} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">Dirección (opcional)</label>
-              <Input leftIcon={<MapPin />} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Dirección del templo" />
+              <label className="text-xs font-medium">{t("setup.addressLabel")}</label>
+              <Input leftIcon={<MapPin />} value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("setup.addressPlaceholder")} />
             </div>
 
             {/* Optional Church Logo upload (used in Screensaver & Mi Iglesia) */}
@@ -190,7 +192,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   {churchLogoDataUrl ? (
                     <img
                       src={churchLogoDataUrl}
-                      alt="Logo de la iglesia"
+                      alt={t("setup.churchLogoAlt")}
                       className="h-full w-full object-contain p-1"
                     />
                   ) : (
@@ -198,9 +200,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold">Logo de la iglesia (opcional)</div>
+                  <div className="text-xs font-semibold">{t("setup.churchLogoTitle")}</div>
                   <p className="text-[11px] text-muted-foreground">
-                    PNG, JPG, WebP o SVG (máx. 2 MB). Se mostrará en el salvapantallas y podrás cambiarlo luego en Configuración.
+                    {t("setup.churchLogoDesc")}
                   </p>
                 </div>
               </div>
@@ -215,7 +217,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                       e.target.value = "";
                       if (!file) return;
                       if (file.size > 2 * 1024 * 1024) {
-                        setError("El logo no debe superar 2 MB.");
+                        setError(t("setup.logoTooLarge"));
                         return;
                       }
                       const reader = new FileReader();
@@ -226,14 +228,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                         img.onload = () => {
                           if (img.naturalWidth > 300 || img.naturalHeight > 300) {
                             setError(
-                              `El logo no debe superar 300×300 px (tu imagen mide ${img.naturalWidth}×${img.naturalHeight} px).`
+                              t("setup.logoDimensionsExceeded", {
+                                width: img.naturalWidth,
+                                height: img.naturalHeight,
+                              })
                             );
                             return;
                           }
                           setChurchLogoDataUrl(dataUrl);
                           setError(null);
                         };
-                        img.onerror = () => setError("No se pudo leer la imagen seleccionada.");
+                        img.onerror = () => setError(t("setup.logoReadError"));
                         img.src = dataUrl;
                       };
                       reader.readAsDataURL(file);
@@ -241,7 +246,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   />
                   <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-primary/50 text-primary hover:bg-primary/10 text-xs font-medium cursor-pointer transition-colors">
                     <Upload className="h-3.5 w-3.5" />
-                    {churchLogoDataUrl ? "Cambiar" : "Subir logo"}
+                    {churchLogoDataUrl ? t("setup.changeLogo") : t("setup.uploadLogo")}
                   </span>
                 </label>
                 {churchLogoDataUrl && (
@@ -252,7 +257,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                     className="h-8 text-xs text-destructive hover:text-destructive"
                     onClick={() => setChurchLogoDataUrl(null)}
                   >
-                    Quitar
+                    {t("setup.removeLogo")}
                   </Button>
                 )}
               </div>
@@ -262,14 +267,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
               <Button
                 onClick={() => {
                   if (!churchName.trim()) {
-                    setError("Ingresa el nombre de la iglesia.");
+                    setError(t("setup.enterChurchName"));
                     return;
                   }
                   setError(null);
                   setStep(2);
                 }}
               >
-                Continuar a Usuarios
+                {t("setup.continueToUsers")}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
@@ -281,11 +286,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
             <div className="rounded-lg border p-4 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold">
                 <ShieldCheck className="h-4 w-4 text-primary" />
-                Administrador Principal (Obligatorio)
+                {t("setup.primaryAdminTitle")}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-[11px] text-muted-foreground">Usuario</label>
+                  <label className="text-[11px] text-muted-foreground">{t("setup.usernameLabel")}</label>
                   <Input
                     leftIcon={<AtSign />}
                     autoCapitalize="none"
@@ -296,11 +301,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-muted-foreground">Nombre visible</label>
+                  <label className="text-[11px] text-muted-foreground">{t("setup.displayNameLabel")}</label>
                   <Input leftIcon={<User />} value={adminDisplayName} onChange={(e) => setAdminDisplayName(e.target.value)} />
                 </div>
                 <div>
-                  <label className="text-[11px] text-muted-foreground">Contraseña *</label>
+                  <label className="text-[11px] text-muted-foreground">{t("setup.passwordLabel")}</label>
                   <Input
                     leftIcon={<Lock />}
                     type="password"
@@ -309,7 +314,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-muted-foreground">Confirmar contraseña *</label>
+                  <label className="text-[11px] text-muted-foreground">{t("setup.confirmPasswordLabel")}</label>
                   <Input
                     leftIcon={<KeyRound />}
                     type="password"
@@ -320,7 +325,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
               </div>
               <PasswordStrengthMeter password={adminPassword} />
               {adminPasswordConfirm && adminPassword !== adminPasswordConfirm && (
-                <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
               )}
             </div>
 
@@ -328,21 +333,23 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
               <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p>
-                  Después podrás agregar más usuarios desde{" "}
-                  <strong className="text-foreground">Configuración → Usuarios</strong>.
+                  {t("setup.infoMoreUsersPrefix")}
+                  <strong className="text-foreground">{t("setup.infoMoreUsersPath")}</strong>
+                  {t("setup.infoMoreUsersSuffix")}
                 </p>
                 <p>
-                  También se creará automáticamente el usuario{" "}
-                  <strong className="text-foreground">Mi Iglesia</strong> (rol Visualizador, sin
-                  contraseña) para proyectar rápidamente; si lo deseas, podrás asignarle una
-                  contraseña en <strong className="text-foreground">Configuración</strong>.
+                  {t("setup.infoChurchAccountPart1")}
+                  <strong className="text-foreground">{t("setup.infoChurchAccountName")}</strong>
+                  {t("setup.infoChurchAccountPart2")}
+                  <strong className="text-foreground">{t("nav.settings")}</strong>
+                  {t("setup.infoChurchAccountPart3")}
                 </p>
               </div>
             </div>
 
             <div className="flex justify-between">
               <Button variant="outline" onClick={() => setStep(1)}>
-                Volver
+                {t("common.back")}
               </Button>
               <Button
                 onClick={handleFinish}
@@ -353,7 +360,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   adminPassword !== adminPasswordConfirm
                 }
               >
-                {submitting ? "Inicializando..." : "Finalizar Configuración"}
+                {submitting ? t("setup.initializing") : t("setup.finishSetup")}
                 {!submitting && <ArrowRight className="h-4 w-4" />}
               </Button>
             </div>
@@ -365,10 +372,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 space-y-2">
               <div className="flex items-center gap-2 font-semibold text-sm text-amber-500">
                 <KeyRound className="h-4 w-4" />
-                Guarda tu Código de Recuperación
+                {t("setup.saveRecoveryTitle")}
               </div>
               <p className="text-xs text-muted-foreground">
-                Este código único permite restablecer la contraseña del Administrador sin internet. Guárdalo en un lugar seguro; no volverá a mostrarse.
+                {t("setup.saveRecoveryDesc")}
               </p>
               <div className="relative flex items-center justify-center py-3 px-12 rounded bg-background border">
                 <span className="font-mono text-xl font-bold tracking-widest select-all">
@@ -379,8 +386,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                   tone={copiedRecovery ? "primary" : "default"}
                   active={copiedRecovery}
                   className="absolute right-2.5"
-                  title={copiedRecovery ? "Código copiado" : "Copiar código al portapapeles"}
-                  aria-label={copiedRecovery ? "Código copiado" : "Copiar código al portapapeles"}
+                  title={copiedRecovery ? t("setup.codeCopied") : t("setup.copyCode")}
+                  aria-label={copiedRecovery ? t("setup.codeCopied") : t("setup.copyCode")}
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(result.recoveryCode);
@@ -400,7 +407,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
               </div>
             </div>
             <div className="flex justify-end">
-              <Button onClick={() => onCompleted(result)}>Ir a Pantalla de Acceso</Button>
+              <Button onClick={() => onCompleted(result)}>{t("setup.goToLogin")}</Button>
             </div>
           </div>
         )}
@@ -412,24 +419,24 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              {step < 3 ? "¿Cancelar configuración inicial?" : "¿Cerrar aplicación?"}
+              {step < 3 ? t("setup.cancelConfirmTitle") : t("setup.exitConfirmTitle")}
             </DialogTitle>
             <DialogDescription>
               {step < 3
-                ? "Si cierras ahora antes de finalizar, se cancelará la instalación, perderás todo el progreso ingresado hasta el momento y la aplicación se cerrará."
-                : "La configuración inicial ya quedó guardada. Asegúrate de haber anotado o copiado tu código de recuperación antes de cerrar la aplicación."}
+                ? t("setup.cancelConfirmDesc")
+                : t("setup.exitConfirmDesc")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setExitConfirmOpen(false)}>
-              Seguir aquí
+              {t("setup.stayHere")}
             </Button>
             <Button
               type="button"
               variant="destructive"
               onClick={() => void api.exitApp()}
             >
-              {step < 3 ? "Cancelar y cerrar aplicación" : "Cerrar aplicación"}
+              {step < 3 ? t("setup.cancelAndExitButton") : t("setup.exitAppButton")}
             </Button>
           </DialogFooter>
         </DialogContent>

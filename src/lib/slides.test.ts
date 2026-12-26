@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { useI18nStore } from "@/i18n";
 import {
   applySlideLineFormatting,
   buildBibleVerseSlides,
@@ -48,6 +49,11 @@ function makeBaseSong(overrides: Partial<Song> = {}): Song {
 }
 
 describe("Slide sequence & pagination engine", () => {
+  afterEach(() => {
+    useI18nStore.getState().setLocale("es");
+    window.localStorage?.clear?.();
+  });
+
   it("builds Cover + clean lyrics + FIN for normal songs", () => {
     const seq = buildSongSlideSequence(makeBaseSong(), "999888");
     expect(seq).toHaveLength(3);
@@ -200,5 +206,29 @@ describe("Slide sequence & pagination engine", () => {
     expect(splitOnly[0].subPageTotal).toBe(splitOnly.length);
     // All words preserved in exact order with no word broken
     expect(splitOnly.map((s) => s.text).join(" ")).toBe(longVerse.text);
+  });
+
+  it("localizes cover key, footer credits, and end marker in en and es", () => {
+    const song = makeBaseSong({ publicDomain: true, ccliSong: "12345", toneName: "G" });
+
+    useI18nStore.getState().setLocale("en");
+    const enSeq = buildSongSlideSequence(song, "999888");
+    expect(enSeq[0].subtitle).toContain("Key: G");
+    expect(enSeq[1].footerCredits).toContain("Public Domain");
+    expect(enSeq[1].footerCredits).toContain("Song CCLI #12345");
+    expect(enSeq[1].footerCredits).toContain("Church CCLI #999888");
+    expect(enSeq[2].kind).toBe("end");
+    expect(enSeq[2].text).toBe("END");
+    expect(enSeq[2].section).toBe("END");
+
+    useI18nStore.getState().setLocale("es");
+    const esSeq = buildSongSlideSequence(song, "999888");
+    expect(esSeq[0].subtitle).toContain("Tono: G");
+    expect(esSeq[1].footerCredits).toContain("Dominio Público");
+    expect(esSeq[1].footerCredits).toContain("CCLI Canción #12345");
+    expect(esSeq[1].footerCredits).toContain("CCLI Iglesia #999888");
+    expect(esSeq[2].kind).toBe("end");
+    expect(esSeq[2].text).toBe("FIN");
+    expect(esSeq[2].section).toBe("FIN");
   });
 });

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { useAppStore } from "@/stores/useAppStore";
+import { toIntlLocale, useT } from "@/i18n";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
@@ -37,15 +38,8 @@ interface DailyPoint {
   versesOpened: number;
 }
 
-function getTimeGreeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return "Buenos días";
-  if (h < 20) return "Buenas tardes";
-  return "Buenas noches";
-}
-
-function formatTodayEs(): string {
-  const formatted = new Intl.DateTimeFormat("es", {
+function formatTodayLocalized(locale: string): string {
+  const formatted = new Intl.DateTimeFormat(toIntlLocale(locale) || "es", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -53,11 +47,11 @@ function formatTodayEs(): string {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
-function formatShortDayEs(isoDate: string): string {
+function formatShortDayLocalized(isoDate: string, locale: string): string {
   const parts = isoDate.split("-").map(Number);
   if (parts.length !== 3) return isoDate;
   const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-  return new Intl.DateTimeFormat("es", { weekday: "short" })
+  return new Intl.DateTimeFormat(toIntlLocale(locale) || "es", { weekday: "short" })
     .format(dt)
     .replace(".", "")
     .slice(0, 3);
@@ -72,6 +66,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   onToggleProjector,
   onToggleStage,
 }) => {
+  const { t, locale } = useT();
   const {
     activeUser,
     church,
@@ -145,10 +140,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       .sort((a, b) => {
         if (b.views !== a.views) return b.views - a.views;
         if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
-        return a.title.localeCompare(b.title, "es");
+        return a.title.localeCompare(b.title, toIntlLocale(locale) || "es");
       })
       .slice(0, 12);
-  }, [songs]);
+  }, [songs, locale]);
 
   const favoriteSongsCount = useMemo(
     () => songs.filter((s) => s.isFavorite).length,
@@ -166,18 +161,24 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     );
   }, [activityDays]);
 
-  const greeting = getTimeGreeting();
-  const todayLabel = formatTodayEs();
-  const displayName = activeUser?.displayName || "Operador";
+  const h = new Date().getHours();
+  const greeting =
+    h < 12
+      ? t("dashboard.greetingMorning")
+      : h < 20
+        ? t("dashboard.greetingAfternoon")
+        : t("dashboard.greetingEvening");
+  const todayLabel = formatTodayLocalized(locale);
+  const displayName = activeUser?.displayName || t("dashboardExtra.defaultOperator");
 
   const liveStatusLabel =
     panicMode === "blackout"
-      ? "Pantalla Negra"
+      ? t("header.blackout")
       : panicMode === "clear_text"
-        ? "Solo Fondo"
+        ? t("liveBar.badgeClearText")
         : panicMode === "screensaver" || source === "none"
-          ? "Salvapantallas"
-          : songTitle || "En vivo";
+          ? t("header.screensaver")
+          : songTitle || t("header.liveBadge");
 
   return (
     <div className="page-shell overflow-y-auto pb-24">
@@ -194,7 +195,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               onClick={() => setActiveTab("setlists")}
             >
               <ListMusic className="h-3.5 w-3.5" />
-              Listas de Culto
+              {t("dashboard.openSetlists")}
             </Button>
             <Button
               size="sm"
@@ -202,11 +203,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               onClick={() => setActiveTab("bible")}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              Ir a Biblia
+              {t("dashboard.openBible")}
             </Button>
             <Button size="sm" onClick={() => setActiveTab("hymnal")}>
               <Music className="h-3.5 w-3.5" />
-              Ir al Himnario
+              {t("dashboard.openHymnal")}
             </Button>
           </div>
         }
@@ -223,13 +224,15 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
-                Canciones
+                {t("dashboard.totalSongs")}
               </div>
               <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
                 {loading ? "—" : songs.length}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                {favoriteSongsCount > 0 ? `${favoriteSongsCount} favoritas` : "Abrir himnario"}
+                {favoriteSongsCount > 0
+                  ? t("dashboard.favoritesCount", { count: favoriteSongsCount })
+                  : t("dashboard.totalSongsSub")}
               </div>
             </div>
             <div className="h-11 w-11 rounded-2xl bg-primary/20 text-primary ring-1 ring-primary/25 flex items-center justify-center shrink-0">
@@ -247,15 +250,15 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
-                Biblias activas
+                {t("dashboard.totalBibles")}
               </div>
               <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
                 {loading ? "—" : bibles.length}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
                 {bibleFavorites.length > 0
-                  ? `${bibleFavorites.length} versículos favoritos`
-                  : "Abrir lectura bíblica"}
+                  ? t("dashboard.favoriteVersesCount", { count: bibleFavorites.length })
+                  : t("dashboard.totalBiblesSub")}
               </div>
             </div>
             <div className="h-11 w-11 rounded-2xl bg-sky-500/20 text-sky-500 ring-1 ring-sky-500/25 flex items-center justify-center shrink-0">
@@ -273,13 +276,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
-                Listas de Culto
+                {t("dashboard.totalSetlists")}
               </div>
               <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
                 {loading ? "—" : setlists.length}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                Orden y cola de proyección
+                {t("dashboard.totalSetlistsSub")}
               </div>
             </div>
             <div className="h-11 w-11 rounded-2xl bg-emerald-500/20 text-emerald-500 ring-1 ring-emerald-500/25 flex items-center justify-center shrink-0">
@@ -297,13 +300,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           <div className="relative flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-muted-foreground truncate">
-                Alertas guardadas
+                {t("dashboard.totalAlerts")}
               </div>
               <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
                 {loading ? "—" : alerts.length}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                Avisos y anuncios rápidos
+                {t("dashboard.totalAlertsSub")}
               </div>
             </div>
             <div className="h-11 w-11 rounded-2xl bg-amber-500/20 text-amber-500 ring-1 ring-amber-500/25 flex items-center justify-center shrink-0">
@@ -322,23 +325,23 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             <CardHeader>
               <div className="flex items-center gap-2 min-w-0">
                 <Music className="h-4 w-4 text-primary shrink-0" />
-                <CardTitle className="truncate">Canciones frecuentes</CardTitle>
+                <CardTitle className="truncate">{t("dashboard.frequentSongs")}</CardTitle>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 {topSongs.length > 3 && (
                   <>
                     <RoundIconButton
                       size="sm"
-                      title="Desplazar a la izquierda"
-                      aria-label="Desplazar a la izquierda"
+                      title={t("dashboardExtra.scrollLeft")}
+                      aria-label={t("dashboardExtra.scrollLeft")}
                       onClick={() => scrollSongShelf(-1)}
                     >
                       <ChevronLeft className="h-4 w-4" />
                     </RoundIconButton>
                     <RoundIconButton
                       size="sm"
-                      title="Desplazar a la derecha"
-                      aria-label="Desplazar a la derecha"
+                      title={t("dashboardExtra.scrollRight")}
+                      aria-label={t("dashboardExtra.scrollRight")}
                       onClick={() => scrollSongShelf(1)}
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -351,21 +354,21 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   className="h-7 text-xs text-muted-foreground"
                   onClick={() => setActiveTab("hymnal")}
                 >
-                  Ver todas <ArrowRight className="h-3.5 w-3.5" />
+                  {t("dashboard.viewAll")} <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               </div>
             </CardHeader>
             <CardContent className="pt-1">
               {loading ? (
                 <div className="py-8 text-center text-xs text-muted-foreground">
-                  Cargando canciones...
+                  {t("dashboardExtra.loadingSongs")}
                 </div>
               ) : topSongs.length === 0 ? (
                 <EmptyState
                   compact
                   icon={<Music className="h-5 w-5" />}
-                  title="Sin canciones todavía"
-                  description="Agrega tu primera canción en el Himnario para verla aquí."
+                  title={t("dashboard.noSongsTitle")}
+                  description={t("dashboard.noSongsDesc")}
                 />
               ) : (
                 <div
@@ -380,8 +383,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                       song.authorsLabel ||
                       song.sourceSubtitle ||
                       (song.views > 0
-                        ? `${song.views} ${song.views === 1 ? "uso" : "usos"}`
-                        : "Himnario");
+                        ? song.views === 1
+                          ? t("dashboardExtra.useSingular", { count: song.views })
+                          : t("dashboardExtra.usePlural", { count: song.views })
+                        : t("nav.hymnal"));
 
                     return (
                       <button
@@ -462,17 +467,17 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             <CardHeader>
               <div className="flex items-center gap-2 min-w-0">
                 <Activity className="h-4 w-4 text-indigo-400 shrink-0" />
-                <CardTitle className="truncate">Actividad de los últimos 7 días</CardTitle>
+                <CardTitle className="truncate">{t("dashboard.activity7Days")}</CardTitle>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="hidden sm:inline-flex items-center gap-2 text-[11px] text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <span className="h-2 w-2 rounded-full bg-primary" />
-                    {activityTotals.songs} canc.
+                    {activityTotals.songs} {t("dashboard.songsShort")}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="h-2 w-2 rounded-full bg-sky-500" />
-                    {activityTotals.verses} vers.
+                    {activityTotals.verses} {t("dashboard.versesShort")}
                   </span>
                 </span>
                 <Button
@@ -481,14 +486,14 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   className="h-7 text-xs text-muted-foreground"
                   onClick={() => setActiveTab("stats")}
                 >
-                  Detalle <ArrowRight className="h-3.5 w-3.5" />
+                  {t("dashboard.detail")} <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               </div>
             </CardHeader>
             <CardContent className="pt-2">
               {activityDays.length === 0 ? (
                 <div className="py-6 text-center text-xs text-muted-foreground">
-                  Aún no hay actividad registrada esta semana.
+                  {t("dashboard.noActivityWeek")}
                 </div>
               ) : (
                 <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
@@ -500,7 +505,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         key={d.date}
                         type="button"
                         onClick={() => setActiveTab("stats")}
-                        title={`${d.date}: ${d.songsOpened} canciones · ${d.versesOpened} versículos`}
+                        title={t("dashboardExtra.activityDayTooltip", {
+                          date: d.date,
+                          songs: d.songsOpened,
+                          verses: d.versesOpened,
+                        })}
                         className="group flex flex-col items-center gap-1.5 h-full justify-end"
                       >
                         <div className="flex items-center justify-center gap-1 text-[10px] font-semibold tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
@@ -527,7 +536,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                           </div>
                         </div>
                         <span className="text-[10px] font-medium text-muted-foreground capitalize">
-                          {formatShortDayEs(d.date)}
+                          {formatShortDayLocalized(d.date, locale)}
                         </span>
                       </button>
                     );
@@ -542,7 +551,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             <CardHeader>
               <div className="flex items-center gap-2 min-w-0">
                 <ListMusic className="h-4 w-4 text-emerald-500 shrink-0" />
-                <CardTitle className="truncate">Listas de Culto</CardTitle>
+                <CardTitle className="truncate">{t("nav.setlists")}</CardTitle>
               </div>
               <Button
                 size="sm"
@@ -550,20 +559,20 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 className="h-7 text-xs text-muted-foreground"
                 onClick={() => setActiveTab("setlists")}
               >
-                Abrir módulo <ArrowRight className="h-3.5 w-3.5" />
+                {t("dashboard.openModule")} <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </CardHeader>
             <CardContent className="pt-1">
               {loading ? (
                 <div className="py-6 text-center text-xs text-muted-foreground">
-                  Cargando listas...
+                  {t("common.loading")}
                 </div>
               ) : recentSetlists.length === 0 ? (
                 <EmptyState
                   compact
                   icon={<ListMusic className="h-5 w-5" />}
-                  title="Sin listas de culto"
-                  description="Organiza canciones, lecturas y alertas en orden para cada reunión."
+                  title={t("dashboard.noSetlistsTitle")}
+                  description={t("dashboard.noSetlistsDesc")}
                 />
               ) : (
                 <div className="divide-y divide-border/50">
@@ -584,7 +593,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         )}
                       </div>
                       <Badge variant="secondary" className="text-[10px] shrink-0 tabular-nums">
-                        {sl.items.length} {sl.items.length === 1 ? "ítem" : "ítems"}
+                        {sl.items.length === 1
+                          ? t("dashboardExtra.itemSingular", { count: sl.items.length })
+                          : t("dashboardExtra.itemPlural", { count: sl.items.length })}
                       </Badge>
                     </button>
                   ))}
@@ -602,7 +613,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             <CardHeader className="relative">
               <div className="flex items-center gap-2 min-w-0">
                 <Monitor className="h-4 w-4 text-primary shrink-0" />
-                <CardTitle className="truncate">Estado de Proyección</CardTitle>
+                <CardTitle className="truncate">{t("dashboard.projectionStatus")}</CardTitle>
               </div>
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
@@ -616,14 +627,14 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                     projectorOpen ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/50"
                   }`}
                 />
-                {projectorOpen ? "Proyector activo" : "Proyector cerrado"}
+                {projectorOpen ? t("dashboard.projectorActive") : t("dashboard.projectorClosed")}
               </span>
             </CardHeader>
             <CardContent className="relative pt-1 space-y-3">
               <div className="rounded-xl bg-background/60 border border-border/50 px-3.5 py-2.5 flex items-center justify-between gap-2 backdrop-blur-sm">
                 <div className="min-w-0">
                   <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                    En pantalla ahora
+                    {t("dashboard.onScreenNow")}
                   </div>
                   <div className="text-xs font-semibold truncate mt-0.5">
                     {liveStatusLabel}
@@ -644,7 +655,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   onClick={onToggleProjector}
                 >
                   <Monitor className="h-3.5 w-3.5" />
-                  {projectorOpen ? "Cerrar Proyector" : "Abrir Proyector"}
+                  {projectorOpen ? t("dashboard.closeProjector") : t("dashboard.openProjector")}
                 </Button>
                 <Button
                   size="sm"
@@ -653,7 +664,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   onClick={onToggleStage}
                 >
                   <Tv className="h-3.5 w-3.5" />
-                  {stageOpen ? "Cerrar Retorno" : "Abrir Retorno"}
+                  {stageOpen ? t("dashboard.closeStage") : t("dashboard.openStage")}
                 </Button>
               </div>
 
@@ -665,7 +676,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   onClick={() => setActiveTab("styles")}
                 >
                   <Palette className="h-3.5 w-3.5" />
-                  Estilos
+                  {t("nav.styles")}
                 </Button>
                 <Button
                   size="sm"
@@ -674,7 +685,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   onClick={() => setActiveTab("stats")}
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
-                  Estadísticas
+                  {t("nav.stats")}
                 </Button>
                 <Button
                   size="sm"
@@ -683,7 +694,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   onClick={() => setActiveTab("settings")}
                 >
                   <Settings className="h-3.5 w-3.5" />
-                  Ajustes
+                  {t("nav.settings")}
                 </Button>
               </div>
             </CardContent>
@@ -694,7 +705,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             <CardHeader>
               <div className="flex items-center gap-2 min-w-0">
                 <Star className="h-4 w-4 text-sky-500 shrink-0" />
-                <CardTitle className="truncate">Versículos favoritos</CardTitle>
+                <CardTitle className="truncate">{t("dashboard.favoriteVerses")}</CardTitle>
               </div>
               <Button
                 size="sm"
@@ -702,13 +713,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 className="h-7 text-xs text-muted-foreground"
                 onClick={() => setActiveTab("bible")}
               >
-                Biblia <ArrowRight className="h-3.5 w-3.5" />
+                {t("nav.bible")} <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </CardHeader>
             <CardContent className="pt-1">
               {recentFavorites.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-3 text-center">
-                  Guarda versículos favoritos desde el módulo de Biblia para acceder rápido aquí.
+                  {t("dashboard.noFavoriteVerses")}
                 </p>
               ) : (
                 <div className="divide-y divide-border/50">
@@ -755,7 +766,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             <CardHeader>
               <div className="flex items-center gap-2 min-w-0">
                 <Bell className="h-4 w-4 text-amber-500 shrink-0" />
-                <CardTitle className="truncate">Alertas rápidas</CardTitle>
+                <CardTitle className="truncate">{t("dashboard.quickAlerts")}</CardTitle>
               </div>
               <Button
                 size="sm"
@@ -763,13 +774,13 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 className="h-7 text-xs text-muted-foreground"
                 onClick={() => setActiveTab("alerts")}
               >
-                Alertas <ArrowRight className="h-3.5 w-3.5" />
+                {t("nav.alerts")} <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </CardHeader>
             <CardContent className="pt-1">
               {recentAlerts.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-3 text-center">
-                  No hay alertas guardadas todavía.
+                  {t("dashboard.noAlerts")}
                 </p>
               ) : (
                 <div className="divide-y divide-border/50">

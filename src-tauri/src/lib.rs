@@ -161,6 +161,8 @@ pub fn run() {
             commands::generate_ccli_report,
             commands::export_backup,
             commands::import_backup,
+            commands::export_content_package,
+            commands::import_content_package,
             commands::check_and_run_auto_backup,
             commands::get_auto_backup_status,
             commands::run_auto_backup_now,

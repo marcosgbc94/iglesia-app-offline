@@ -34,6 +34,7 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { applySlideLineFormatting } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore } from "@/stores/useAppStore";
@@ -75,6 +76,7 @@ import {
 import type { Alert, PresentationSlide } from "@/types/models";
 
 export const AlertsWorkspace: React.FC = () => {
+  const { t } = useT();
   const { activeTab, selectedAlertUuid, setSelectedAlertUuid, setViewProgress, setBreadcrumbSubLabel } =
     useAppStore();
   const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
@@ -162,7 +164,9 @@ export const AlertsWorkspace: React.FC = () => {
         let firstPdfSlideId: string | null = null;
         for (const pdfPath of pdfPaths) {
           const bytes = await readFile(pdfPath);
-          const fileName = pdfPath.replace(/\\/g, "/").split("/").pop() || "Presentación.pdf";
+          const fileName =
+            pdfPath.replace(/\\/g, "/").split("/").pop() ||
+            t("mediaChannel.presentationFilenameFallback");
           const { items: pdfSlides, truncated, totalPages } = await renderPdfBytesToSlides(
             bytes,
             fileName
@@ -174,8 +178,12 @@ export const AlertsWorkspace: React.FC = () => {
           }
           if (truncated) {
             notifySuccess(
-              "PDF cargado parcialmente",
-              `Se cargaron las primeras ${pdfSlides.length} de ${totalPages} páginas de "${fileName}" para cuidar la memoria.`
+              t("mediaChannel.pdfPartialTitle"),
+              t("mediaChannel.pdfPartialDesc", {
+                loaded: pdfSlides.length,
+                total: totalPages,
+                name: fileName,
+              })
             );
           }
         }
@@ -184,21 +192,23 @@ export const AlertsWorkspace: React.FC = () => {
         }
         if (totalPdfSlides > 0) {
           notifySuccess(
-            "PDF listo para proyectar",
-            `${totalPdfSlides} página${totalPdfSlides === 1 ? "" : "s"} añadida${totalPdfSlides === 1 ? "" : "s"} a la galería temporal.`
+            t("mediaChannel.pdfReadyTitle"),
+            totalPdfSlides === 1
+              ? t("mediaChannel.pdfReadyOne")
+              : t("mediaChannel.pdfReadyMany", { count: totalPdfSlides })
           );
         }
       } catch (err) {
-        showErrorDialog("No se pudo leer el archivo PDF", err);
+        showErrorDialog(t("mediaChannel.pdfReadError"), err);
       } finally {
         setLoadingPdf(false);
       }
     } else if (added.length > 0) {
       notifySuccess(
-        "Multimedia cargada",
+        t("mediaChannel.mediaLoadedTitle"),
         added.length === 1
-          ? `"${added[0].name}" lista para proyectar.`
-          : `${added.length} archivos listos en la galería temporal.`
+          ? t("mediaChannel.mediaLoadedOne", { name: added[0].name })
+          : t("mediaChannel.mediaLoadedMany", { count: added.length })
       );
     }
   };
@@ -207,22 +217,22 @@ export const AlertsWorkspace: React.FC = () => {
     try {
       const selected = await openFileDialog({
         multiple: true,
-        title: "Seleccionar imágenes, videos o PDF para proyectar",
+        title: t("mediaChannel.pickFilesTitle"),
         filters: [
           {
-            name: "Imágenes, Videos y PDF",
+            name: t("mediaChannel.filterAll"),
             extensions: [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS, ...PDF_EXTENSIONS],
           },
-          { name: "Presentaciones PDF", extensions: [...PDF_EXTENSIONS] },
-          { name: "Imágenes", extensions: [...IMAGE_EXTENSIONS] },
-          { name: "Videos", extensions: [...VIDEO_EXTENSIONS] },
+          { name: t("mediaChannel.filterPdf"), extensions: [...PDF_EXTENSIONS] },
+          { name: t("mediaChannel.filterImages"), extensions: [...IMAGE_EXTENSIONS] },
+          { name: t("mediaChannel.filterVideos"), extensions: [...VIDEO_EXTENSIONS] },
         ],
       });
       if (!selected) return;
       const paths = Array.isArray(selected) ? selected : [selected];
       await appendMediaPaths(paths);
     } catch (err) {
-      showErrorDialog("No se pudieron cargar los archivos", err);
+      showErrorDialog(t("mediaChannel.pickFilesError"), err);
     }
   };
 
@@ -295,7 +305,7 @@ export const AlertsWorkspace: React.FC = () => {
           }
         }
       } catch (err) {
-        showErrorDialog("No se pudo leer el archivo PDF", err);
+        showErrorDialog(t("mediaChannel.pdfReadError"), err);
       } finally {
         setLoadingPdf(false);
       }
@@ -352,7 +362,10 @@ export const AlertsWorkspace: React.FC = () => {
         {
           id: `media-${item.id}`,
           kind: "alert",
-          section: item.kind === "video" ? "Video" : "Imagen",
+          section:
+            item.kind === "video"
+              ? t("mediaChannel.kindVideo")
+              : t("mediaChannel.kindImage"),
           title: item.name,
           text: "",
         },
@@ -465,7 +478,10 @@ export const AlertsWorkspace: React.FC = () => {
       currentSlide: {
         id: `preview-media-${selectedMedia.id}`,
         kind: "alert" as const,
-        section: selectedMedia.kind === "video" ? "Video" : "Imagen",
+        section:
+          selectedMedia.kind === "video"
+            ? t("mediaChannel.kindVideo")
+            : t("mediaChannel.kindImage"),
         title: selectedMedia.name,
         text: "",
       },
@@ -507,7 +523,7 @@ export const AlertsWorkspace: React.FC = () => {
       const list = await api.listAlerts();
       setAlerts(list);
     } catch (err) {
-      showErrorDialog("Error al cargar alertas", err);
+      showErrorDialog(t("alertsExtra.loadError"), err);
     }
   };
 
@@ -542,7 +558,7 @@ export const AlertsWorkspace: React.FC = () => {
     } else if (selectedAlert) {
       setBreadcrumbSubLabel({ tab: "alerts", label: selectedAlert.title });
     } else if (isComposingNew) {
-      setBreadcrumbSubLabel({ tab: "alerts", label: "Nueva alerta" });
+      setBreadcrumbSubLabel({ tab: "alerts", label: t("alerts.newAlert") });
     } else {
       setBreadcrumbSubLabel(null);
     }
@@ -617,7 +633,7 @@ export const AlertsWorkspace: React.FC = () => {
     (projectorOpen && alertsProjectorStyle.splitLongSlides);
 
   const buildAlertSlides = (idBase: string, title: string, text: string): PresentationSlide[] => {
-    const cleanTitle = title.trim() || "Alerta";
+    const cleanTitle = title.trim() || t("alertsExtra.alertFallbackTitle");
     const cleanText = text.trim();
     if (!cleanText) return [];
     const base: PresentationSlide[] = [
@@ -672,7 +688,7 @@ export const AlertsWorkspace: React.FC = () => {
         currentSlide: draftSlides[Math.min(liveIndex, draftSlides.length - 1)] ?? livePayload.currentSlide,
         nextSlide: draftSlides[Math.min(liveIndex, draftSlides.length - 1) + 1] ?? null,
         totalSlides: draftSlides.length,
-        songTitle: draftTitle.trim() || "Alerta",
+        songTitle: draftTitle.trim() || t("alertsExtra.alertFallbackTitle"),
       };
     }
     return {
@@ -684,7 +700,7 @@ export const AlertsWorkspace: React.FC = () => {
       totalSlides: draftSlides.length,
       currentSlide: draftSlides[clampedIdx] ?? null,
       nextSlide: draftSlides[clampedIdx + 1] ?? null,
-      songTitle: draftTitle.trim() || "Alerta",
+      songTitle: draftTitle.trim() || t("alertsExtra.alertFallbackTitle"),
       songTone: null,
     };
   }, [isThisAlertLive, livePayload, liveIndex, previewSlideIndex, draftSlides, draftTitle]);
@@ -725,14 +741,14 @@ export const AlertsWorkspace: React.FC = () => {
 
   const requestCloseEditor = async () => {
     if (!hasActiveEditor) return;
-    const alertLabel = draftTitle.trim() || "Nueva alerta";
+    const alertLabel = draftTitle.trim() || t("alerts.newAlert");
     const ok = await confirmAction({
-      title: "¿Cerrar alerta?",
-      description: `Se cerrará "${alertLabel}"${
-        isThisAlertLive ? " y se quitará del visor externo." : "."
-      }`,
-      confirmLabel: "Cerrar alerta",
-      cancelLabel: "Seguir editando",
+      title: t("alertsExtra.closeAlertTitle"),
+      description: isThisAlertLive
+        ? t("alertsExtra.closeAlertDescLive", { title: alertLabel })
+        : t("alertsExtra.closeAlertDesc", { title: alertLabel }),
+      confirmLabel: t("alertsExtra.closeAlertConfirm"),
+      cancelLabel: t("alertsExtra.keepEditing"),
       variant: "destructive",
     });
     if (ok) {
@@ -756,11 +772,11 @@ export const AlertsWorkspace: React.FC = () => {
     const targetId = override ? override.id : (selectedUuid ?? "draft");
     const slides = buildAlertSlides(targetId, targetTitle, targetText);
     if (slides.length === 0) {
-      showErrorDialog("Alerta vacía", "Escribe el mensaje de la alerta antes de proyectar.");
+      showErrorDialog(t("alertsExtra.emptyAlertTitle"), t("alertsExtra.emptyAlertDesc"));
       return;
     }
     projectSlides("alert", slides, 0, {
-      songTitle: targetTitle.trim() || "Alerta",
+      songTitle: targetTitle.trim() || t("alertsExtra.alertFallbackTitle"),
       songTone: null,
     });
 
@@ -774,7 +790,7 @@ export const AlertsWorkspace: React.FC = () => {
         window.setTimeout(() => broadcastNow(), 350);
       }
     } catch (err) {
-      showErrorDialog("No se pudo abrir el visor externo", err);
+      showErrorDialog(t("alertsExtra.cannotOpenProjector"), err);
     }
   };
 
@@ -782,7 +798,7 @@ export const AlertsWorkspace: React.FC = () => {
     const cleanTitle = draftTitle.trim();
     const cleanText = draftText.trim();
     if (!cleanTitle || !cleanText) {
-      showErrorDialog("Campos incompletos", "Ingresa tanto el título como el texto de la alerta.");
+      showErrorDialog(t("alertsExtra.incompleteTitle"), t("alertsExtra.incompleteDesc"));
       return;
     }
     setSaving(true);
@@ -799,11 +815,13 @@ export const AlertsWorkspace: React.FC = () => {
       setSelectedUuid(saved.uuid);
       setIsComposingNew(false);
       notifySuccess(
-        saveAsNew || !selectedUuid ? "Alerta guardada" : "Alerta actualizada",
-        `"${saved.title}" quedó guardada.`
+        saveAsNew || !selectedUuid
+          ? t("alertsExtra.savedTitle")
+          : t("alertsExtra.updatedTitle"),
+        t("alertsExtra.savedDesc", { title: saved.title })
       );
     } catch (err) {
-      showErrorDialog("No se pudo guardar la alerta", err);
+      showErrorDialog(t("alertsExtra.saveError"), err);
     } finally {
       setSaving(false);
     }
@@ -811,9 +829,9 @@ export const AlertsWorkspace: React.FC = () => {
 
   const handleDeleteAlert = async (alert: Alert) => {
     const ok = await confirmAction({
-      title: `¿Eliminar alerta "${alert.title}"?`,
-      description: "Esta alerta se eliminará permanentemente de la lista.",
-      confirmLabel: "Eliminar",
+      title: t("alertsExtra.deleteTitle", { title: alert.title }),
+      description: t("alertsExtra.deleteDesc"),
+      confirmLabel: t("common.delete"),
       variant: "destructive",
     });
     if (!ok) return;
@@ -823,16 +841,19 @@ export const AlertsWorkspace: React.FC = () => {
       if (selectedUuid === alert.uuid) {
         handleCloseEditor();
       }
-      notifySuccess("Alerta eliminada", `"${alert.title}" fue eliminada.`);
+      notifySuccess(
+        t("alertsExtra.deletedTitle"),
+        t("alertsExtra.deletedDesc", { title: alert.title })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo eliminar la alerta", err);
+      showErrorDialog(t("alertsExtra.deleteError"), err);
     }
   };
 
   const handleDuplicateAlert = (alert: Alert) => {
     setSelectedUuid(null);
     setIsComposingNew(true);
-    setDraftTitle(`${alert.title} (copia)`);
+    setDraftTitle(`${alert.title} (${t("alertsExtra.copySuffix")})`);
     setDraftText(alert.text);
     setPreviewSlideIndex(0);
   };
@@ -869,7 +890,9 @@ export const AlertsWorkspace: React.FC = () => {
               <Film className="h-4 w-4 text-primary shrink-0" />
             )}
             <CardTitle className="truncate">
-              {channelMode === "alerts" ? "Alertas" : "Multimedia"}
+              {channelMode === "alerts"
+                ? t("alertsExtra.alertsHeading")
+                : t("mediaChannel.heading")}
             </CardTitle>
             <Badge variant="secondary" className="text-[10px] shrink-0 tabular-nums">
               {channelMode === "alerts" ? alerts.length : mediaItems.length}
@@ -881,8 +904,8 @@ export const AlertsWorkspace: React.FC = () => {
                 size="sm"
                 tone="destructive"
                 className="text-muted-foreground hover:text-destructive hover:bg-destructive/15"
-                title="Vaciar galería temporal"
-                aria-label="Vaciar galería temporal"
+                title={t("mediaChannel.clearGallery")}
+                aria-label={t("mediaChannel.clearGallery")}
                 onClick={handleClearAllMedia}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -892,8 +915,16 @@ export const AlertsWorkspace: React.FC = () => {
               size="sm"
               active
               tone="primary"
-              title={channelMode === "alerts" ? "Nueva alerta" : "Agregar imágenes o videos"}
-              aria-label={channelMode === "alerts" ? "Nueva alerta" : "Agregar imágenes o videos"}
+              title={
+                channelMode === "alerts"
+                  ? t("alerts.newAlert")
+                  : t("mediaChannel.addMediaTooltip")
+              }
+              aria-label={
+                channelMode === "alerts"
+                  ? t("alerts.newAlert")
+                  : t("mediaChannel.addMediaTooltip")
+              }
               onClick={() => {
                 if (channelMode === "alerts") handleNewAlert();
                 else void handlePickMediaFiles();
@@ -917,7 +948,7 @@ export const AlertsWorkspace: React.FC = () => {
               }`}
             >
               <Bell className="h-3 w-3" />
-              <span>Alertas</span>
+              <span>{t("alerts.alertsTab")}</span>
             </button>
             <button
               type="button"
@@ -929,7 +960,7 @@ export const AlertsWorkspace: React.FC = () => {
               }`}
             >
               <Film className="h-3 w-3" />
-              <span>Multimedia</span>
+              <span>{t("mediaChannel.heading")}</span>
               {mediaItems.length > 0 && (
                 <span className="text-[10px] opacity-80 tabular-nums">({mediaItems.length})</span>
               )}
@@ -951,7 +982,7 @@ export const AlertsWorkspace: React.FC = () => {
             groupClassName="w-full rounded-full"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar alertas..."
+            placeholder={t("alertsExtra.searchPlaceholder")}
             className="h-8 text-xs"
           />
         </div>
@@ -962,11 +993,15 @@ export const AlertsWorkspace: React.FC = () => {
               <EmptyState
                 compact
                 icon={searchQuery.trim() ? <Search className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
-                title={searchQuery.trim() ? "Sin resultados" : "Sin alertas guardadas"}
+                title={
+                  searchQuery.trim()
+                    ? t("alertsExtra.noResultsTitle")
+                    : t("alertsExtra.emptyListTitle")
+                }
                 description={
                   searchQuery.trim()
-                    ? `No se encontraron alertas que coincidan con "${searchQuery.trim()}".`
-                    : "Crea tu primera alerta personalizada para proyectarla cuando la necesites."
+                    ? t("alertsExtra.noResultsDesc", { query: searchQuery.trim() })
+                    : t("alertsExtra.emptyListDesc")
                 }
                 action={
                   searchQuery.trim() ? (
@@ -977,7 +1012,7 @@ export const AlertsWorkspace: React.FC = () => {
                       className="h-7 text-[11px]"
                       onClick={() => setSearchQuery("")}
                     >
-                      Limpiar búsqueda
+                      {t("alertsExtra.clearSearch")}
                     </Button>
                   ) : (
                     <Button
@@ -987,7 +1022,7 @@ export const AlertsWorkspace: React.FC = () => {
                       className="h-7 text-[11px]"
                       onClick={handleNewAlert}
                     >
-                      <Plus className="h-3.5 w-3.5" /> Nueva alerta
+                      <Plus className="h-3.5 w-3.5" /> {t("alerts.newAlert")}
                     </Button>
                   )
                 }
@@ -1022,12 +1057,12 @@ export const AlertsWorkspace: React.FC = () => {
                       e,
                       [
                         {
-                          label: "Abrir alerta",
+                          label: t("alertsExtra.openAlert"),
                           icon: <Bell />,
                           onSelect: () => handleSelectAlert(alert),
                         },
                         {
-                          label: "Proyectar ahora",
+                          label: t("alertsExtra.projectNow"),
                           icon: <Send />,
                           onSelect: () => {
                             handleSelectAlert(alert);
@@ -1040,17 +1075,20 @@ export const AlertsWorkspace: React.FC = () => {
                         },
                         { type: "separator" },
                         {
-                          label: "Duplicar alerta",
+                          label: t("alertsExtra.duplicateAlert"),
                           icon: <CopyPlus />,
                           onSelect: () => handleDuplicateAlert(alert),
                         },
                         {
-                          label: "Copiar texto",
+                          label: t("alertsExtra.copyText"),
                           icon: <Copy />,
                           onSelect: async () => {
                             try {
                               await navigator.clipboard.writeText(`${alert.title}\n${alert.text}`);
-                              notifySuccess("Alerta copiada", `"${alert.title}" copiada al portapapeles.`);
+                              notifySuccess(
+                                t("alertsExtra.copiedTitle"),
+                                t("alertsExtra.copiedDesc", { title: alert.title })
+                              );
                             } catch {
                               // ignore
                             }
@@ -1058,7 +1096,7 @@ export const AlertsWorkspace: React.FC = () => {
                         },
                         { type: "separator" },
                         {
-                          label: "Eliminar alerta",
+                          label: t("alertsExtra.deleteAlertAction"),
                           icon: <Trash2 />,
                           destructive: true,
                           onSelect: () => void handleDeleteAlert(alert),
@@ -1078,7 +1116,7 @@ export const AlertsWorkspace: React.FC = () => {
                       <span className="text-xs font-semibold truncate">{alert.title}</span>
                       {isLive && (
                         <Badge className="text-[9px] px-1.5 py-0 bg-emerald-500 text-white shrink-0">
-                          AL AIRE
+                          {t("alertsExtra.badgeLive")}
                         </Badge>
                       )}
                     </div>
@@ -1096,7 +1134,7 @@ export const AlertsWorkspace: React.FC = () => {
                       size="icon"
                       variant="ghost"
                       className="h-7 w-7 text-muted-foreground hover:text-primary"
-                      title="Proyectar alerta ahora"
+                      title={t("alertsExtra.projectNowTooltip")}
                       onClick={() => {
                         handleSelectAlert(alert);
                         handleProjectNow({ id: alert.uuid, title: alert.title, text: alert.text });
@@ -1111,7 +1149,7 @@ export const AlertsWorkspace: React.FC = () => {
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                          title="Más opciones"
+                          title={t("alertsExtra.moreOptions")}
                         >
                           <MoreVertical className="h-3.5 w-3.5" />
                         </Button>
@@ -1119,7 +1157,7 @@ export const AlertsWorkspace: React.FC = () => {
                       <DropdownMenuContent align="end" className="w-48">
                         <DropdownMenuItem onSelect={() => handleSelectAlert(alert)}>
                           <Bell className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>Abrir alerta</span>
+                          <span>{t("alertsExtra.openAlert")}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={() => {
@@ -1132,25 +1170,28 @@ export const AlertsWorkspace: React.FC = () => {
                           }}
                         >
                           <Send className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>Proyectar ahora</span>
+                          <span>{t("alertsExtra.projectNow")}</span>
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onSelect={() => handleDuplicateAlert(alert)}>
                           <CopyPlus className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>Duplicar alerta</span>
+                          <span>{t("alertsExtra.duplicateAlert")}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={async () => {
                             try {
                               await navigator.clipboard.writeText(`${alert.title}\n${alert.text}`);
-                              notifySuccess("Alerta copiada", `"${alert.title}" copiada al portapapeles.`);
+                              notifySuccess(
+                                t("alertsExtra.copiedTitle"),
+                                t("alertsExtra.copiedDesc", { title: alert.title })
+                              );
                             } catch {
                               // ignore
                             }
                           }}
                         >
                           <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>Copiar texto</span>
+                          <span>{t("alertsExtra.copyText")}</span>
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -1158,7 +1199,7 @@ export const AlertsWorkspace: React.FC = () => {
                           onSelect={() => void handleDeleteAlert(alert)}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          <span>Eliminar alerta</span>
+                          <span>{t("alertsExtra.deleteAlertAction")}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -1190,16 +1231,16 @@ export const AlertsWorkspace: React.FC = () => {
                     : "border-border/80 bg-muted/25 hover:border-primary/50 hover:bg-accent/40 text-muted-foreground"
                 }`}
               >
-                <div className="flex items-center justify-center gap-2 text-xs font-medium text-foreground">
+                  <div className="flex items-center justify-center gap-2 text-xs font-medium text-foreground">
                   <Upload className="h-3.5 w-3.5 text-primary" />
                   <span>
                     {loadingPdf
-                      ? "Procesando páginas del PDF..."
-                      : "Arrastra o selecciona fotos, videos o PDF"}
+                      ? t("mediaChannel.processingPdf")
+                      : t("mediaChannel.dropOrSelect")}
                   </span>
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Canal temporal: no copia ni guarda archivos en el disco
+                  {t("mediaChannel.ephemeralHint")}
                 </p>
               </button>
             </div>
@@ -1211,8 +1252,8 @@ export const AlertsWorkspace: React.FC = () => {
                   <EmptyState
                     compact
                     icon={<ImageIcon className="h-5 w-5" />}
-                    title="Galería temporal vacía"
-                    description="Agrega o arrastra una o varias imágenes y videos para proyectarlos al instante."
+                    title={t("mediaChannel.emptyGalleryTitle")}
+                    description={t("mediaChannel.emptyGalleryDesc")}
                     action={
                       <Button
                         type="button"
@@ -1221,7 +1262,7 @@ export const AlertsWorkspace: React.FC = () => {
                         className="h-7 text-[11px]"
                         onClick={() => void handlePickMediaFiles()}
                       >
-                        <Plus className="h-3.5 w-3.5" /> Agregar archivos
+                        <Plus className="h-3.5 w-3.5" /> {t("mediaChannel.addFilesBtn")}
                       </Button>
                     }
                   />
@@ -1281,14 +1322,14 @@ export const AlertsWorkspace: React.FC = () => {
 
                           {isLive && (
                             <span className="absolute top-1.5 left-1.5 rounded-full bg-emerald-500 text-white px-1.5 py-0.5 text-[9px] font-bold shadow">
-                              AL AIRE
+                              {t("alertsExtra.badgeLive")}
                             </span>
                           )}
 
                           <button
                             type="button"
-                            title="Quitar de la galería"
-                            aria-label={`Quitar ${item.name}`}
+                            title={t("mediaChannel.removeFromGallery")}
+                            aria-label={t("mediaChannel.removeMediaAria", { name: item.name })}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleRemoveMediaItem(item.id);
@@ -1324,15 +1365,15 @@ export const AlertsWorkspace: React.FC = () => {
           <div className="h-full min-h-0 flex items-center justify-center">
             <EmptyState
               icon={<Film className="h-7 w-7" />}
-              title="Canal Multimedia listo"
-              description="Agrega o arrastra imágenes y videos en el panel izquierdo para previsualizarlos y proyectarlos al instante sin ocupar espacio en la base de datos."
+              title={t("mediaChannel.readyTitle")}
+              description={t("mediaChannel.readyDesc")}
               action={
                 <Button
                   size="sm"
                   variant="outlinePrimary"
                   onClick={() => void handlePickMediaFiles()}
                 >
-                  <Upload className="h-4 w-4" /> Seleccionar archivos
+                  <Upload className="h-4 w-4" /> {t("mediaChannel.selectFilesBtn")}
                 </Button>
               }
             />
@@ -1350,8 +1391,10 @@ export const AlertsWorkspace: React.FC = () => {
                   <div className="min-w-0">
                     <CardTitle className="truncate">{selectedMedia.name}</CardTitle>
                     <div className="text-[10.5px] text-muted-foreground truncate">
-                      {selectedMedia.kind === "video" ? "Video temporal" : "Imagen temporal"} ·{" "}
-                      {selectedMedia.extension}
+                      {selectedMedia.kind === "video"
+                        ? t("mediaChannel.tempVideo")
+                        : t("mediaChannel.tempImage")}{" "}
+                      · {selectedMedia.extension}
                     </div>
                   </div>
                   <Badge
@@ -1360,7 +1403,9 @@ export const AlertsWorkspace: React.FC = () => {
                       isSelectedMediaLive ? "bg-emerald-600 text-white" : ""
                     }`}
                   >
-                    {isSelectedMediaLive ? "AL AIRE" : "VISTA PREVIA"}
+                    {isSelectedMediaLive
+                      ? t("alertsExtra.badgeLive")
+                      : t("alertsExtra.badgePreview")}
                   </Badge>
                 </div>
 
@@ -1376,7 +1421,7 @@ export const AlertsWorkspace: React.FC = () => {
                         clearScreen();
                       }}
                     >
-                      <EyeOff className="h-3.5 w-3.5" /> Quitar
+                      <EyeOff className="h-3.5 w-3.5" /> {t("mediaChannel.removeFromScreenShort")}
                     </Button>
                   )}
                   <Button
@@ -1384,7 +1429,7 @@ export const AlertsWorkspace: React.FC = () => {
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                    title="Cerrar vista previa"
+                    title={t("mediaChannel.closePreview")}
                     onClick={() => {
                       if (isSelectedMediaLive) {
                         clearMediaOverlay();
@@ -1425,7 +1470,9 @@ export const AlertsWorkspace: React.FC = () => {
               <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <Film className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="text-xs font-semibold truncate">Controles multimedia</span>
+                  <span className="text-xs font-semibold truncate">
+                    {t("mediaChannel.controlsTitle")}
+                  </span>
                 </div>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                   {selectedMediaIndex + 1}/{mediaItems.length}
@@ -1436,7 +1483,7 @@ export const AlertsWorkspace: React.FC = () => {
                 {/* Gallery Prev/Next */}
                 {mediaItems.length > 1 && (
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Navegación de galería</Label>
+                    <Label className="text-xs">{t("mediaChannel.galleryNav")}</Label>
                     <div className="grid grid-cols-2 gap-2">
                       <Button
                         type="button"
@@ -1445,7 +1492,7 @@ export const AlertsWorkspace: React.FC = () => {
                         disabled={selectedMediaIndex <= 0}
                         onClick={() => handleStepMedia(-1)}
                       >
-                        <ChevronLeft className="h-3.5 w-3.5" /> Anterior
+                        <ChevronLeft className="h-3.5 w-3.5" /> {t("mediaChannel.prev")}
                       </Button>
                       <Button
                         type="button"
@@ -1454,7 +1501,7 @@ export const AlertsWorkspace: React.FC = () => {
                         disabled={selectedMediaIndex >= mediaItems.length - 1}
                         onClick={() => handleStepMedia(1)}
                       >
-                        Siguiente <ChevronRight className="h-3.5 w-3.5" />
+                        {t("mediaChannel.next")} <ChevronRight className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   </div>
@@ -1462,7 +1509,7 @@ export const AlertsWorkspace: React.FC = () => {
 
                 {/* Fit mode */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Ajuste en pantalla</Label>
+                  <Label className="text-xs">{t("mediaChannel.screenFit")}</Label>
                   <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1">
                     <button
                       type="button"
@@ -1476,7 +1523,7 @@ export const AlertsWorkspace: React.FC = () => {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      Contener (completo)
+                      {t("mediaChannel.fitContain")}
                     </button>
                     <button
                       type="button"
@@ -1490,7 +1537,7 @@ export const AlertsWorkspace: React.FC = () => {
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      Cubrir (llenar)
+                      {t("mediaChannel.fitCover")}
                     </button>
                   </div>
                 </div>
@@ -1498,7 +1545,7 @@ export const AlertsWorkspace: React.FC = () => {
                 {/* Zoom & Pan controls (100% – 300%) */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs">Zoom</Label>
+                    <Label className="text-xs">{t("mediaChannel.zoom")}</Label>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
                         {Math.round(mediaZoom * 100)}%
@@ -1518,8 +1565,8 @@ export const AlertsWorkspace: React.FC = () => {
                     <RoundIconButton
                       size="sm"
                       disabled={mediaZoom <= 1}
-                      title="Alejar"
-                      aria-label="Alejar"
+                      title={t("mediaChannel.zoomOut")}
+                      aria-label={t("mediaChannel.zoomOut")}
                       onClick={() => applyZoom(mediaZoom - 0.15)}
                     >
                       <ZoomOut className="h-3.5 w-3.5" />
@@ -1535,8 +1582,8 @@ export const AlertsWorkspace: React.FC = () => {
                     <RoundIconButton
                       size="sm"
                       disabled={mediaZoom >= 3}
-                      title="Acercar"
-                      aria-label="Acercar"
+                      title={t("mediaChannel.zoomIn")}
+                      aria-label={t("mediaChannel.zoomIn")}
                       onClick={() => applyZoom(mediaZoom + 0.15)}
                     >
                       <ZoomIn className="h-3.5 w-3.5" />
@@ -1547,15 +1594,17 @@ export const AlertsWorkspace: React.FC = () => {
                   {mediaZoom > 1.001 && (
                     <div className="rounded-xl border border-border/70 bg-background/50 p-2.5 flex items-center justify-between gap-3">
                       <div className="text-[10.5px] text-muted-foreground leading-snug">
-                        <div className="font-semibold text-foreground">Mover encuadre</div>
-                        <div>Desplaza el área ampliada en los visores.</div>
+                        <div className="font-semibold text-foreground">
+                          {t("mediaChannel.panTitle")}
+                        </div>
+                        <div>{t("mediaChannel.panDesc")}</div>
                       </div>
                       <div className="grid grid-cols-3 gap-1 shrink-0">
                         <div />
                         <RoundIconButton
                           size="sm"
-                          title="Mover arriba"
-                          aria-label="Mover arriba"
+                          title={t("mediaChannel.panUp")}
+                          aria-label={t("mediaChannel.panUp")}
                           onClick={() => nudgePan(0, 8)}
                         >
                           <ArrowUp className="h-3.5 w-3.5" />
@@ -1563,8 +1612,8 @@ export const AlertsWorkspace: React.FC = () => {
                         <div />
                         <RoundIconButton
                           size="sm"
-                          title="Mover izquierda"
-                          aria-label="Mover izquierda"
+                          title={t("mediaChannel.panLeft")}
+                          aria-label={t("mediaChannel.panLeft")}
                           onClick={() => nudgePan(8, 0)}
                         >
                           <ArrowLeft className="h-3.5 w-3.5" />
@@ -1573,16 +1622,16 @@ export const AlertsWorkspace: React.FC = () => {
                           size="sm"
                           active={mediaPanX !== 0 || mediaPanY !== 0}
                           tone="primary"
-                          title="Centrar vista"
-                          aria-label="Centrar vista"
+                          title={t("mediaChannel.panCenter")}
+                          aria-label={t("mediaChannel.panCenter")}
                           onClick={resetPan}
                         >
                           <LocateFixed className="h-3.5 w-3.5" />
                         </RoundIconButton>
                         <RoundIconButton
                           size="sm"
-                          title="Mover derecha"
-                          aria-label="Mover derecha"
+                          title={t("mediaChannel.panRight")}
+                          aria-label={t("mediaChannel.panRight")}
                           onClick={() => nudgePan(-8, 0)}
                         >
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -1590,8 +1639,8 @@ export const AlertsWorkspace: React.FC = () => {
                         <div />
                         <RoundIconButton
                           size="sm"
-                          title="Mover abajo"
-                          aria-label="Mover abajo"
+                          title={t("mediaChannel.panDown")}
+                          aria-label={t("mediaChannel.panDown")}
                           onClick={() => nudgePan(0, -8)}
                         >
                           <ArrowDown className="h-3.5 w-3.5" />
@@ -1605,7 +1654,9 @@ export const AlertsWorkspace: React.FC = () => {
                 {/* Video-specific live controls */}
                 {selectedMedia.kind === "video" && (
                   <div className="space-y-2.5 rounded-xl border border-border/70 bg-background/50 p-3">
-                    <div className="text-[11px] font-semibold">Reproducción de video</div>
+                    <div className="text-[11px] font-semibold">
+                      {t("mediaChannel.videoPlayback")}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <RoundIconButton
                         size="sm"
@@ -1613,8 +1664,8 @@ export const AlertsWorkspace: React.FC = () => {
                         tone="primary"
                         title={
                           isSelectedMediaLive && mediaOverlay?.playing
-                            ? "Pausar video"
-                            : "Reproducir video"
+                            ? t("mediaChannel.pauseVideo")
+                            : t("mediaChannel.playVideo")
                         }
                         onClick={() => {
                           if (!isSelectedMediaLive) {
@@ -1632,7 +1683,7 @@ export const AlertsWorkspace: React.FC = () => {
                       </RoundIconButton>
                       <RoundIconButton
                         size="sm"
-                        title="Reiniciar desde 0:00"
+                        title={t("mediaChannel.restartFromZero")}
                         disabled={!isSelectedMediaLive}
                         onClick={() =>
                           updateMediaOverlay({
@@ -1648,7 +1699,9 @@ export const AlertsWorkspace: React.FC = () => {
                         size="sm"
                         active={mediaLoop}
                         tone="primary"
-                        title={mediaLoop ? "Desactivar bucle" : "Repetir en bucle"}
+                        title={
+                          mediaLoop ? t("mediaChannel.disableLoop") : t("mediaChannel.enableLoop")
+                        }
                         onClick={() => {
                           const next = !mediaLoop;
                           setMediaLoop(next);
@@ -1660,7 +1713,9 @@ export const AlertsWorkspace: React.FC = () => {
                       <RoundIconButton
                         size="sm"
                         disabled={!isSelectedMediaLive}
-                        title={mediaOverlay?.muted ? "Activar audio" : "Silenciar"}
+                        title={
+                          mediaOverlay?.muted ? t("mediaChannel.unmute") : t("mediaChannel.mute")
+                        }
                         onClick={() => updateMediaOverlay({ muted: !mediaOverlay?.muted })}
                       >
                         {mediaOverlay?.muted ? (
@@ -1672,7 +1727,9 @@ export const AlertsWorkspace: React.FC = () => {
                     </div>
                     {isSelectedMediaLive && (
                       <div className="flex items-center gap-2.5 pt-1">
-                        <span className="text-[10px] text-muted-foreground w-12">Volumen</span>
+                        <span className="text-[10px] text-muted-foreground w-12">
+                          {t("mediaChannel.volume")}
+                        </span>
                         <Slider
                           min={0}
                           max={100}
@@ -1692,8 +1749,7 @@ export const AlertsWorkspace: React.FC = () => {
                 )}
 
                 <p className="text-[10.5px] text-muted-foreground leading-relaxed">
-                  Para ahorrar recursos, las miniaturas de video no se decodifican en segundo
-                  plano y solo se reproduce un medio activo a la vez.
+                  {t("mediaChannel.resourceHint")}
                 </p>
               </div>
 
@@ -1713,11 +1769,11 @@ export const AlertsWorkspace: React.FC = () => {
                 >
                   {isSelectedMediaLive ? (
                     <>
-                      <EyeOff className="h-3.5 w-3.5" /> Quitar de pantalla
+                      <EyeOff className="h-3.5 w-3.5" /> {t("alertsExtra.removeFromScreen")}
                     </>
                   ) : (
                     <>
-                      <Send className="h-3.5 w-3.5" /> Proyectar al visor externo
+                      <Send className="h-3.5 w-3.5" /> {t("alertsExtra.projectToExternal")}
                     </>
                   )}
                 </Button>
@@ -1729,11 +1785,11 @@ export const AlertsWorkspace: React.FC = () => {
         <div className="h-full min-h-0 flex items-center justify-center">
           <EmptyState
             icon={<Bell className="h-7 w-7" />}
-            title="Ninguna alerta abierta"
-            description="Selecciona una alerta del listado izquierdo o crea un aviso personalizado para proyectarlo en el visor externo."
+            title={t("alertsExtra.noActiveAlertTitle")}
+            description={t("alertsExtra.noActiveAlertDesc")}
             action={
               <Button size="sm" variant="outlinePrimary" onClick={handleNewAlert}>
-                <Plus className="h-4 w-4" /> Nueva alerta
+                <Plus className="h-4 w-4" /> {t("alerts.newAlert")}
               </Button>
             }
           />
@@ -1746,10 +1802,10 @@ export const AlertsWorkspace: React.FC = () => {
               <Bell className="h-4 w-4 text-primary shrink-0" />
               <div className="min-w-0">
                 <CardTitle className="truncate">
-                  {draftTitle.trim() || "Nueva alerta"}
+                  {draftTitle.trim() || t("alerts.newAlert")}
                 </CardTitle>
                 <div className="text-[10.5px] text-muted-foreground truncate">
-                  Proyección en visor interno y externo (sin retorno)
+                  {t("alertsExtra.projectionSubtitle")}
                 </div>
               </div>
               <Badge
@@ -1758,7 +1814,7 @@ export const AlertsWorkspace: React.FC = () => {
                   isThisAlertLive ? "bg-emerald-600 text-white" : ""
                 }`}
               >
-                {isThisAlertLive ? "AL AIRE" : "VISTA PREVIA"}
+                {isThisAlertLive ? t("alertsExtra.badgeLive") : t("alertsExtra.badgePreview")}
               </Badge>
             </div>
 
@@ -1771,7 +1827,7 @@ export const AlertsWorkspace: React.FC = () => {
                   className="h-7 px-2.5 text-[11px]"
                   onClick={clearScreen}
                 >
-                  <EyeOff className="h-3.5 w-3.5" /> Quitar de pantalla
+                  <EyeOff className="h-3.5 w-3.5" /> {t("alertsExtra.removeFromScreen")}
                 </Button>
               )}
 
@@ -1780,7 +1836,7 @@ export const AlertsWorkspace: React.FC = () => {
                 size="icon"
                 variant="ghost"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                title="Cerrar alerta"
+                title={t("alertsExtra.closeAlertConfirm")}
                 onClick={() => void requestCloseEditor()}
               >
                 <X className="h-4 w-4" />
@@ -1806,7 +1862,7 @@ export const AlertsWorkspace: React.FC = () => {
                 onRestart={() => {
                   if (isThisAlertLive) {
                     projectSlides("alert", draftSlides, 0, {
-                      songTitle: draftTitle.trim() || "Alerta",
+                      songTitle: draftTitle.trim() || t("alertsExtra.alertFallbackTitle"),
                       songTone: null,
                     });
                   } else {
@@ -1842,43 +1898,43 @@ export const AlertsWorkspace: React.FC = () => {
               <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <Bell className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="text-xs font-semibold truncate">Editar alerta</span>
+                  <span className="text-xs font-semibold truncate">
+                    {t("alertsExtra.editAlertTitle")}
+                  </span>
                 </div>
                 {isDirty && (
                   <Badge variant="outline" className="text-[10px] shrink-0">
-                    Sin guardar
+                    {t("alertsExtra.unsavedBadge")}
                   </Badge>
                 )}
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-4 space-y-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="alert-title" className="text-xs">
-                    Título *
+                    {t("alertsExtra.fieldTitle")}
                   </Label>
                   <Input
                     id="alert-title"
                     leftIcon={<Bell />}
                     value={draftTitle}
                     onChange={(e) => setDraftTitle(e.target.value)}
-                    placeholder="Ej. Silenciar teléfonos, Vehículo..."
+                    placeholder={t("alertsExtra.fieldTitlePlaceholder")}
                   />
                 </div>
 
                 <div className="space-y-1.5 flex-1 flex flex-col">
                   <Label htmlFor="alert-text" className="text-xs">
-                    Texto personalizado *
+                    {t("alertsExtra.fieldText")}
                   </Label>
                   <Textarea
                     id="alert-text"
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
-                    placeholder="Escribe aquí el mensaje que aparecerá en pantalla..."
+                    placeholder={t("alertsExtra.fieldTextPlaceholder")}
                     className="min-h-[120px] text-xs leading-relaxed resize-y"
                   />
                   <p className="text-[10.5px] text-muted-foreground">
-                    Los cambios se reflejan al instante en el visor interno. Presiona{" "}
-                    <span className="font-semibold text-foreground">Proyectar</span> para enviar al
-                    visor externo.
+                    {t("alertsExtra.livePreviewHint")}
                   </p>
                 </div>
               </div>
@@ -1892,7 +1948,9 @@ export const AlertsWorkspace: React.FC = () => {
                   onClick={() => handleProjectNow()}
                 >
                   <Send className="h-3.5 w-3.5" />
-                  {isThisAlertLive ? "Actualizar en pantalla" : "Proyectar al visor externo"}
+                  {isThisAlertLive
+                    ? t("alertsExtra.updateOnScreen")
+                    : t("alertsExtra.projectToExternal")}
                 </Button>
 
                 <div className="flex items-center gap-2">
@@ -1906,10 +1964,10 @@ export const AlertsWorkspace: React.FC = () => {
                   >
                     <Save className="h-3.5 w-3.5" />
                     {saving
-                      ? "Guardando..."
+                      ? t("common.saving")
                       : selectedUuid
-                        ? "Guardar cambios"
-                        : "Guardar alerta"}
+                        ? t("alertsExtra.saveChanges")
+                        : t("alertsExtra.saveAlert")}
                   </Button>
 
                   {selectedUuid && (
@@ -1918,7 +1976,7 @@ export const AlertsWorkspace: React.FC = () => {
                       size="sm"
                       variant="outline"
                       className="h-8 px-2.5 text-xs shrink-0"
-                      title="Guardar como una alerta nueva"
+                      title={t("alertsExtra.saveAsNewTooltip")}
                       disabled={saving || !draftTitle.trim() || !draftText.trim()}
                       onClick={() => void handleSaveAlert(true)}
                     >

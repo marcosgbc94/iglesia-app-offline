@@ -1,6 +1,7 @@
 import React from "react";
 import { AlertOctagon, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useNotificationStore } from "@/stores/useNotificationStore";
+import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 
 export const GlobalNotifications: React.FC = () => {
+  const { t } = useT();
   const { toasts, errorDialog, dismissToast, closeErrorDialog } = useNotificationStore();
 
   return (
@@ -49,7 +51,7 @@ export const GlobalNotifications: React.FC = () => {
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   className="text-muted-foreground hover:text-foreground p-0.5 shrink-0"
-                  aria-label="Cerrar notificación"
+                  aria-label={t("common.closeNotification")}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -80,7 +82,7 @@ export const GlobalNotifications: React.FC = () => {
 
               <DialogFooter>
                 <Button type="button" variant="destructive" size="sm" autoFocus onClick={closeErrorDialog}>
-                  Entendido
+                  {t("common.understood")}
                 </Button>
               </DialogFooter>
             </>

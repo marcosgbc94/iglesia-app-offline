@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, BookOpenText, Copy, ExternalLink, Layers, LocateFixed, Play, Plus, Search, Star, Trash2, X } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { applySlideLineFormatting, buildBibleVerseSlides } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore, type OpenBibleReading } from "@/stores/useAppStore";
@@ -51,6 +52,7 @@ function isReadingComplete(r: OpenBibleReading | null): r is OpenBibleReading & 
 }
 
 export const BibleWorkspace: React.FC = () => {
+  const { t } = useT();
   const {
     activeTab,
     bibleReadings,
@@ -471,8 +473,8 @@ export const BibleWorkspace: React.FC = () => {
     }
     if (bibleReadings.length >= maxOpenReadings) {
       showErrorDialog(
-        "Límite de lecturas alcanzado",
-        `Solo se permiten hasta ${maxOpenReadings} lecturas abiertas simultáneamente (configurable en Configuración → Parámetros).`
+        t("bibleExtra.readingLimitTitle"),
+        t("bibleExtra.readingLimitDesc", { max: maxOpenReadings })
       );
       return;
     }
@@ -485,7 +487,7 @@ export const BibleWorkspace: React.FC = () => {
     const nextNumber = bibleReadings.length + 1;
     openBibleReading({
       id: `reading-${Date.now()}`,
-      label: `Lectura ${nextNumber}`,
+      label: t("bibleExtra.readingNumber", { number: nextNumber }),
       bibleCode: singleBibleCode,
       bookIndex: null,
       bookName: null,
@@ -504,8 +506,11 @@ export const BibleWorkspace: React.FC = () => {
   const openFavoriteInNewReading = (fav: BibleFavorite) => {
     if (!canAddMoreReadings) {
       showErrorDialog(
-        "Límite de lecturas alcanzado",
-        `Ya tienes ${bibleReadings.length}/${maxOpenReadings} lecturas abiertas. Cierra una o abre este favorito en la lectura actual.`
+        t("bibleExtra.readingLimitTitle"),
+        t("bibleExtra.readingLimitFavDesc", {
+          current: bibleReadings.length,
+          max: maxOpenReadings,
+        })
       );
       return;
     }
@@ -575,7 +580,7 @@ export const BibleWorkspace: React.FC = () => {
       const res = await api.searchBible(bibleCode, trimmed, searchLimit);
       setSearchResults(res);
     } catch (err) {
-      showErrorDialog("Error al buscar en la Biblia", err);
+      showErrorDialog(t("bibleExtra.searchError"), err);
       setSearchResults([]);
     } finally {
       setIsSearching(false);
@@ -606,8 +611,8 @@ export const BibleWorkspace: React.FC = () => {
   const openSearchVerseInNewReading = (verse: BibleVerse) => {
     if (!canAddMoreReadings) {
       showErrorDialog(
-        "Límite de lecturas alcanzado",
-        `Solo se permiten hasta ${maxOpenReadings} lecturas bíblicas abiertas simultáneamente.`
+        t("bibleExtra.readingLimitTitle"),
+        t("bibleExtra.readingLimitSearchDesc", { max: maxOpenReadings })
       );
       return;
     }
@@ -642,9 +647,12 @@ export const BibleWorkspace: React.FC = () => {
       try {
         await api.removeBibleFavorite(existing.uuid);
         setFavorites((prev) => prev.filter((f) => f.uuid !== existing.uuid));
-        notifySuccess("Favorito quitado", `${verse.bookName} ${verse.chapter}:${verse.verse}`);
+        notifySuccess(
+          t("bibleExtra.favoriteRemoved"),
+          `${verse.bookName} ${verse.chapter}:${verse.verse}`
+        );
       } catch (err) {
-        showErrorDialog("Error al quitar favorito", err);
+        showErrorDialog(t("bibleExtra.favoriteRemoveError"), err);
       }
       return;
     }
@@ -658,9 +666,12 @@ export const BibleWorkspace: React.FC = () => {
         verse.text.slice(0, 140)
       );
       setFavorites((prev) => [fav, ...prev]);
-      notifySuccess("Favorito guardado", `${verse.bookName} ${verse.chapter}:${verse.verse}`);
+      notifySuccess(
+        t("bibleExtra.favoriteSaved"),
+        `${verse.bookName} ${verse.chapter}:${verse.verse}`
+      );
     } catch (err) {
-      showErrorDialog("Error al guardar favorito", err);
+      showErrorDialog(t("bibleExtra.favoriteSaveError"), err);
     }
   };
 
@@ -700,12 +711,12 @@ export const BibleWorkspace: React.FC = () => {
     const projected =
       isReadingCurrentlyLive(reading) || (activeReading?.id === reading.id && isThisChapterLive);
     const ok = await confirmAction({
-      title: "¿Cerrar lectura bíblica?",
-      description: `Se cerrará "${passageLabel}"${
-        projected ? " y se quitará de la emisión actual." : "."
-      }`,
-      confirmLabel: "Cerrar lectura",
-      cancelLabel: "Seguir viendo",
+      title: t("bibleExtra.closeReadingTitle"),
+      description: projected
+        ? t("bibleExtra.closeReadingDescLive", { passage: passageLabel })
+        : t("bibleExtra.closeReadingDesc", { passage: passageLabel }),
+      confirmLabel: t("bibleExtra.closeReadingConfirm"),
+      cancelLabel: t("bibleExtra.keepViewing"),
       variant: "destructive",
     });
     if (ok) {
@@ -821,7 +832,7 @@ export const BibleWorkspace: React.FC = () => {
           <CardHeader className="h-[56px] py-0">
             <div className="flex items-center gap-2 min-w-0">
               <BookOpen className="h-4 w-4 text-primary shrink-0" />
-              <CardTitle className="truncate">Biblia</CardTitle>
+              <CardTitle className="truncate">{t("bible.title")}</CardTitle>
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                 {bibleReadings.length}/{maxOpenReadings}
               </span>
@@ -831,8 +842,8 @@ export const BibleWorkspace: React.FC = () => {
                 size="sm"
                 active={searchDrawerOpen}
                 tone="primary"
-                title="Buscar versículos o texto"
-                aria-label="Buscar versículos o texto"
+                title={t("bibleExtra.searchVersesTooltip")}
+                aria-label={t("bibleExtra.searchVersesTooltip")}
                 onClick={() => setSearchDrawerOpen(true)}
               >
                 <Search className="h-3.5 w-3.5" />
@@ -841,8 +852,8 @@ export const BibleWorkspace: React.FC = () => {
                 size="sm"
                 active={favoritesDrawerOpen}
                 tone="primary"
-                title={`Favoritos (${favorites.length})`}
-                aria-label={`Favoritos (${favorites.length})`}
+                title={t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
+                aria-label={t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
                 onClick={() => setFavoritesDrawerOpen(true)}
               >
                 <Star className={`h-3.5 w-3.5 ${favoritesDrawerOpen ? "fill-current" : ""}`} />
@@ -854,12 +865,12 @@ export const BibleWorkspace: React.FC = () => {
                 disabled={!canAddMoreReadings}
                 title={
                   emptyReading
-                    ? "Completa la lectura vacía actual antes de agregar otra"
+                    ? t("bibleExtra.completeEmptyReadingHint")
                     : canAddMoreReadings
-                      ? "Nueva lectura"
-                      : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
+                      ? t("bible.addReading")
+                      : t("bibleExtra.maxReadingsTooltip", { max: maxOpenReadings })
                 }
-                aria-label="Nueva lectura"
+                aria-label={t("bible.addReading")}
                 onClick={handleNewReading}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -871,13 +882,15 @@ export const BibleWorkspace: React.FC = () => {
           <div className="px-3.5 py-2.5 shrink-0 text-xs">
             <div className="grid grid-cols-[minmax(0,92px)_minmax(0,1fr)_76px] w-full rounded-full border border-input bg-background shadow-sm overflow-hidden divide-x divide-input focus-within:ring-1 focus-within:ring-ring">
               <select
-                aria-label="Versión bíblica"
-                title={activeBible?.name ?? "Versión bíblica"}
+                aria-label={t("bibleExtra.bibleVersionAria")}
+                title={activeBible?.name ?? t("bibleExtra.bibleVersionAria")}
                 className="h-8 min-w-0 w-full bg-transparent pl-3 pr-1.5 text-[11px] font-medium truncate focus:outline-none"
                 value={selectedBibleCode}
                 onChange={(e) => handleSelectBible(e.target.value)}
               >
-                {bibles.length !== 1 && <option value="">Biblia...</option>}
+                {bibles.length !== 1 && (
+                  <option value="">{t("bibleExtra.bibleOptionPlaceholder")}</option>
+                )}
                 {bibles.map((b) => (
                   <option key={b.code} value={b.code}>
                     {b.code}
@@ -886,14 +899,14 @@ export const BibleWorkspace: React.FC = () => {
               </select>
 
               <select
-                aria-label="Libro"
+                aria-label={t("bibleExtra.bookAria")}
                 disabled={!selectedBibleCode}
                 className="h-8 min-w-0 w-full bg-transparent px-2 text-[11px] truncate focus:outline-none disabled:opacity-50"
                 value={selectedBookIndex ?? ""}
                 onChange={(e) => handleSelectBook(e.target.value)}
               >
-                <option value="">Libro...</option>
-                <optgroup label="Antiguo Testamento (AT)">
+                <option value="">{t("bibleExtra.bookOptionPlaceholder")}</option>
+                <optgroup label={t("bibleExtra.oldTestament")}>
                   {books
                     .filter((b) => b.testament === "AT")
                     .map((b) => (
@@ -902,7 +915,7 @@ export const BibleWorkspace: React.FC = () => {
                       </option>
                     ))}
                 </optgroup>
-                <optgroup label="Nuevo Testamento (NT)">
+                <optgroup label={t("bibleExtra.newTestament")}>
                   {books
                     .filter((b) => b.testament === "NT")
                     .map((b) => (
@@ -914,16 +927,16 @@ export const BibleWorkspace: React.FC = () => {
               </select>
 
               <select
-                aria-label="Capítulo"
+                aria-label={t("bibleExtra.chapterAria")}
                 disabled={!selectedBookIndex || chapterCount === 0}
                 className="h-8 min-w-0 w-full bg-transparent pl-2 pr-2.5 text-[11px] truncate focus:outline-none disabled:opacity-50"
                 value={selectedChapter ?? ""}
                 onChange={(e) => handleSelectChapter(e.target.value)}
               >
-                <option value="">Cap...</option>
+                <option value="">{t("bibleExtra.chapterOptionPlaceholder")}</option>
                 {Array.from({ length: chapterCount }, (_, i) => i + 1).map((ch) => (
                   <option key={ch} value={ch}>
-                    Cap. {ch}
+                    {t("bibleExtra.chapterShort", { chapter: ch })}
                   </option>
                 ))}
               </select>
@@ -936,8 +949,8 @@ export const BibleWorkspace: React.FC = () => {
               <EmptyState
                 compact
                 icon={<BookOpen className="h-5 w-5" />}
-                title="Sin lecturas abiertas"
-                description="Selecciona Biblia, libro y capítulo arriba para abrir tu primera lectura."
+                title={t("bibleExtra.noOpenReadingsTitle")}
+                description={t("bibleExtra.noOpenReadingsDesc")}
               />
             ) : (
               paginatedReadings.map((reading, index) => {
@@ -948,12 +961,15 @@ export const BibleWorkspace: React.FC = () => {
                   ? `${reading.bookName} ${reading.chapter}${
                       reading.selectedVerse ? `:${reading.selectedVerse}` : ""
                     }`
-                  : reading.label || `Lectura ${absoluteIndex + 1}`;
+                  : reading.label || t("bibleExtra.readingNumber", { number: absoluteIndex + 1 });
                 const subtitle = complete
-                  ? `${reading.bibleCode}${
-                      reading.selectedVerse ? ` • Versículo ${reading.selectedVerse}` : " • Capítulo completo"
-                    }`
-                  : "Sin pasaje seleccionado";
+                  ? reading.selectedVerse
+                    ? t("bibleExtra.readingSubtitleVerse", {
+                        code: reading.bibleCode,
+                        verse: reading.selectedVerse,
+                      })
+                    : t("bibleExtra.readingSubtitleChapter", { code: reading.bibleCode })
+                  : t("bibleExtra.noPassageSelected");
 
                 return (
                   <div
@@ -971,7 +987,7 @@ export const BibleWorkspace: React.FC = () => {
                         e,
                         [
                           {
-                            label: "Abrir lectura",
+                            label: t("bibleExtra.openReading"),
                             icon: <BookOpen />,
                             onSelect: () => {
                               lastRestoredReadingRef.current = null;
@@ -981,7 +997,7 @@ export const BibleWorkspace: React.FC = () => {
                           },
                           { type: "separator" },
                           {
-                            label: "Cerrar lectura",
+                            label: t("bibleExtra.closeReadingConfirm"),
                             icon: <X />,
                             destructive: true,
                             onSelect: () => void requestCloseReading(reading),
@@ -1026,8 +1042,8 @@ export const BibleWorkspace: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      title="Cerrar lectura"
-                      aria-label={`Cerrar ${title}`}
+                      title={t("bibleExtra.closeReadingConfirm")}
+                      aria-label={t("bibleExtra.closeReadingAria", { title })}
                       onClick={(e) => {
                         e.stopPropagation();
                         void requestCloseReading(reading);
@@ -1058,10 +1074,10 @@ export const BibleWorkspace: React.FC = () => {
               icon={<BookOpen className="h-6 w-6" />}
               title={
                 activeReading
-                  ? `${activeReading.label || "Lectura vacía"}`
-                  : "Ninguna lectura abierta"
+                  ? `${activeReading.label || t("bibleExtra.emptyReadingTitle")}`
+                  : t("bibleExtra.noActiveReadingTitle")
               }
-              description="Selecciona la Biblia, libro y capítulo en el panel izquierdo para abrir el visor local y los versículos."
+              description={t("bibleExtra.noActiveReadingDesc")}
             />
           </div>
         ) : (
@@ -1088,14 +1104,14 @@ export const BibleWorkspace: React.FC = () => {
                       }
                     >
                       {!isThisReadingLive
-                        ? "VISTA PREVIA"
+                        ? t("bibleExtra.badgePreview")
                         : livePayload.panicMode === "normal"
-                          ? "AL AIRE"
+                          ? t("bibleExtra.badgeLive")
                           : livePayload.panicMode === "blackout"
-                            ? "NEGRO"
+                            ? t("bibleExtra.badgeBlackout")
                             : livePayload.panicMode === "clear_text"
-                              ? "SOLO FONDO"
-                              : "SALVAPANTALLAS"}
+                              ? t("bibleExtra.badgeClearText")
+                              : t("bibleExtra.badgeScreensaver")}
                     </Badge>
                   </div>
                   <p className="text-[11px] text-muted-foreground truncate leading-tight mt-0.5">
@@ -1110,7 +1126,7 @@ export const BibleWorkspace: React.FC = () => {
                   size="icon"
                   variant="ghost"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                  title="Cerrar lectura"
+                  title={t("bibleExtra.closeReadingConfirm")}
                   onClick={() => void requestCloseActiveReading()}
                 >
                   <X className="h-4 w-4" />
@@ -1175,12 +1191,12 @@ export const BibleWorkspace: React.FC = () => {
                         <AccordionItem value="bible_info">
                           <AccordionTrigger>
                             <BookOpen className="h-3.5 w-3.5 text-primary" />
-                            <span>Información de la Biblia</span>
+                            <span>{t("bibleExtra.bibleInfoTitle")}</span>
                           </AccordionTrigger>
                           <AccordionContent className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-semibold truncate">{activeBible.name}</span>
-                              {activeBible.isPublicDomain && <Badge>Dominio Público</Badge>}
+                              {activeBible.isPublicDomain && <Badge>{t("common.publicDomain")}</Badge>}
                             </div>
                             {activeBible.attribution && (
                               <p className="text-[11px] text-muted-foreground">
@@ -1206,7 +1222,7 @@ export const BibleWorkspace: React.FC = () => {
                 <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span className="text-xs font-semibold truncate">Versículos</span>
+                    <span className="text-xs font-semibold truncate">{t("bible.verses")}</span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {readingReady && activeReading?.selectedVerse != null && (
@@ -1215,8 +1231,8 @@ export const BibleWorkspace: React.FC = () => {
                         size="icon"
                         variant="ghost"
                         className="h-6 w-6 text-muted-foreground hover:text-primary"
-                        title="Ir al versículo actual"
-                        aria-label="Ir al versículo actual"
+                        title={t("bibleExtra.goToCurrentVerse")}
+                        aria-label={t("bibleExtra.goToCurrentVerse")}
                         onClick={() => scrollToActiveBibleVerse("center")}
                       >
                         <LocateFixed className="h-3.5 w-3.5" />
@@ -1254,12 +1270,14 @@ export const BibleWorkspace: React.FC = () => {
                               e,
                               [
                                 {
-                                  label: "Proyectar versículo",
+                                  label: t("bibleExtra.projectVerse"),
                                   icon: <Play />,
                                   onSelect: () => handleProjectChapterSlide(slideIdx),
                                 },
                                 {
-                                  label: isFavorite ? "Quitar de favoritos" : "Guardar en favoritos",
+                                  label: isFavorite
+                                    ? t("bibleExtra.removeFromFavorites")
+                                    : t("bibleExtra.addToFavorites"),
                                   icon: (
                                     <Star
                                       className={
@@ -1271,20 +1289,21 @@ export const BibleWorkspace: React.FC = () => {
                                 },
                                 { type: "separator" },
                                 {
-                                  label: "Copiar versículo",
+                                  label: t("bibleExtra.copyVerse"),
                                   icon: <Copy />,
                                   onSelect: async () => {
                                     try {
                                       const refLabel = `${entry.slide.title || ""} (${v.bibleCode})`.trim();
                                       await navigator.clipboard.writeText(`${refLabel}\n${v.text}`);
-                                      notifySuccess("Versículo copiado", refLabel);
+                                      notifySuccess(t("bibleExtra.verseCopied"), refLabel);
                                     } catch {
                                       // ignore
                                     }
                                   },
                                 },
                               ],
-                              entry.slide.title || `Versículo ${entry.verseLabel}`
+                              entry.slide.title ||
+                                t("bibleExtra.verseFallbackTitle", { verse: entry.verseLabel })
                             )
                           }
                           onKeyDown={(e) => {
@@ -1325,7 +1344,11 @@ export const BibleWorkspace: React.FC = () => {
                                 ? "text-amber-400 hover:text-amber-500"
                                 : "text-muted-foreground hover:text-amber-400"
                             }`}
-                            title={isFavorite ? "Quitar de favoritos" : "Guardar favorito"}
+                            title={
+                              isFavorite
+                                ? t("bibleExtra.removeFromFavorites")
+                                : t("bibleExtra.saveFavorite")
+                            }
                           >
                             <Star
                               className={`h-3.5 w-3.5 ${
@@ -1353,7 +1376,7 @@ export const BibleWorkspace: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <SheetTitle className="flex items-center gap-2">
-                  <span>Resultados de Búsqueda</span>
+                  <span>{t("bibleExtra.searchResultsTitle")}</span>
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                     {searchResults.length}
                   </span>
@@ -1361,8 +1384,12 @@ export const BibleWorkspace: React.FC = () => {
                 <SheetDescription className="mt-1">
                   {activeSearchBible
                     ? `${activeSearchBible.name} (${activeSearchBible.code})`
-                    : "Biblia"}{" "}
-                  · Lecturas abiertas: {bibleReadings.length} de {maxOpenReadings}
+                    : t("bible.title")}{" "}
+                  ·{" "}
+                  {t("bibleExtra.openReadingsCount", {
+                    current: bibleReadings.length,
+                    max: maxOpenReadings,
+                  })}
                 </SheetDescription>
               </div>
             </div>
@@ -1380,9 +1407,9 @@ export const BibleWorkspace: React.FC = () => {
                 >
                   <SelectTrigger
                     className="h-8 w-auto min-w-[72px] max-w-[96px] shrink-0 rounded-l-full rounded-r-none border-r-0 text-[11px] font-semibold px-2.5 gap-1 focus:z-10"
-                    title="Biblia donde buscar"
+                    title={t("bibleExtra.searchBibleSelectTitle")}
                   >
-                    <span className="truncate">{effectiveSearchBibleCode || "Biblia"}</span>
+                    <span className="truncate">{effectiveSearchBibleCode || t("bible.title")}</span>
                   </SelectTrigger>
                   <SelectContent>
                     {bibles.map((b) => (
@@ -1401,8 +1428,8 @@ export const BibleWorkspace: React.FC = () => {
                     type="submit"
                     size="icon"
                     variant="ghost"
-                    title="Buscar"
-                    aria-label="Buscar"
+                    title={t("common.search")}
+                    aria-label={t("common.search")}
                     className="h-7 w-7 rounded-full shrink-0 mr-0.5 text-muted-foreground hover:text-foreground"
                   >
                     <Search className="h-3.5 w-3.5" />
@@ -1413,7 +1440,7 @@ export const BibleWorkspace: React.FC = () => {
                 }`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar versículo o texto (ej. Juan 3:16)..."
+                placeholder={t("bible.searchPlaceholder")}
               />
             </form>
           </SheetHeader>
@@ -1421,7 +1448,7 @@ export const BibleWorkspace: React.FC = () => {
           <SheetBody className="space-y-2.5">
             {isSearching ? (
               <div className="py-12 text-center text-xs text-muted-foreground">
-                Buscando versículos...
+                {t("bibleExtra.searchingVerses")}
               </div>
             ) : searchResults.length === 0 ? (
               <EmptyState
@@ -1429,10 +1456,10 @@ export const BibleWorkspace: React.FC = () => {
                 icon={<Search className="h-5 w-5" />}
                 title={
                   lastSearchedQuery
-                    ? `Sin resultados para "${lastSearchedQuery}"`
-                    : "Escribe para buscar"
+                    ? t("bibleExtra.noResultsForQuery", { query: lastSearchedQuery })
+                    : t("bibleExtra.typeToSearchTitle")
                 }
-                description="Puedes buscar por palabras clave (ej. pastor, amor) o por referencia directa (ej. Juan 3:16 o Salmos 23)."
+                description={t("bibleExtra.searchHelpDesc")}
               />
             ) : (
               searchResults.map((v) => {
@@ -1469,7 +1496,9 @@ export const BibleWorkspace: React.FC = () => {
                             ? "text-amber-400 hover:text-amber-500"
                             : "text-muted-foreground hover:text-amber-400"
                         }`}
-                        title={isFav ? "Quitar de favoritos" : "Guardar favorito"}
+                        title={
+                          isFav ? t("bibleExtra.removeFromFavorites") : t("bibleExtra.saveFavorite")
+                        }
                       >
                         <Star
                           className={`h-3.5 w-3.5 ${
@@ -1487,7 +1516,9 @@ export const BibleWorkspace: React.FC = () => {
                         onClick={() => openSearchVerseInCurrentReading(v)}
                       >
                         <BookOpen className="h-3 w-3" />
-                        {activeReading ? "Abrir en esta lectura" : "Abrir lectura"}
+                        {activeReading
+                          ? t("bibleExtra.openInCurrentReading")
+                          : t("bibleExtra.openReading")}
                       </Button>
                       <Button
                         size="sm"
@@ -1496,12 +1527,12 @@ export const BibleWorkspace: React.FC = () => {
                         disabled={!canAddMoreReadings}
                         title={
                           canAddMoreReadings
-                            ? "Abrir en una nueva lectura"
-                            : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
+                            ? t("bibleExtra.openInNewReadingTitle")
+                            : t("bibleExtra.maxReadingsTooltip", { max: maxOpenReadings })
                         }
                         onClick={() => openSearchVerseInNewReading(v)}
                       >
-                        <ExternalLink className="h-3 w-3" /> Nueva lectura
+                        <ExternalLink className="h-3 w-3" /> {t("bible.addReading")}
                       </Button>
                     </div>
                   </div>
@@ -1512,7 +1543,7 @@ export const BibleWorkspace: React.FC = () => {
 
           <SheetFooter>
             <Button variant="outline" size="sm" onClick={() => setSearchDrawerOpen(false)}>
-              Cerrar
+              {t("common.close")}
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -1528,13 +1559,16 @@ export const BibleWorkspace: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <SheetTitle className="flex items-center gap-2">
-                  <span>Versículos Favoritos</span>
+                  <span>{t("bibleExtra.favoriteVersesTitle")}</span>
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                     {favorites.length}
                   </span>
                 </SheetTitle>
                 <SheetDescription className="mt-1">
-                  Lecturas abiertas: {bibleReadings.length} de {maxOpenReadings} permitidas
+                  {t("bibleExtra.openReadingsAllowed", {
+                    current: bibleReadings.length,
+                    max: maxOpenReadings,
+                  })}
                 </SheetDescription>
               </div>
             </div>
@@ -1545,8 +1579,8 @@ export const BibleWorkspace: React.FC = () => {
               <EmptyState
                 compact
                 icon={<Star className="h-5 w-5" />}
-                title="Sin versículos favoritos"
-                description="Haz clic en la estrella junto a cualquier versículo para guardarlo aquí."
+                title={t("bibleExtra.noFavoritesTitle")}
+                description={t("bibleExtra.noFavoritesDesc")}
               />
             ) : (
               favorites.map((fav) => (
@@ -1572,12 +1606,14 @@ export const BibleWorkspace: React.FC = () => {
                       size="icon"
                       variant="ghost"
                       className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
-                      title="Eliminar de favoritos"
+                      title={t("bibleExtra.deleteFromFavorites")}
                       onClick={async () => {
                         const ok = await confirmAction({
-                          title: "¿Eliminar versículo de favoritos?",
-                          description: `Se quitará ${fav.bookName} ${fav.chapter}:${fav.verse} de tu lista de favoritos.`,
-                          confirmLabel: "Eliminar",
+                          title: t("bibleExtra.deleteFavoriteTitle"),
+                          description: t("bibleExtra.deleteFavoriteDesc", {
+                            ref: `${fav.bookName} ${fav.chapter}:${fav.verse}`,
+                          }),
+                          confirmLabel: t("common.delete"),
                           variant: "destructive",
                         });
                         if (!ok) return;
@@ -1585,11 +1621,11 @@ export const BibleWorkspace: React.FC = () => {
                           await api.removeBibleFavorite(fav.uuid);
                           setFavorites((prev) => prev.filter((f) => f.uuid !== fav.uuid));
                           notifySuccess(
-                            "Favorito eliminado",
+                            t("bibleExtra.favoriteDeleted"),
                             `${fav.bookName} ${fav.chapter}:${fav.verse}`
                           );
                         } catch (err) {
-                          showErrorDialog("Error al eliminar favorito", err);
+                          showErrorDialog(t("bibleExtra.favoriteDeleteError"), err);
                         }
                       }}
                     >
@@ -1605,7 +1641,9 @@ export const BibleWorkspace: React.FC = () => {
                       onClick={() => openFavoriteInCurrentReading(fav)}
                     >
                       <BookOpen className="h-3 w-3" />
-                      {activeReading ? "Abrir en esta lectura" : "Abrir lectura"}
+                      {activeReading
+                        ? t("bibleExtra.openInCurrentReading")
+                        : t("bibleExtra.openReading")}
                     </Button>
                     <Button
                       size="sm"
@@ -1614,12 +1652,12 @@ export const BibleWorkspace: React.FC = () => {
                       disabled={!canAddMoreReadings}
                       title={
                         canAddMoreReadings
-                          ? "Abrir en una nueva lectura"
-                          : `Límite máximo alcanzado (${maxOpenReadings} lecturas)`
+                          ? t("bibleExtra.openInNewReadingTitle")
+                          : t("bibleExtra.maxReadingsTooltip", { max: maxOpenReadings })
                       }
                       onClick={() => openFavoriteInNewReading(fav)}
                     >
-                      <ExternalLink className="h-3 w-3" /> Nueva lectura
+                      <ExternalLink className="h-3 w-3" /> {t("bible.addReading")}
                     </Button>
                   </div>
                 </div>
@@ -1629,7 +1667,7 @@ export const BibleWorkspace: React.FC = () => {
 
           <SheetFooter>
             <Button variant="outline" size="sm" onClick={() => setFavoritesDrawerOpen(false)}>
-              Cerrar
+              {t("common.close")}
             </Button>
           </SheetFooter>
         </SheetContent>

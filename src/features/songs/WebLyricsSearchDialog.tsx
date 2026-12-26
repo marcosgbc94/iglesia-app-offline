@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { buildSlidesFromWebLyrics, formatTrackDuration } from "@/lib/lrcParser";
 import type { EditableSlide } from "@/lib/slideEditorParser";
@@ -67,6 +68,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
   maxCharsPerLine = 30,
   onImport,
 }) => {
+  const { t } = useT();
   const isOnline = useOnlineStatus();
   const [sources, setSources] = useState<LyricsApiSource[]>([]);
   const [selectedSourceUuid, setSelectedSourceUuid] = useState<string>("all");
@@ -125,8 +127,8 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
     e?.preventDefault();
     if (query.trim().length < 2) {
       showErrorDialog(
-        "Búsqueda demasiado corta",
-        "Escribe al menos 2 caracteres del título o frase de la canción."
+        t("webLyrics.queryTooShortTitle"),
+        t("webLyrics.queryTooShortDesc")
       );
       return;
     }
@@ -143,7 +145,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
     } catch (err) {
       setResults([]);
       setSelectedResultKey(null);
-      showErrorDialog("Error al buscar letras en la web", err);
+      showErrorDialog(t("webLyrics.searchError"), err);
     } finally {
       setSearching(false);
     }
@@ -167,9 +169,9 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             <Globe className="h-4 w-4 text-primary" />
-            Buscar letras en la web
+            {t("webLyrics.title")}
             <Badge variant="outline" className="text-[10px]">
-              Solo Administrador
+              {t("webLyrics.adminOnly")}
             </Badge>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
@@ -179,19 +181,18 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
               }`}
             >
               {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-              {isOnline ? "Con internet" : "Sin internet"}
+              {isOnline ? t("common.online") : t("common.offline")}
             </span>
           </DialogTitle>
-          <DialogDescription>
-            Consulta tus fuentes API configuradas (como LRCLIB) para importar letra dividida en diapositivas y tiempos sincronizados (LRC).
-          </DialogDescription>
+          <DialogDescription>{t("webLyrics.description")}</DialogDescription>
         </DialogHeader>
 
         {!isOnline && (
           <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 flex items-center gap-2.5 text-[11px] text-destructive">
             <WifiOff className="h-4 w-4 shrink-0" />
             <span>
-              <strong>Sin conexión a internet.</strong> Conéctate a la red para buscar letras en tus fuentes API.
+              <strong>{t("webLyrics.offlineBannerBold")}</strong>{" "}
+              {t("webLyrics.offlineBannerText")}
             </span>
           </div>
         )}
@@ -202,31 +203,33 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
           className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_180px_auto] gap-2.5 items-end"
         >
           <div className="space-y-1">
-            <Label className="text-[11px]">Título o frase</Label>
+            <Label className="text-[11px]">{t("webLyrics.queryLabel")}</Label>
             <Input
               leftIcon={<Search />}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ej. Renuévame, Cuán grande es Él…"
+              placeholder={t("webLyrics.queryPlaceholder")}
               autoFocus
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px]">Artista / Autor (opcional)</Label>
+            <Label className="text-[11px]">{t("webLyrics.artistLabel")}</Label>
             <Input
               value={artist}
               onChange={(e) => setArtist(e.target.value)}
-              placeholder="Ej. Marcos Witt"
+              placeholder={t("webLyrics.artistPlaceholder")}
             />
           </div>
           <div className="space-y-1">
-            <Label className="text-[11px]">Fuente API</Label>
+            <Label className="text-[11px]">{t("webLyrics.sourceLabel")}</Label>
             <Select value={selectedSourceUuid} onValueChange={setSelectedSourceUuid}>
               <SelectTrigger>
-                <SelectValue placeholder="Todas las activas" />
+                <SelectValue placeholder={t("webLyrics.allActivePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas las activas ({sources.length})</SelectItem>
+                <SelectItem value="all">
+                  {t("webLyrics.allActiveCount", { count: sources.length })}
+                </SelectItem>
                 {sources.map((src) => (
                   <SelectItem key={src.uuid} value={src.uuid}>
                     {src.name}
@@ -238,14 +241,14 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
           <Button
             type="submit"
             disabled={searching || sources.length === 0 || !isOnline}
-            title={!isOnline ? "Sin conexión a internet" : undefined}
+            title={!isOnline ? t("common.offline") : undefined}
           >
             {searching ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Search className="h-4 w-4" />
             )}
-            Buscar
+            {t("common.search")}
           </Button>
         </form>
 
@@ -254,7 +257,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
           {/* Left: Results */}
           <div className="rounded-xl border border-border/80 bg-muted/20 flex flex-col min-h-0 overflow-hidden">
             <div className="px-3 py-2 border-b border-border/60 flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
-              <span>Resultados</span>
+              <span>{t("webLyrics.resultsHeader")}</span>
               <span className="tabular-nums">{results.length}</span>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
@@ -262,17 +265,17 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
                 <div className="space-y-2 p-1">
                   <div className="flex items-center gap-2 text-[11px] text-muted-foreground px-1">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                    <span>Consultando fuentes API…</span>
+                    <span>{t("webLyrics.searchingMsg")}</span>
                   </div>
                   <ListSkeleton rows={5} />
                 </div>
               ) : results.length === 0 ? (
                 <div className="py-10 px-3 text-center text-xs text-muted-foreground">
                   {sources.length === 0
-                    ? "No hay fuentes API activas. Configura una en Configuración → APIs de Letras Web."
+                    ? t("webLyrics.noSources")
                     : hasSearched
-                      ? "No se encontraron letras para esa búsqueda. Prueba simplificando el título o el artista."
-                      : "Escribe el título de una canción y presiona Buscar."}
+                      ? t("webLyrics.noResults")
+                      : t("webLyrics.initialHint")}
                 </div>
               ) : (
                 results.map((item) => {
@@ -304,7 +307,8 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
                             variant="outline"
                             className="text-[9px] px-1.5 py-0 border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
                           >
-                            <Clock className="h-2.5 w-2.5 mr-0.5" /> Tiempos LRC
+                            <Clock className="h-2.5 w-2.5 mr-0.5" />{" "}
+                            {t("webLyrics.lrcTimingsBadge")}
                           </Badge>
                         )}
                         {durStr && (
@@ -344,7 +348,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      Diapositivas ({previewSlides.length})
+                      {t("webLyrics.slidesTab", { count: previewSlides.length })}
                     </button>
                     <button
                       type="button"
@@ -355,7 +359,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      Texto / LRC
+                      {t("webLyrics.rawTab")}
                     </button>
                   </div>
                 </div>
@@ -364,9 +368,7 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
                   <div className="px-3.5 py-2 border-b border-border/60 bg-emerald-500/5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-[11px]">
                       <Clock className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                      <span>
-                        Aplicar tiempos sincronizados (LRC) como duración automática de cada diapositiva
-                      </span>
+                      <span>{t("webLyrics.applyTimingsLabel")}</span>
                     </div>
                     <Switch checked={applyTimings} onCheckedChange={setApplyTimings} />
                   </div>
@@ -414,8 +416,8 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
               <div className="flex-1 flex items-center justify-center p-6">
                 <EmptyState
                   icon={<Globe className="h-6 w-6" />}
-                  title="Vista previa de letra"
-                  description="Selecciona un resultado de la izquierda para previsualizar las diapositivas y sus tiempos LRC antes de importar."
+                  title={t("webLyrics.emptyPreviewTitle")}
+                  description={t("webLyrics.emptyPreviewDesc")}
                 />
               </div>
             )}
@@ -425,20 +427,18 @@ export const WebLyricsSearchDialog: React.FC<WebLyricsSearchDialogProps> = ({
         <DialogFooter className="flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-border/60">
           <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
             <ShieldAlert className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-            <span>
-              El uso y proyección de letras protegidas es responsabilidad de la iglesia/usuario (ej. licencia CCLI).
-            </span>
+            <span>{t("webLyrics.licenseNotice")}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={handleImportSelected}
               disabled={!selectedResult || previewSlides.length === 0}
             >
               <Download className="h-3.5 w-3.5" />
-              Importar al editor
+              {t("webLyrics.importToEditor")}
             </Button>
           </div>
         </DialogFooter>

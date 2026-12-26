@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { findDuplicateSongGroups, type DuplicateSongGroup } from "@/lib/songImporter";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
@@ -39,6 +40,7 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
   onOpenSong,
   onChanged,
 }) => {
+  const { t } = useT();
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null);
 
   const groups = useMemo<DuplicateSongGroup[]>(
@@ -48,10 +50,9 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
 
   const handleLinkAsVersions = async (group: DuplicateSongGroup) => {
     const ok = await confirmAction({
-      title: `¿Vincular ${group.songs.length} canciones como versiones?`,
-      description:
-        "Ambas canciones se conservarán intactas, pero quedarán agrupadas como versiones distintas de la misma obra para cambiar entre ellas en 1 clic.",
-      confirmLabel: "Vincular como versiones",
+      title: t("songDuplicates.linkConfirmTitle", { count: group.songs.length }),
+      description: t("songDuplicates.linkConfirmDesc"),
+      confirmLabel: t("songDuplicates.linkVersionsBtn"),
     });
     if (!ok) return;
 
@@ -73,7 +74,9 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
           toneId: full.toneId ?? null,
           year: full.year ?? null,
           album: full.album ?? null,
-          versionLabel: full.versionLabel?.trim() || `Versión ${i + 1}`,
+          versionLabel:
+            full.versionLabel?.trim() ||
+            t("songDuplicates.versionFallback", { index: i + 1 }),
           versionGroupUuid: sharedGroupUuid,
           videoUrl: full.videoUrl ?? null,
           notes: full.notes ?? null,
@@ -107,11 +110,11 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
 
       await onChanged();
       notifySuccess(
-        "Versiones vinculadas",
-        `${group.songs.length} canciones quedaron vinculadas como versiones.`
+        t("songDuplicates.linkSuccessTitle"),
+        t("songDuplicates.linkSuccessDesc", { count: group.songs.length })
       );
     } catch (err) {
-      showErrorDialog("No se pudieron vincular las versiones", err);
+      showErrorDialog(t("songDuplicates.linkError"), err);
     } finally {
       setBusyGroupId(null);
     }
@@ -119,10 +122,9 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
 
   const handleTrashDuplicate = async (song: SongSummary) => {
     const ok = await confirmAction({
-      title: `¿Enviar "${song.title}" a la papelera?`,
-      description:
-        "La canción dejará de aparecer en el himnario vigente. El Administrador podrá restaurarla desde la papelera si lo necesita.",
-      confirmLabel: "Enviar a papelera",
+      title: t("songDuplicates.trashConfirmTitle", { title: song.title }),
+      description: t("songDuplicates.trashConfirmDesc"),
+      confirmLabel: t("songDuplicates.trashConfirmBtn"),
       variant: "destructive",
     });
     if (!ok) return;
@@ -131,9 +133,12 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
     try {
       await api.deleteSong(song.uuid);
       await onChanged();
-      notifySuccess("Canción enviada a papelera", `"${song.title}" fue removida de duplicados.`);
+      notifySuccess(
+        t("songDuplicates.trashSuccessTitle"),
+        t("songDuplicates.trashSuccessDesc", { title: song.title })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo eliminar la canción", err);
+      showErrorDialog(t("songDuplicates.trashError"), err);
     } finally {
       setBusyGroupId(null);
     }
@@ -145,16 +150,19 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GitCompareArrows className="h-4 w-4 text-primary" />
-            <span>Detector de canciones duplicadas</span>
+            <span>{t("songDuplicates.title")}</span>
             {groups.length > 0 && (
               <Badge variant="secondary" className="text-[10.5px]">
-                {groups.length} grupo{groups.length === 1 ? "" : "s"}
+                {groups.length === 1
+                  ? t("songDuplicates.groupSingular")
+                  : t("songDuplicates.groupPlural", { count: groups.length })}
               </Badge>
             )}
           </DialogTitle>
           <DialogDescription>
-            Detecta canciones activas con títulos idénticos o muy similares. Puedes vincularlas como{" "}
-            <strong>versiones</strong> o enviar el duplicado a la papelera.
+            {t("songDuplicates.descBefore")}
+            <strong>{t("songDuplicates.descBold")}</strong>
+            {t("songDuplicates.descAfter")}
           </DialogDescription>
         </DialogHeader>
 
@@ -167,8 +175,8 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
               <EmptyState
                 compact
                 icon={<CheckCircle2 className="h-6 w-6 text-emerald-500" />}
-                title="¡Himnario limpio!"
-                description="No se detectaron canciones duplicadas ni títulos casi idénticos sin vincular."
+                title={t("songDuplicates.emptyTitle")}
+                description={t("songDuplicates.emptyDesc")}
               />
             </div>
           ) : (
@@ -186,11 +194,11 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
                         className="text-[10px]"
                       >
                         {group.reason === "exact"
-                          ? "Título idéntico"
-                          : `Muy similar (${group.similarityPct}%)`}
+                          ? t("songDuplicates.exactMatch")
+                          : t("songDuplicates.similarMatch", { pct: group.similarityPct })}
                       </Badge>
                       <span className="text-[11px] text-muted-foreground">
-                        {group.songs.length} coincidencias
+                        {t("songDuplicates.matchesCount", { count: group.songs.length })}
                       </span>
                     </div>
                     <Button
@@ -206,7 +214,7 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
                       ) : (
                         <GitBranch className="h-3 w-3" />
                       )}
-                      Vincular como versiones
+                      {t("songDuplicates.linkVersionsBtn")}
                     </Button>
                   </div>
 
@@ -228,9 +236,11 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
                           <div className="text-[11px] text-muted-foreground truncate">
                             {[
                               song.songTypeName,
-                              song.toneName ? `Tono ${song.toneName}` : null,
+                              song.toneName
+                                ? t("songDuplicates.toneLabel", { tone: song.toneName })
+                                : null,
                               song.sourceSubtitle,
-                              `${song.views} proyecciones`,
+                              t("songDuplicates.viewsCount", { count: song.views }),
                             ]
                               .filter(Boolean)
                               .join(" • ")}
@@ -248,14 +258,14 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
                             }}
                           >
                             <ExternalLink className="h-3 w-3" />
-                            Abrir
+                            {t("common.open")}
                           </Button>
                           <Button
                             type="button"
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            title="Enviar duplicado a papelera"
+                            title={t("songDuplicates.trashTooltip")}
                             disabled={busyGroupId === song.uuid}
                             onClick={() => void handleTrashDuplicate(song)}
                           >
@@ -273,7 +283,7 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
 
         <DialogFooter>
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Cerrar
+            {t("common.close")}
           </Button>
         </DialogFooter>
       </DialogContent>

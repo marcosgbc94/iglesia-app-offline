@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useT } from "@/i18n";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
 import { CrossfadeLoopVideo } from "@/features/projector/ProjectionCanvas";
@@ -21,6 +22,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
   clock,
   compact = false,
 }) => {
+  const { t } = useT();
   const {
     currentSlide,
     nextSlide,
@@ -145,10 +147,10 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                 style={{ color: style.accentColor }}
               >
                 {isAlertLive
-                  ? "Alerta en pantalla"
+                  ? t("stageCanvas.alertOnScreen")
                   : isBibleLive
-                    ? "Lectura bíblica en pantalla"
-                    : songTitle || currentSlide?.title || "En espera"}
+                    ? t("stageCanvas.bibleOnScreen")
+                    : songTitle || currentSlide?.title || t("stageCanvas.standby")}
               </span>
               {style.showStageTone && transposedTone && (
                 <span
@@ -160,7 +162,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                     color: style.accentColor,
                   }}
                 >
-                  Tono: {transposedTone}
+                  {t("common.keyPrefix", { tone: transposedTone })}
                   {transposeSemitones !== 0
                     ? ` (${transposeSemitones > 0 ? "+" : ""}${transposeSemitones})`
                     : ""}
@@ -209,13 +211,13 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                   className={`font-semibold ${compact ? "text-xs" : "text-2xl"}`}
                   style={{ color: style.accentColor }}
                 >
-                  {isAlertLive ? "Alerta en proyección" : "Lectura bíblica en proyección"}
+                  {isAlertLive ? t("stageCanvas.alertInProjection") : t("stageCanvas.bibleInProjection")}
                 </div>
                 <div
                   className={compact ? "text-[10.5px]" : "text-base"}
                   style={{ color: style.textColor, opacity: 0.6 }}
                 >
-                  El retorno de escenario muestra únicamente canciones del Himnario
+                  {t("stageCanvas.stageOnlyHymnalHint")}
                 </div>
               </div>
             ) : currentSlide ? (
@@ -248,7 +250,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                 className={`text-center ${compact ? "text-xs" : "text-2xl"}`}
                 style={{ color: style.textColor, opacity: 0.5 }}
               >
-                Esperando canción del Himnario...
+                {t("stageCanvas.waitingForSong")}
               </div>
             )}
           </div>
@@ -267,7 +269,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                     className={`uppercase tracking-wider ${compact ? "text-[9px]" : "text-xs"}`}
                     style={{ color: style.textColor, opacity: 0.55 }}
                   >
-                    Siguiente {!isNonHymnalLive && nextSlide?.section ? `— ${nextSlide.section}` : ""}
+                    {t("stageCanvas.nextLabel")}{!isNonHymnalLive && nextSlide?.section ? ` — ${nextSlide.section}` : ""}
                   </div>
                 ) : (
                   <div />
@@ -280,7 +282,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                       }`}
                       style={{ color: style.accentColor }}
                     >
-                      <span className="opacity-75 uppercase tracking-wider">Próximo:</span>
+                      <span className="opacity-75 uppercase tracking-wider">{t("stageCanvas.upNextPrefix")}</span>
                       <span className="font-semibold truncate">{payload.nextSetlistItem.title}</span>
                       {payload.nextSetlistItem.tone && (
                         <span className="font-mono font-bold shrink-0">
@@ -304,7 +306,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                   className="whitespace-pre-line break-words line-clamp-2"
                   style={{ color: style.textColor, opacity: 0.72, fontSize: `${nextFontPx}px` }}
                 >
-                  {!isNonHymnalLive && nextSlide ? nextSlide.text : "Fin de la presentación"}
+                  {!isNonHymnalLive && nextSlide ? nextSlide.text : t("stageCanvas.endOfPresentation")}
                 </div>
               )}
             </div>
@@ -324,7 +326,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
               compact ? "px-1.5 py-0.5 text-[8px]" : "px-2.5 py-1 text-xs"
             }`}
           >
-            Cabina
+            {t("stageCanvas.boothBadge")}
           </span>
           <p
             className={`font-bold leading-snug break-words flex-1 ${

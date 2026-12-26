@@ -9,6 +9,7 @@ import {
   Church,
   Clock,
   Copy,
+  Download,
   Eye,
   EyeOff,
   FolderOpen,
@@ -38,13 +39,19 @@ import {
   Users,
 } from "lucide-react";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
-import { readTextFile } from "@tauri-apps/plugin-fs";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
+import {
+  getChurchDefaultLocale,
+  setChurchDefaultLocale,
+  useT,
+} from "@/i18n";
 import { buildQrSvgDataUrl } from "@/lib/qrSvg";
-import { formatBytes, formatLocalDateTimeEs } from "@/lib/utils";
+import { formatBytes, formatLocalDateTime } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
+import { runWithLoading } from "@/stores/useLoadingStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import {
   ACCENT_PALETTES,
@@ -136,6 +143,18 @@ type SettingsSectionId =
   | "backups";
 
 export const SettingsWorkspace: React.FC = () => {
+  const {
+    t,
+    locale,
+    setLocale,
+    availableLocales,
+    importLocaleJson,
+    removeCustomLocale,
+    getTemplateJson,
+  } = useT();
+  const [churchDefaultLocale, setChurchDefaultLocaleState] = useState<string>(() =>
+    getChurchDefaultLocale()
+  );
   const { activeUser, church, setChurch, setSession } = useAppStore();
   const { preferences, setPreferences, slideTransition, setSlideTransition } = useProjectionStore();
   const {
@@ -211,6 +230,8 @@ export const SettingsWorkspace: React.FC = () => {
   const [churchPassInput, setChurchPassInput] = useState("");
   const [churchPassConfirm, setChurchPassConfirm] = useState("");
   const [includeMediaInBackup, setIncludeMediaInBackup] = useState(false);
+  const [pkgIncludeAlerts, setPkgIncludeAlerts] = useState(true);
+  const [pkgIncludeSetlists, setPkgIncludeSetlists] = useState(true);
   const [autoBackupStatus, setAutoBackupStatus] = useState<AutoBackupStatus | null>(null);
   const [runningAutoBackup, setRunningAutoBackup] = useState(false);
   const [batchImportOpen, setBatchImportOpen] = useState(false);
@@ -342,11 +363,11 @@ export const SettingsWorkspace: React.FC = () => {
       setGeneratedRecoveryCode(code);
       setRegenAdminPass("");
       notifySuccess(
-        "Nueva clave de recuperación generada",
-        "Guárdala en un lugar seguro. La clave anterior quedó invalidada."
+        t("settingsExtra.regenSuccessTitle"),
+        t("settingsExtra.regenSuccessDesc")
       );
     } catch (err) {
-      showErrorDialog("No se pudo regenerar la clave", err);
+      showErrorDialog(t("settingsExtra.regenError"), err);
     } finally {
       setRegeneratingRecovery(false);
     }
@@ -368,8 +389,8 @@ export const SettingsWorkspace: React.FC = () => {
     e.preventDefault();
     if (!factoryAdminPass || !factoryRecoveryCode.trim()) {
       showErrorDialog(
-        "Campos obligatorios",
-        "Ingresa la contraseña de administrador y la clave secreta de recuperación."
+        t("settingsExtra.factoryRequiredTitle"),
+        t("settingsExtra.factoryRequiredDesc")
       );
       return;
     }
@@ -389,7 +410,7 @@ export const SettingsWorkspace: React.FC = () => {
       setSession(null, null);
       window.location.reload();
     } catch (err) {
-      showErrorDialog("No se pudo restaurar el sistema", err);
+      showErrorDialog(t("settingsExtra.factoryResetError"), err);
     } finally {
       setResettingFactory(false);
     }
@@ -430,67 +451,67 @@ export const SettingsWorkspace: React.FC = () => {
   }[] = [
     {
       id: "appearance",
-      label: "Apariencia y Tema",
-      description: "Énfasis y barra reproductor",
+      label: t("settings.appearance"),
+      description: t("settingsExtra.appearanceDesc"),
       icon: <Palette className="h-4 w-4 shrink-0" />,
     },
     {
       id: "shortcuts",
-      label: "Atajos de Teclado",
-      description: "Teclas rápidas por usuario",
+      label: t("settings.shortcuts"),
+      description: t("settingsExtra.shortcutsDesc"),
       icon: <Keyboard className="h-4 w-4 shrink-0" />,
     },
     {
       id: "monitors",
-      label: "Monitores y Seguridad",
-      description: "Pantallas y auto-bloqueo",
+      label: t("settingsExtra.monitorsTitle"),
+      description: t("settingsExtra.monitorsDesc"),
       icon: <Monitor className="h-4 w-4 shrink-0" />,
     },
     {
       id: "media",
-      label: "Biblioteca Multimedia",
-      description: "Audio y video en disco",
+      label: t("settingsExtra.mediaTitle"),
+      description: t("settingsExtra.mediaDesc"),
       icon: <HardDrive className="h-4 w-4 shrink-0" />,
     },
     {
       id: "church",
-      label: "Mi Iglesia",
-      description: "Datos e ingreso común",
+      label: t("settings.church"),
+      description: t("settingsExtra.churchDesc"),
       icon: <Church className="h-4 w-4 shrink-0" />,
       adminOnly: true,
     },
     {
       id: "users",
-      label: "Usuarios",
-      description: "Cuentas locales y roles",
+      label: t("settings.users"),
+      description: t("settingsExtra.usersDesc"),
       icon: <Users className="h-4 w-4 shrink-0" />,
       adminOnly: true,
     },
     {
       id: "parameters",
-      label: "Parámetros",
-      description: "Variables y valores por defecto",
+      label: t("settingsExtra.parametersTitle"),
+      description: t("settingsExtra.parametersDesc"),
       icon: <SlidersHorizontal className="h-4 w-4 shrink-0" />,
       adminOnly: true,
     },
     {
       id: "lyrics_apis",
-      label: "APIs de Letras Web",
-      description: "Fuentes HTTP y tiempos LRC",
+      label: t("settings.lyricsApis"),
+      description: t("settingsExtra.lyricsApisDesc"),
       icon: <Globe className="h-4 w-4 shrink-0" />,
       adminOnly: true,
     },
     {
       id: "bibles",
-      label: "Biblias Locales JSON",
-      description: "Importar y activar versiones",
+      label: t("settings.bibles"),
+      description: t("settingsExtra.biblesDesc"),
       icon: <BookOpen className="h-4 w-4 shrink-0" />,
       adminOnly: true,
     },
     {
       id: "backups",
-      label: "Respaldos y Migración",
-      description: "Exportar .zip e importar",
+      label: t("settings.backups"),
+      description: t("settingsExtra.backupsDesc"),
       icon: <Archive className="h-4 w-4 shrink-0" />,
       adminOnly: true,
     },
@@ -515,7 +536,7 @@ export const SettingsWorkspace: React.FC = () => {
       setBreadcrumbSubLabel({ tab: "settings", label: current.label });
     }
     return () => setBreadcrumbSubLabel(null);
-  }, [activeSection, setBreadcrumbSubLabel]);
+  }, [activeSection, setBreadcrumbSubLabel, locale]);
 
   const handleOpenImportBibleModal = () => {
     setImportBibleName("");
@@ -529,7 +550,7 @@ export const SettingsWorkspace: React.FC = () => {
   const handlePickBibleJsonFile = async () => {
     const file = await openFileDialog({
       multiple: false,
-      filters: [{ name: "Biblia JSON", extensions: ["json"] }],
+      filters: [{ name: t("settingsBibles.bibleJsonFilter"), extensions: ["json"] }],
     });
     if (typeof file === "string") {
       setImportBibleFilePath(file);
@@ -559,14 +580,17 @@ export const SettingsWorkspace: React.FC = () => {
   const handleExportBackup = async () => {
     const out = await saveFileDialog({
       defaultPath: `himnario-respaldo-${new Date().toISOString().slice(0, 10)}.zip`,
-      filters: [{ name: "Respaldo ZIP", extensions: ["zip"] }],
+      filters: [{ name: t("settingsBackups.zipFilter"), extensions: ["zip"] }],
     });
     if (typeof out === "string") {
       try {
         const bytes = await api.exportBackup(out, includeMediaInBackup);
-        notifySuccess("Respaldo exportado", `Archivo generado (${formatBytes(bytes)}).`);
+        notifySuccess(
+          t("settingsBackups.exportedTitle"),
+          t("settingsBackups.exportedDesc", { size: formatBytes(bytes) })
+        );
       } catch (err) {
-        showErrorDialog("Error al exportar respaldo", err);
+        showErrorDialog(t("settingsBackups.exportError"), err);
       }
     }
   };
@@ -574,24 +598,91 @@ export const SettingsWorkspace: React.FC = () => {
   const handleImportBackup = async () => {
     const file = await openFileDialog({
       multiple: false,
-      filters: [{ name: "Respaldo", extensions: ["zip", "sqlite"] }],
+      filters: [{ name: t("settingsBackups.backupFilter"), extensions: ["zip", "sqlite"] }],
     });
     if (typeof file === "string") {
       const ok = await confirmAction({
-        title: "¿Importar respaldo local?",
-        description: "Esto reemplazará la base de datos local actual con el respaldo seleccionado.",
-        confirmLabel: "Importar respaldo",
+        title: t("settingsBackups.importConfirmTitle"),
+        description: t("settingsBackups.importConfirmDesc"),
+        confirmLabel: t("settingsBackups.importConfirmBtn"),
         variant: "destructive",
       });
       if (!ok) return;
       try {
         await api.importBackup(file);
         notifySuccess(
-          "Respaldo importado",
-          "Reinicia la aplicación para recargar la base de datos restaurada."
+          t("settingsBackups.importedTitle"),
+          t("settingsBackups.importedDesc")
         );
       } catch (err) {
-        showErrorDialog("Error al importar respaldo", err);
+        showErrorDialog(t("settingsBackups.importError"), err);
+      }
+    }
+  };
+
+  const handleExportContentPackage = async () => {
+    const out = await saveFileDialog({
+      defaultPath: `himnario-contenido-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: t("settingsBackups.contentPkgFilter"), extensions: ["json"] }],
+    });
+    if (typeof out === "string") {
+      try {
+        const res = await runWithLoading(
+          t("settingsBackups.contentPkgExportingTitle"),
+          () =>
+            api.exportContentPackage(out, {
+              includeAlerts: pkgIncludeAlerts,
+              includeSetlists: pkgIncludeSetlists,
+            }),
+          t("settingsBackups.contentPkgExportingDesc")
+        );
+        notifySuccess(
+          t("settingsBackups.contentPkgExportedTitle"),
+          t("settingsBackups.contentPkgExportedDesc", {
+            songs: res.songs,
+            authors: res.authors,
+            alerts: res.alerts,
+            setlists: res.setlists,
+            size: formatBytes(res.bytes),
+          })
+        );
+      } catch (err) {
+        showErrorDialog(t("settingsBackups.contentPkgExportError"), err);
+      }
+    }
+  };
+
+  const handleImportContentPackage = async () => {
+    const file = await openFileDialog({
+      multiple: false,
+      filters: [{ name: t("settingsBackups.contentPkgFilter"), extensions: ["json"] }],
+    });
+    if (typeof file === "string") {
+      const ok = await confirmAction({
+        title: t("settingsBackups.contentPkgImportConfirmTitle"),
+        description: t("settingsBackups.contentPkgImportConfirmDesc"),
+        confirmLabel: t("settingsBackups.contentPkgImportConfirmBtn"),
+      });
+      if (!ok) return;
+      try {
+        const res = await runWithLoading(
+          t("settingsBackups.contentPkgImportingTitle"),
+          () => api.importContentPackage(file),
+          t("settingsBackups.contentPkgImportingDesc")
+        );
+        notifySuccess(
+          t("settingsBackups.contentPkgImportedTitle"),
+          t("settingsBackups.contentPkgImportedDesc", {
+            songs: res.songsImported,
+            skipped: res.songsSkipped,
+            authors: res.authorsImported,
+            alerts: res.alertsImported,
+            setlists: res.setlistsImported,
+          })
+        );
+        await reloadAll();
+      } catch (err) {
+        showErrorDialog(t("settingsBackups.contentPkgImportError"), err);
       }
     }
   };
@@ -599,21 +690,24 @@ export const SettingsWorkspace: React.FC = () => {
   const handleImportMigrationJson = async () => {
     const file = await openFileDialog({
       multiple: false,
-      filters: [{ name: "Paquete JSON iglesia-app-online", extensions: ["json"] }],
+      filters: [{ name: t("settingsBackups.migrationFilter"), extensions: ["json"] }],
     });
     if (typeof file === "string") {
       const ok = await confirmAction({
-        title: "¿Importar paquete de migración?",
-        description: "Se importarán las canciones del archivo JSON en la base de datos local.",
-        confirmLabel: "Importar",
+        title: t("settingsBackups.migrationConfirmTitle"),
+        description: t("settingsBackups.migrationConfirmDesc"),
+        confirmLabel: t("common.import"),
       });
       if (!ok) return;
       try {
         const raw = await readTextFile(file);
         const count = await api.importMigrationPackage(raw);
-        notifySuccess("Migración completada", `Se importaron ${count} canciones correctamente.`);
+        notifySuccess(
+          t("settingsBackups.migrationSuccessTitle"),
+          t("settingsBackups.migrationSuccessDesc", { count })
+        );
       } catch (err) {
-        showErrorDialog("Error al importar migración", err);
+        showErrorDialog(t("settingsBackups.migrationError"), err);
       }
     }
   };
@@ -623,8 +717,8 @@ export const SettingsWorkspace: React.FC = () => {
       <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={<Settings className="h-5 w-5" />}
-        title="Configuración del Sistema"
-        subtitle="Personaliza apariencia, pantallas, biblioteca local, perfiles, Biblias y respaldos"
+        title={t("settings.title")}
+        subtitle={t("settings.subtitle")}
       />
 
       {/* Two-column layout: Active Section Content on Left (1fr) + Section Menu on Right (260px) */}
@@ -636,17 +730,16 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Palette className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Apariencia y Tema</h2>
+                  <h2 className="text-sm font-bold">{t("settings.appearance")}</h2>
                 </div>
                 <Button
                   size="sm"
                   variant="outlinePrimary"
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: "¿Restaurar apariencia predeterminada?",
-                      description:
-                        "Se restablecerán el color de énfasis (Santuario), el estilo y opciones de la barra inferior, la ventana y la transición entre diapositivas a sus valores iniciales.",
-                      confirmLabel: "Restaurar",
+                      title: t("settingsAppearance.restoreConfirmTitle"),
+                      description: t("settingsAppearance.restoreConfirmDesc"),
+                      confirmLabel: t("settingsAppearance.restoreConfirmBtn"),
                     });
                     if (!ok) return;
                     setAccentPalette("blue");
@@ -668,26 +761,175 @@ export const SettingsWorkspace: React.FC = () => {
                     setPreferences(next);
                     await api.savePreferences(next, false).catch(() => {});
                     notifySuccess(
-                      "Apariencia restaurada",
-                      "Todos los ajustes visuales volvieron a sus valores predeterminados."
+                      t("settingsAppearance.restoredTitle"),
+                      t("settingsAppearance.restoredDesc")
                     );
                   }}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" /> Restaurar predeterminados
+                  <RotateCcw className="h-3.5 w-3.5" /> {t("settings.restoreDefaults")}
                 </Button>
               </div>
 
               <div className="p-5 space-y-6 flex-1 min-h-0 overflow-y-auto">
+                {/* 0. INTERFACE LANGUAGE (JSON-based i18n) */}
+                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div>
+                      <h3 className="text-xs font-semibold flex items-center gap-2">
+                        <Globe className="h-3.5 w-3.5 text-primary" />
+                        <span>{t("settings.languageSectionTitle")}</span>
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {t("settings.languageSectionDesc")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        onClick={async () => {
+                          try {
+                            const outPath = await saveFileDialog({
+                              defaultPath: `himnario-idioma-${locale}.json`,
+                              filters: [{ name: t("settingsAppearance.langJsonFilter"), extensions: ["json"] }],
+                            });
+                            if (typeof outPath !== "string" || !outPath) return;
+                            await writeTextFile(outPath, getTemplateJson(locale));
+                            notifySuccess(
+                              t("settingsAppearance.templateExportedTitle"),
+                              t("settingsAppearance.templateExportedDesc")
+                            );
+                          } catch (err) {
+                            showErrorDialog(t("settingsAppearance.templateExportError"), err);
+                          }
+                        }}
+                      >
+                        <Download className="h-3 w-3" /> {t("settings.exportLanguageJson")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outlinePrimary"
+                        className="h-7 text-[11px]"
+                        onClick={async () => {
+                          try {
+                            const selected = await openFileDialog({
+                              multiple: false,
+                              filters: [{ name: t("settingsAppearance.langJsonFilter"), extensions: ["json"] }],
+                            });
+                            if (typeof selected !== "string" || !selected) return;
+                            const raw = await readTextFile(selected);
+                            const { meta, keyCount } = importLocaleJson(raw, activeUser?.uuid);
+                            notifySuccess(
+                              t("settings.languageImported"),
+                              t("settings.languageImportedDesc", {
+                                name: meta.nativeName,
+                                count: keyCount,
+                              })
+                            );
+                          } catch (err) {
+                            showErrorDialog(t("settingsAppearance.langImportError"), err);
+                          }
+                        }}
+                      >
+                        <Upload className="h-3 w-3" /> {t("settings.importLanguageJson")}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">{t("settings.languageLabel")}</Label>
+                      <div className="flex items-center gap-1.5">
+                        <Select
+                          value={locale}
+                          onValueChange={(val) => {
+                            setLocale(val, activeUser?.uuid);
+                            const chosen = availableLocales.find((l) => l.code === val);
+                            notifySuccess(
+                              t("settings.languageChanged"),
+                              t("settings.languageChangedDesc", {
+                                name: chosen?.nativeName ?? val,
+                              })
+                            );
+                          }}
+                        >
+                          <SelectTrigger className="h-8 text-xs flex-1">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableLocales.map((loc) => (
+                              <SelectItem key={loc.code} value={loc.code} className="text-xs">
+                                {loc.nativeName} ({loc.code.toUpperCase()})
+                                {!loc.isBuiltin ? t("settingsAppearance.customLocaleTag") : ""}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {!availableLocales.find((l) => l.code === locale)?.isBuiltin && (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-destructive shrink-0"
+                            title={t("settingsAppearance.deleteCustomLocaleTitle")}
+                            onClick={() => {
+                              removeCustomLocale(locale, activeUser?.uuid);
+                              notifySuccess(
+                                t("settingsAppearance.langDeletedTitle"),
+                                t("settingsAppearance.langDeletedDesc")
+                              );
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAdmin && (
+                      <div className="space-y-1">
+                        <Label className="text-[11px]">
+                          {t("settings.churchDefaultLanguage")}
+                        </Label>
+                        <Select
+                          value={churchDefaultLocale}
+                          onValueChange={(val) => {
+                            setChurchDefaultLocale(val);
+                            setChurchDefaultLocaleState(val);
+                            notifySuccess(
+                              t("settingsAppearance.churchDefaultLangTitle"),
+                              t("settingsAppearance.churchDefaultLangDesc")
+                            );
+                          }}
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableLocales.map((loc) => (
+                              <SelectItem key={loc.code} value={loc.code} className="text-xs">
+                                {loc.nativeName} ({loc.code.toUpperCase()})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                </section>
                 {/* 1. Accent Color */}
                 <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <h3 className="text-xs font-semibold flex items-center gap-2">
                         <Palette className="h-3.5 w-3.5 text-primary" />
-                        <span>Color de Énfasis de la Interfaz</span>
+                        <span>{t("settingsAppearance.accentTitle")}</span>
                       </h3>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Define el acento principal de botones, switches, indicadores y selecciones activas.
+                        {t("settingsAppearance.accentDesc")}
                       </p>
                     </div>
                   </div>
@@ -695,11 +937,12 @@ export const SettingsWorkspace: React.FC = () => {
                   {/* Solid accents */}
                   <div className="space-y-2">
                     <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Sólidos
+                      {t("settingsAppearance.solidsHeading")}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {ACCENT_PALETTES.filter((p) => p.category === "solid").map((palette) => {
                         const active = accentPalette === palette.id;
+                        const label = t(palette.labelKey);
                         return (
                           <button
                             key={palette.id}
@@ -710,7 +953,10 @@ export const SettingsWorkspace: React.FC = () => {
                               if (activeUser?.isChurchAccount) {
                                 saveChurchDefaultAccentPalette(palette.id);
                               }
-                              notifySuccess("Tema actualizado", `Color de énfasis cambiado a ${palette.label}.`);
+                              notifySuccess(
+                                t("settingsAppearance.themeUpdatedTitle"),
+                                t("settingsAppearance.accentChangedDesc", { name: label })
+                              );
                             }}
                             className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
                               active
@@ -723,7 +969,7 @@ export const SettingsWorkspace: React.FC = () => {
                                 className="h-4 w-4 rounded-full shrink-0 ring-1 ring-black/15 dark:ring-white/20 shadow-inner"
                                 style={{ backgroundColor: palette.swatchHex }}
                               />
-                              <span className="truncate">{palette.label}</span>
+                              <span className="truncate">{label}</span>
                             </span>
                             {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                           </button>
@@ -735,11 +981,12 @@ export const SettingsWorkspace: React.FC = () => {
                   {/* Gradient accents */}
                   <div className="space-y-2">
                     <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Degradados
+                      {t("settingsAppearance.gradientsHeading")}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {ACCENT_PALETTES.filter((p) => p.category === "gradient").map((palette) => {
                         const active = accentPalette === palette.id;
+                        const label = t(palette.labelKey);
                         return (
                           <button
                             key={palette.id}
@@ -751,8 +998,8 @@ export const SettingsWorkspace: React.FC = () => {
                                 saveChurchDefaultAccentPalette(palette.id);
                               }
                               notifySuccess(
-                                "Tema actualizado",
-                                `Énfasis degradado cambiado a ${palette.label}.`
+                                t("settingsAppearance.themeUpdatedTitle"),
+                                t("settingsAppearance.accentGradientChangedDesc", { name: label })
                               );
                             }}
                             className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
@@ -766,7 +1013,7 @@ export const SettingsWorkspace: React.FC = () => {
                                 className="h-4 w-7 rounded-md shrink-0 ring-1 ring-black/15 dark:ring-white/20 shadow-inner"
                                 style={{ backgroundImage: palette.gradientCss }}
                               />
-                              <span className="truncate">{palette.label}</span>
+                              <span className="truncate">{label}</span>
                             </span>
                             {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                           </button>
@@ -781,21 +1028,22 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Sparkles className="h-3.5 w-3.5 text-primary" />
-                      <span>Barra Inferior (Reproductor en Vivo)</span>
+                      <span>{t("settingsAppearance.liveBarTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Elige un tema clásico o un degradado en CSS puro (sin consumo extra de recursos).
+                      {t("settingsAppearance.liveBarDesc")}
                     </p>
                   </div>
 
                   {/* Classic themes */}
                   <div className="space-y-2">
                     <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Clásicos
+                      {t("settingsAppearance.classicsHeading")}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {LIVE_BAR_STYLES.filter((s) => s.category === "classic").map((style) => {
                         const active = (preferences.liveBarStyle || "blue_glass") === style.id;
+                        const label = t(style.labelKey);
                         return (
                           <button
                             key={style.id}
@@ -804,7 +1052,10 @@ export const SettingsWorkspace: React.FC = () => {
                               const next = { ...preferences, liveBarStyle: style.id };
                               setPreferences(next);
                               await api.savePreferences(next, false).catch(() => {});
-                              notifySuccess("Barra inferior actualizada", `Tema cambiado a ${style.label}.`);
+                              notifySuccess(
+                                t("settingsAppearance.liveBarUpdatedTitle"),
+                                t("settingsAppearance.liveBarThemeChangedDesc", { name: label })
+                              );
                             }}
                             className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
                               active
@@ -816,7 +1067,7 @@ export const SettingsWorkspace: React.FC = () => {
                               <span
                                 className={`h-4 w-7 rounded-md shrink-0 ring-1 ring-black/15 dark:ring-white/20 ${style.swatchClass}`}
                               />
-                              <span className="truncate">{style.label}</span>
+                              <span className="truncate">{label}</span>
                             </span>
                             {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                           </button>
@@ -828,11 +1079,12 @@ export const SettingsWorkspace: React.FC = () => {
                   {/* Gradient themes */}
                   <div className="space-y-2">
                     <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Degradados
+                      {t("settingsAppearance.gradientsHeading")}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {LIVE_BAR_STYLES.filter((s) => s.category === "gradient").map((style) => {
                         const active = (preferences.liveBarStyle || "blue_glass") === style.id;
+                        const label = t(style.labelKey);
                         return (
                           <button
                             key={style.id}
@@ -841,7 +1093,10 @@ export const SettingsWorkspace: React.FC = () => {
                               const next = { ...preferences, liveBarStyle: style.id };
                               setPreferences(next);
                               await api.savePreferences(next, false).catch(() => {});
-                              notifySuccess("Barra inferior actualizada", `Degradado cambiado a ${style.label}.`);
+                              notifySuccess(
+                                t("settingsAppearance.liveBarUpdatedTitle"),
+                                t("settingsAppearance.liveBarGradientChangedDesc", { name: label })
+                              );
                             }}
                             className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium border transition-all text-left ${
                               active
@@ -853,7 +1108,7 @@ export const SettingsWorkspace: React.FC = () => {
                               <span
                                 className={`h-4 w-7 rounded-md shrink-0 ring-1 ring-black/15 dark:ring-white/20 ${style.swatchClass}`}
                               />
-                              <span className="truncate">{style.label}</span>
+                              <span className="truncate">{label}</span>
                             </span>
                             {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                           </button>
@@ -866,9 +1121,9 @@ export const SettingsWorkspace: React.FC = () => {
                   <div className="rounded-xl border border-border/70 bg-background/70 divide-y divide-border/60 overflow-hidden">
                     <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium">Efecto cristal (Glass)</div>
+                        <div className="text-xs font-medium">{t("settingsAppearance.glassTitle")}</div>
                         <p className="text-[11px] text-muted-foreground">
-                          Aplica translucidez, desenfoque y brillo superior en la barra reproductora.
+                          {t("settingsAppearance.glassDesc")}
                         </p>
                       </div>
                       <Switch
@@ -881,9 +1136,9 @@ export const SettingsWorkspace: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium">Estilo Dock flotante</div>
+                        <div className="text-xs font-medium">{t("settingsAppearance.dockTitle")}</div>
                         <p className="text-[11px] text-muted-foreground">
-                          Muestra la barra más angosta, redondeada y flotando centrada en la parte inferior.
+                          {t("settingsAppearance.dockDesc")}
                         </p>
                       </div>
                       <Switch
@@ -902,18 +1157,18 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
-                      <span>Ventana y Rendimiento Visual</span>
+                      <span>{t("settingsAppearance.perfTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Ajusta la superficie de navegación y los efectos visuales en tarjetas.
+                      {t("settingsAppearance.perfDesc")}
                     </p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background/70 divide-y divide-border/60 overflow-hidden">
                     <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium">Barra superior y menú lateral con fondo sólido</div>
+                        <div className="text-xs font-medium">{t("settingsAppearance.navSolidTitle")}</div>
                         <p className="text-[11px] text-muted-foreground">
-                          Mantiene la navegación con su fondo diferenciado; al desactivarlo se integra al fondo general.
+                          {t("settingsAppearance.navSolidDesc")}
                         </p>
                       </div>
                       <Switch
@@ -926,9 +1181,9 @@ export const SettingsWorkspace: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium">Degradados y brillos en tarjetas</div>
+                        <div className="text-xs font-medium">{t("settingsAppearance.cardGradientsTitle")}</div>
                         <p className="text-[11px] text-muted-foreground">
-                          Fondos degradados suaves y brillos en tarjetas. Desactívalo en equipos con pocos recursos gráficos.
+                          {t("settingsAppearance.cardGradientsDesc")}
                         </p>
                       </div>
                       <Switch
@@ -944,9 +1199,9 @@ export const SettingsWorkspace: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
                       <div className="min-w-0">
-                        <div className="text-xs font-medium">Modo ambiente (resplandor) en visor interno</div>
+                        <div className="text-xs font-medium">{t("settingsAppearance.ambientGlowTitle")}</div>
                         <p className="text-[11px] text-muted-foreground">
-                          Proyecta un resplandor suave detrás del visor local usando el color o fondo activo del módulo (estilo YouTube).
+                          {t("settingsAppearance.ambientGlowDesc")}
                         </p>
                       </div>
                       <Switch
@@ -965,22 +1220,26 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Monitor className="h-3.5 w-3.5 text-primary" />
-                      <span>Transición entre Diapositivas (Visor Externo)</span>
+                      <span>{t("settingsAppearance.transitionsTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Efecto visual al cambiar de diapositiva, versículo o alerta en proyección.
+                      {t("settingsAppearance.transitionsDesc")}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                     {SLIDE_TRANSITION_OPTIONS.map((opt) => {
                       const active = slideTransition === opt.id;
+                      const label = t(opt.labelKey);
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => {
                             setSlideTransition(opt.id);
-                            notifySuccess("Transición actualizada", `Modo: ${opt.label}`);
+                            notifySuccess(
+                              t("settingsAppearance.transitionUpdatedTitle"),
+                              t("settingsAppearance.transitionModeDesc", { name: label })
+                            );
                           }}
                           className={`rounded-xl px-3 py-2.5 text-left border transition-all ${
                             active
@@ -989,11 +1248,11 @@ export const SettingsWorkspace: React.FC = () => {
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-foreground">{opt.label}</span>
+                            <span className="text-xs font-semibold text-foreground">{label}</span>
                             {active && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                           </div>
                           <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-snug">
-                            {opt.description}
+                            {t(opt.descriptionKey)}
                           </p>
                         </button>
                       );
@@ -1009,8 +1268,8 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Keyboard className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Atajos de Teclado</h2>
-                  <Badge variant="outline">Por usuario</Badge>
+                  <h2 className="text-sm font-bold">{t("settings.shortcuts")}</h2>
+                  <Badge variant="outline">{t("settingsShortcuts.perUserBadge")}</Badge>
                 </div>
                 <Button
                   size="sm"
@@ -1018,38 +1277,45 @@ export const SettingsWorkspace: React.FC = () => {
                   disabled={savingShortcuts}
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: "¿Restablecer atajos predeterminados?",
-                      description:
-                        "Todas tus teclas rápidas volverán a la configuración inicial recomendada.",
-                      confirmLabel: "Restablecer",
+                      title: t("settingsShortcuts.resetConfirmTitle"),
+                      description: t("settingsShortcuts.resetConfirmDesc"),
+                      confirmLabel: t("settingsShortcuts.resetConfirmBtn"),
                     });
                     if (!ok) return;
                     setSavingShortcuts(true);
                     try {
                       await resetShortcutsToDefaults();
                       setDraftShortcuts({ ...DEFAULT_SHORTCUTS });
-                      notifySuccess("Atajos restablecidos", "Se restauraron las teclas predeterminadas.");
+                      notifySuccess(
+                        t("settingsShortcuts.resetSuccessTitle"),
+                        t("settingsShortcuts.resetSuccessDesc")
+                      );
                     } catch (err) {
-                      showErrorDialog("Error al restablecer atajos", err);
+                      showErrorDialog(t("settingsShortcuts.resetError"), err);
                     } finally {
                       setSavingShortcuts(false);
                     }
                   }}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" /> Restablecer predeterminados
+                  <RotateCcw className="h-3.5 w-3.5" /> {t("settingsShortcuts.resetDefaultsBtn")}
                 </Button>
               </div>
 
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
                 <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3 text-muted-foreground leading-relaxed">
-                  Haz clic en cualquier combinación y presiona la tecla o atajo que deseas asignar (por
-                  ejemplo <ShortcutKbd combo="B" className="mx-0.5 align-middle" /> o{" "}
-                  <ShortcutKbd combo="Mod+K" className="mx-0.5 align-middle" />). Los cambios se
-                  reflejan inmediatamente en los tooltips y cajas de búsqueda.
+                  {t("settingsShortcuts.instructionsPrefix")}
+                  <ShortcutKbd combo="B" className="mx-0.5 align-middle" />
+                  {t("settingsShortcuts.instructionsOr")}
+                  <ShortcutKbd combo="Mod+K" className="mx-0.5 align-middle" />
+                  {t("settingsShortcuts.instructionsSuffix")}
                 </div>
 
-                {(["Búsqueda y Navegación", "Proyección en Vivo"] as const).map((category) => {
+                {(["navigation", "live"] as const).map((category) => {
                   const categoryActions = SHORTCUT_ACTIONS.filter((a) => a.category === category);
+                  const categoryLabel =
+                    category === "navigation"
+                      ? t("shortcuts.catNavigation")
+                      : t("shortcuts.catLive");
                   return (
                     <section
                       key={category}
@@ -1058,7 +1324,7 @@ export const SettingsWorkspace: React.FC = () => {
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-xs font-semibold flex items-center gap-2">
                           <Keyboard className="h-3.5 w-3.5 text-primary" />
-                          <span>{category}</span>
+                          <span>{categoryLabel}</span>
                         </h3>
                         <span className="rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] text-muted-foreground tabular-nums">
                           {categoryActions.length}
@@ -1079,13 +1345,15 @@ export const SettingsWorkspace: React.FC = () => {
                               className="px-3.5 py-2.5 flex items-center justify-between gap-4 hover:bg-accent/30 transition-colors"
                             >
                               <div className="min-w-0">
-                                <div className="font-semibold text-xs">{action.label}</div>
+                                <div className="font-semibold text-xs">{t(action.labelKey)}</div>
                                 <div className="text-[11px] text-muted-foreground">
-                                  {action.description}
+                                  {t(action.descriptionKey)}
                                 </div>
                                 {conflict && (
                                   <div className="text-[10.5px] text-amber-600 dark:text-amber-400 mt-0.5">
-                                    Duplicado con &quot;{conflict.label}&quot;
+                                    {t("settingsShortcuts.duplicateWith", {
+                                      label: t(conflict.labelKey),
+                                    })}
                                   </div>
                                 )}
                               </div>
@@ -1099,10 +1367,10 @@ export const SettingsWorkspace: React.FC = () => {
                                     ? "border-primary bg-primary/15 text-primary ring-2 ring-primary/30 animate-pulse"
                                     : "border-input bg-background hover:bg-accent/60"
                                 }`}
-                                title="Haz clic para cambiar esta tecla (Esc para cancelar)"
+                                title={t("settingsShortcuts.recordTitle")}
                               >
                                 {isRecordingThis ? (
-                                  <span>Presiona tecla...</span>
+                                  <span>{t("settingsShortcuts.pressKey")}</span>
                                 ) : (
                                   <ShortcutKbd combo={combo} />
                                 )}
@@ -1122,27 +1390,26 @@ export const SettingsWorkspace: React.FC = () => {
                   disabled={savingShortcuts}
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: "¿Guardar tus atajos de teclado?",
-                      description:
-                        "Tus teclas personalizadas se guardarán en SQLite para tu perfil actual.",
-                      confirmLabel: "Guardar atajos",
+                      title: t("settingsShortcuts.saveConfirmTitle"),
+                      description: t("settingsShortcuts.saveConfirmDesc"),
+                      confirmLabel: t("settingsShortcuts.saveBtn"),
                     });
                     if (!ok) return;
                     setSavingShortcuts(true);
                     try {
                       await saveShortcuts(draftShortcuts);
                       notifySuccess(
-                        "Atajos guardados",
-                        "Tus teclas rápidas ya están activas en todo el sistema."
+                        t("settingsShortcuts.saveSuccessTitle"),
+                        t("settingsShortcuts.saveSuccessDesc")
                       );
                     } catch (err) {
-                      showErrorDialog("Error al guardar atajos", err);
+                      showErrorDialog(t("settingsShortcuts.saveError"), err);
                     } finally {
                       setSavingShortcuts(false);
                     }
                   }}
                 >
-                  {savingShortcuts ? "Guardando..." : "Guardar atajos"}
+                  {savingShortcuts ? t("common.saving") : t("settingsShortcuts.saveBtn")}
                 </Button>
               </div>
             </div>
@@ -1153,10 +1420,12 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Monitor className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Monitores y Seguridad de Sesión</h2>
+                  <h2 className="text-sm font-bold">{t("settingsMonitors.title")}</h2>
                 </div>
                 <Badge variant="outline">
-                  {monitors.length} {monitors.length === 1 ? "pantalla detectada" : "pantallas detectadas"}
+                  {monitors.length === 1
+                    ? t("settingsMonitors.screenSingular", { count: monitors.length })
+                    : t("settingsMonitors.screenPlural", { count: monitors.length })}
                 </Badge>
               </div>
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
@@ -1165,15 +1434,17 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Monitor className="h-3.5 w-3.5 text-primary" />
-                      <span>Pantallas de Proyección</span>
+                      <span>{t("settingsMonitors.displaysTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Asigna en qué monitor físico se abrirán el proyector de congregación y el retorno de escenario.
+                      {t("settingsMonitors.displaysDesc")}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-2">
-                      <Label className="text-xs font-semibold">Monitor Proyector Externo</Label>
+                      <Label className="text-xs font-semibold">
+                        {t("settingsMonitors.externalMonitorLabel")}
+                      </Label>
                       <Select
                         value={preferences.projectorMonitor ?? "__auto__"}
                         onValueChange={async (val) => {
@@ -1183,17 +1454,23 @@ export const SettingsWorkspace: React.FC = () => {
                           };
                           setPreferences(next);
                           await api.savePreferences(next, false);
-                          notifySuccess("Monitor actualizado", "Preferencia de Proyector Externo guardada.");
+                          notifySuccess(
+                            t("settingsMonitors.monitorUpdatedTitle"),
+                            t("settingsMonitors.externalMonitorSaved")
+                          );
                         }}
                       >
                         <SelectTrigger className="h-9 bg-background">
-                          <SelectValue placeholder="Automático (monitor secundario)" />
+                          <SelectValue placeholder={t("settingsMonitors.autoSecondary")} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__auto__">Automático (monitor secundario)</SelectItem>
+                          <SelectItem value="__auto__">
+                            {t("settingsMonitors.autoSecondary")}
+                          </SelectItem>
                           {monitors.map((m) => (
                             <SelectItem key={m.name} value={m.name}>
-                              {m.name} ({m.width}×{m.height}){m.isPrimary ? " [Principal]" : ""}
+                              {m.name} ({m.width}×{m.height})
+                              {m.isPrimary ? t("settingsMonitors.primaryTag") : ""}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -1201,7 +1478,9 @@ export const SettingsWorkspace: React.FC = () => {
                     </div>
 
                     <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-2">
-                      <Label className="text-xs font-semibold">Monitor Retorno de Escenario</Label>
+                      <Label className="text-xs font-semibold">
+                        {t("settingsMonitors.stageMonitorLabel")}
+                      </Label>
                       <Select
                         value={preferences.stageMonitor ?? "__auto__"}
                         onValueChange={async (val) => {
@@ -1211,14 +1490,17 @@ export const SettingsWorkspace: React.FC = () => {
                           };
                           setPreferences(next);
                           await api.savePreferences(next, false);
-                          notifySuccess("Monitor actualizado", "Preferencia de Retorno guardada.");
+                          notifySuccess(
+                            t("settingsMonitors.monitorUpdatedTitle"),
+                            t("settingsMonitors.stageMonitorSaved")
+                          );
                         }}
                       >
                         <SelectTrigger className="h-9 bg-background">
-                          <SelectValue placeholder="Automático" />
+                          <SelectValue placeholder={t("settingsMonitors.autoLabel")} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="__auto__">Automático</SelectItem>
+                          <SelectItem value="__auto__">{t("settingsMonitors.autoLabel")}</SelectItem>
                           {monitors.map((m) => (
                             <SelectItem key={m.name} value={m.name}>
                               {m.name} ({m.width}×{m.height})
@@ -1235,17 +1517,17 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Shield className="h-3.5 w-3.5 text-primary" />
-                      <span>Seguridad de Sesión</span>
+                      <span>{t("settingsMonitors.sessionSecurityTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Bloquea automáticamente la consola tras un periodo sin actividad. Nunca interrumpe una proyección activa en curso.
+                      {t("settingsMonitors.sessionSecurityDesc")}
                     </p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-3 flex items-center justify-between gap-4 flex-wrap">
                     <div className="min-w-0">
-                      <div className="text-xs font-medium">Auto-bloqueo por inactividad</div>
+                      <div className="text-xs font-medium">{t("settingsMonitors.autoLockLabel")}</div>
                       <p className="text-[11px] text-muted-foreground">
-                        Minutos antes de solicitar contraseña nuevamente (0 = desactivado).
+                        {t("settingsMonitors.autoLockDesc")}
                       </p>
                     </div>
                     <Input
@@ -1271,31 +1553,31 @@ export const SettingsWorkspace: React.FC = () => {
                       <div className="min-w-0 flex-1">
                         <h3 className="text-xs font-semibold flex items-center gap-2">
                           <Church className="h-3.5 w-3.5 text-primary" />
-                          <span>Valores Predeterminados de la Iglesia</span>
+                          <span>{t("settingsMonitors.churchDefaultsTitle")}</span>
                         </h3>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Aplica tu apariencia y configuración de pantallas actual como base para todos los perfiles que hereden la configuración de iglesia.
+                          {t("settingsMonitors.churchDefaultsDesc")}
                         </p>
                       </div>
                       <Button
                         size="sm"
                         onClick={async () => {
                           const ok = await confirmAction({
-                            title: "¿Guardar como predeterminado de la Iglesia?",
-                            description: "Los usuarios que hereden la apariencia de la iglesia usarán estos valores.",
-                            confirmLabel: "Guardar",
+                            title: t("settingsMonitors.saveDefaultsConfirmTitle"),
+                            description: t("settingsMonitors.saveDefaultsConfirmDesc"),
+                            confirmLabel: t("common.save"),
                           });
                           if (!ok) return;
                           await api.savePreferences(preferences, true);
                           saveChurchDefaultAccentPalette(accentPalette);
                           saveChurchDefaultCardGradients(cardGradients);
                           notifySuccess(
-                            "Predeterminados guardados",
-                            "Se actualizaron los valores base de la iglesia (también visibles en el inicio de sesión)."
+                            t("settingsMonitors.defaultsSavedTitle"),
+                            t("settingsMonitors.defaultsSavedDesc")
                           );
                         }}
                       >
-                        Guardar como predeterminado
+                        {t("settingsMonitors.saveAsDefaultBtn")}
                       </Button>
                     </div>
                   </section>
@@ -1309,8 +1591,10 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <HardDrive className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Biblioteca Local de Audio y Video</h2>
-                  <Badge variant="outline">Ocupado: {formatBytes(mediaUsage[1])}</Badge>
+                  <h2 className="text-sm font-bold">{t("settingsMedia.title")}</h2>
+                  <Badge variant="outline">
+                    {t("settingsMedia.usedBadge", { size: formatBytes(mediaUsage[1]) })}
+                  </Badge>
                 </div>
                 <Button
                   size="sm"
@@ -1319,16 +1603,16 @@ export const SettingsWorkspace: React.FC = () => {
                     try {
                       await api.openMediaLibraryFolder();
                     } catch (err) {
-                      showErrorDialog("No se pudo abrir la carpeta", err);
+                      showErrorDialog(t("settingsMedia.openFolderError"), err);
                     }
                   }}
                 >
                   <FolderOpen className="h-3.5 w-3.5" />{" "}
                   {/Mac/i.test(navigator.userAgent)
-                    ? "Abrir en Finder"
+                    ? t("settingsMedia.openInFinder")
                     : /Win/i.test(navigator.userAgent)
-                      ? "Abrir en Explorador"
-                      : "Abrir carpeta"}
+                      ? t("settingsMedia.openInExplorer")
+                      : t("settingsMedia.openFolder")}
                 </Button>
               </div>
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
@@ -1336,14 +1620,15 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <FolderOpen className="h-3.5 w-3.5 text-primary" />
-                      <span>Directorio en Disco</span>
+                      <span>{t("settingsMedia.dirTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Los archivos adjuntados a canciones se copian localmente en subcarpetas aisladas <code>audio/</code> y <code>video/</code>.
+                      {t("settingsMedia.dirDescPrefix")} <code>audio/</code>{" "}
+                      {t("settingsMedia.dirDescAnd")} <code>video/</code>.
                     </p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-3 font-mono text-xs break-all">
-                    {mediaUsage[0] || "Documentos/HimnarioBiblioteca"}
+                    {mediaUsage[0] || t("settingsMedia.defaultDirFallback")}
                   </div>
                 </section>
 
@@ -1351,23 +1636,23 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <HardDrive className="h-3.5 w-3.5 text-primary" />
-                      <span>Almacenamiento Offline y Formatos Recomendados</span>
+                      <span>{t("settingsMedia.offlineFormatsTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Todo el contenido multimedia permanece 100% local en este equipo y nunca se sube a servidores externos.
+                      {t("settingsMedia.offlineFormatsDesc")}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-1">
-                      <div className="font-semibold text-xs">Video de fondo y reproducción</div>
+                      <div className="font-semibold text-xs">{t("settingsMedia.videoFormatTitle")}</div>
                       <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Se recomienda <strong>MP4 (H.264)</strong> en 720p o 1080p para una reproducción fluida y bajo consumo de CPU.
+                        {t("settingsMedia.videoFormatDesc")}
                       </p>
                     </div>
                     <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-1">
-                      <div className="font-semibold text-xs">Pistas de audio</div>
+                      <div className="font-semibold text-xs">{t("settingsMedia.audioFormatTitle")}</div>
                       <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Se recomienda <strong>MP3</strong> o <strong>AAC (M4A)</strong> para máxima compatibilidad y tamaño ligero en respaldos.
+                        {t("settingsMedia.audioFormatDesc")}
                       </p>
                     </div>
                   </div>
@@ -1381,9 +1666,9 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Church className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Mi Iglesia</h2>
+                  <h2 className="text-sm font-bold">{t("settings.church")}</h2>
                 </div>
-                <Badge variant="secondary">Administrador</Badge>
+                <Badge variant="secondary">{t("settingsExtra.adminBadge")}</Badge>
               </div>
 
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
@@ -1393,19 +1678,21 @@ export const SettingsWorkspace: React.FC = () => {
                     <div>
                       <h3 className="text-xs font-semibold flex items-center gap-2">
                         <Building2 className="h-3.5 w-3.5 text-primary" />
-                        <span>Información de la Iglesia</span>
+                        <span>{t("settingsChurch.infoTitle")}</span>
                       </h3>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Datos generales usados en la pantalla de inicio, reportes CCLI e impresiones.
+                        {t("settingsChurch.infoDesc")}
                       </p>
                     </div>
                     <Button
                       size="sm"
                       onClick={async () => {
                         const ok = await confirmAction({
-                          title: "¿Guardar datos de Mi Iglesia?",
-                          description: `Se actualizará la información de "${churchName}".`,
-                          confirmLabel: "Guardar",
+                          title: t("settingsChurch.saveInfoConfirmTitle"),
+                          description: t("settingsChurch.saveInfoConfirmDesc", {
+                            name: churchName,
+                          }),
+                          confirmLabel: t("common.save"),
                         });
                         if (!ok) return;
                         try {
@@ -1416,36 +1703,39 @@ export const SettingsWorkspace: React.FC = () => {
                             churchCcli || undefined
                           );
                           setChurch(updated);
-                          notifySuccess("Iglesia actualizada", "Datos guardados en SQLite.");
+                          notifySuccess(
+                            t("settingsChurch.churchUpdatedTitle"),
+                            t("settingsChurch.churchUpdatedDesc")
+                          );
                         } catch (err) {
-                          showErrorDialog("Error al guardar datos de iglesia", err);
+                          showErrorDialog(t("settingsChurch.saveInfoError"), err);
                         }
                       }}
                     >
-                      Guardar datos
+                      {t("settingsChurch.saveInfoBtn")}
                     </Button>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <label className="space-y-1.5">
-                      <span className="font-medium">Nombre de la Iglesia *</span>
+                      <span className="font-medium">{t("settingsChurch.nameLabel")}</span>
                       <Input leftIcon={<Church />} value={churchName} onChange={(e) => setChurchName(e.target.value)} />
                     </label>
                     <label className="space-y-1.5">
-                      <span className="font-medium">Pastores o encargados</span>
+                      <span className="font-medium">{t("settingsChurch.pastorLabel")}</span>
                       <Input
                         leftIcon={<Users />}
                         value={churchPastor}
                         onChange={(e) => setChurchPastor(e.target.value)}
-                        placeholder="Ej. Pastor Juan Pérez / Directiva"
+                        placeholder={t("settingsChurch.pastorPlaceholder")}
                       />
                     </label>
                     <label className="space-y-1.5">
-                      <span className="font-medium">Dirección</span>
+                      <span className="font-medium">{t("settingsChurch.addressLabel")}</span>
                       <Input leftIcon={<MapPin />} value={churchAddress} onChange={(e) => setChurchAddress(e.target.value)} />
                     </label>
                     <label className="space-y-1.5">
-                      <span className="font-medium">Número CCLI Iglesia</span>
+                      <span className="font-medium">{t("settingsChurch.ccliLabel")}</span>
                       <Input leftIcon={<Hash />} value={churchCcli} onChange={(e) => setChurchCcli(e.target.value)} />
                     </label>
                   </div>
@@ -1456,10 +1746,10 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Upload className="h-3.5 w-3.5 text-primary" />
-                      <span>Logo de la Iglesia</span>
+                      <span>{t("settingsChurch.logoTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Se muestra en la barra superior junto a HIMNARIO, en el inicio de sesión y en el salvapantallas del proyector.
+                      {t("settingsChurch.logoDesc")}
                     </p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -1467,20 +1757,22 @@ export const SettingsWorkspace: React.FC = () => {
                       {screensaverLogo?.dataUrl ? (
                         <img
                           src={screensaverLogo.dataUrl}
-                          alt="Logo iglesia"
+                          alt={t("settingsChurch.logoAlt")}
                           className="h-12 w-12 rounded-lg border border-border bg-slate-950 object-contain p-1 shrink-0"
                         />
                       ) : (
                         <div className="h-12 w-12 rounded-lg border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground shrink-0">
-                          Logo
+                          {t("settingsChurch.logoPlaceholder")}
                         </div>
                       )}
                       <div className="min-w-0">
                         <div className="font-semibold text-xs">
-                          {screensaverLogo?.dataUrl ? "Logo cargado" : "Sin logo personalizado"}
+                          {screensaverLogo?.dataUrl
+                            ? t("settingsChurch.logoLoaded")
+                            : t("settingsChurch.logoEmpty")}
                         </div>
                         <div className="text-[11px] text-muted-foreground">
-                          PNG transparente, WebP, JPG o SVG (máx. 300×300 px y 2 MB).
+                          {t("settingsChurch.logoHint")}
                         </div>
                       </div>
                     </div>
@@ -1502,12 +1794,12 @@ export const SettingsWorkspace: React.FC = () => {
                             })
                           }
                         >
-                          <option value="none">No mostrar en visor externo</option>
-                          <option value="center">Centrado</option>
-                          <option value="top-left">Esquina superior izquierda</option>
-                          <option value="top-right">Esquina superior derecha</option>
-                          <option value="bottom-left">Esquina inferior izquierda</option>
-                          <option value="bottom-right">Esquina inferior derecha</option>
+                          <option value="none">{t("settingsChurch.logoPosNone")}</option>
+                          <option value="center">{t("settingsChurch.logoPosCenter")}</option>
+                          <option value="top-left">{t("settingsChurch.logoPosTopLeft")}</option>
+                          <option value="top-right">{t("settingsChurch.logoPosTopRight")}</option>
+                          <option value="bottom-left">{t("settingsChurch.logoPosBottomLeft")}</option>
+                          <option value="bottom-right">{t("settingsChurch.logoPosBottomRight")}</option>
                         </select>
                       )}
                       <label className="inline-flex">
@@ -1520,7 +1812,10 @@ export const SettingsWorkspace: React.FC = () => {
                             e.target.value = "";
                             if (!file) return;
                             if (file.size > 2 * 1024 * 1024) {
-                              showErrorDialog("Archivo demasiado grande", "El logo debe pesar menos de 2 MB.");
+                              showErrorDialog(
+                                t("settingsChurch.logoTooBigTitle"),
+                                t("settingsChurch.logoTooBigDesc")
+                              );
                               return;
                             }
                             const reader = new FileReader();
@@ -1531,8 +1826,11 @@ export const SettingsWorkspace: React.FC = () => {
                               img.onload = () => {
                                 if (img.naturalWidth > 300 || img.naturalHeight > 300) {
                                   showErrorDialog(
-                                    "Dimensiones excedidas",
-                                    `El logo no debe superar los 300×300 px (tu imagen mide ${img.naturalWidth}×${img.naturalHeight} px).`
+                                    t("settingsChurch.logoDimsTitle"),
+                                    t("settingsChurch.logoDimsDesc", {
+                                      width: img.naturalWidth,
+                                      height: img.naturalHeight,
+                                    })
                                   );
                                   return;
                                 }
@@ -1540,10 +1838,16 @@ export const SettingsWorkspace: React.FC = () => {
                                   dataUrl,
                                   position: screensaverLogo?.position ?? "center",
                                 });
-                                notifySuccess("Logo actualizado", "Visible en la barra superior, inicio de sesión y salvapantallas.");
+                                notifySuccess(
+                                  t("settingsChurch.logoUpdatedTitle"),
+                                  t("settingsChurch.logoUpdatedDesc")
+                                );
                               };
                               img.onerror = () => {
-                                showErrorDialog("Imagen no válida", "No se pudo leer el archivo seleccionado.");
+                                showErrorDialog(
+                                  t("settingsChurch.logoInvalidTitle"),
+                                  t("settingsChurch.logoInvalidDesc")
+                                );
                               };
                               img.src = dataUrl;
                             };
@@ -1552,7 +1856,9 @@ export const SettingsWorkspace: React.FC = () => {
                         />
                         <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-primary/50 text-primary hover:bg-primary/10 text-xs font-medium cursor-pointer transition-colors">
                           <Upload className="h-3.5 w-3.5" />
-                          {screensaverLogo?.dataUrl ? "Cambiar logo" : "Subir logo"}
+                          {screensaverLogo?.dataUrl
+                            ? t("settingsChurch.changeLogoBtn")
+                            : t("settingsChurch.uploadLogoBtn")}
                         </span>
                       </label>
                       {screensaverLogo?.dataUrl && (
@@ -1563,10 +1869,13 @@ export const SettingsWorkspace: React.FC = () => {
                           className="h-8 text-xs text-destructive hover:text-destructive"
                           onClick={() => {
                             setScreensaverLogo(null);
-                            notifySuccess("Logo quitado", "Ya no se mostrará en el salvapantallas.");
+                            notifySuccess(
+                              t("settingsChurch.logoRemovedTitle"),
+                              t("settingsChurch.logoRemovedDesc")
+                            );
                           }}
                         >
-                          Quitar
+                          {t("settingsChurch.removeLogoBtn")}
                         </Button>
                       )}
                     </div>
@@ -1578,10 +1887,10 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Lock className="h-3.5 w-3.5 text-primary" />
-                      <span>Contraseña de Cuenta Común &quot;Mi Iglesia&quot;</span>
+                      <span>{t("settingsChurch.sharedPwTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Por defecto permite ingreso en 1 clic sin clave. Asigna una contraseña segura o deja los campos vacíos para quitarla.
+                      {t("settingsChurch.sharedPwDesc")}
                     </p>
                   </div>
                   <form
@@ -1590,8 +1899,8 @@ export const SettingsWorkspace: React.FC = () => {
                       e.preventDefault();
                       if (!churchAdminPassInput) {
                         showErrorDialog(
-                          "Verificación requerida",
-                          "Ingresa tu contraseña actual de administrador para continuar."
+                          t("settingsChurch.verifyRequiredTitle"),
+                          t("settingsChurch.verifyRequiredDesc")
                         );
                         return;
                       }
@@ -1599,21 +1908,26 @@ export const SettingsWorkspace: React.FC = () => {
                       const hasNew = Boolean(trimmed);
                       if (hasNew && isPasswordWeak(trimmed)) {
                         showErrorDialog(
-                          "Contraseña demasiado débil",
-                          "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+                          t("settingsChurch.weakPwTitle"),
+                          t("settingsChurch.weakPwDesc")
                         );
                         return;
                       }
                       if (hasNew && trimmed !== churchPassConfirm.trim()) {
-                        showErrorDialog("Contraseñas no coinciden", "Verifica que ambas contraseñas sean iguales.");
+                        showErrorDialog(
+                          t("settingsChurch.mismatchTitle"),
+                          t("settingsChurch.mismatchDesc")
+                        );
                         return;
                       }
                       const ok = await confirmAction({
-                        title: hasNew ? "¿Asignar clave a Mi Iglesia?" : "¿Quitar clave a Mi Iglesia?",
+                        title: hasNew
+                          ? t("settingsChurch.assignPwConfirmTitle")
+                          : t("settingsChurch.removePwConfirmTitle"),
                         description: hasNew
-                          ? "Se solicitará esta contraseña cada vez que alguien ingrese con la cuenta común Mi Iglesia."
-                          : "La cuenta común Mi Iglesia volverá a permitir acceso en 1 clic sin contraseña.",
-                        confirmLabel: "Aplicar",
+                          ? t("settingsChurch.assignPwConfirmDesc")
+                          : t("settingsChurch.removePwConfirmDesc"),
+                        confirmLabel: t("settingsChurch.applyBtn"),
                       });
                       if (!ok) return;
                       try {
@@ -1621,37 +1935,40 @@ export const SettingsWorkspace: React.FC = () => {
                         setChurchAdminPassInput("");
                         setChurchPassInput("");
                         setChurchPassConfirm("");
-                        notifySuccess("Cuenta Mi Iglesia actualizada", "Política de contraseña aplicada.");
+                        notifySuccess(
+                          t("settingsChurch.sharedPwUpdatedTitle"),
+                          t("settingsChurch.sharedPwUpdatedDesc")
+                        );
                         await reloadAll();
                       } catch (err) {
-                        showErrorDialog("Error al actualizar clave", err);
+                        showErrorDialog(t("settingsChurch.sharedPwUpdateError"), err);
                       }
                     }}
                   >
                     <div className="space-y-1 max-w-sm">
-                      <label className="text-xs font-medium">Tu contraseña de administrador *</label>
+                      <label className="text-xs font-medium">{t("settingsChurch.adminPassLabel")}</label>
                       <Input
                         leftIcon={<ShieldCheck />}
                         type="password"
                         value={churchAdminPassInput}
                         onChange={(e) => setChurchAdminPassInput(e.target.value)}
-                        placeholder="Confirma tu clave actual"
+                        placeholder={t("settingsChurch.adminPassPlaceholder")}
                         required
                       />
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
                       <div className="space-y-1">
-                        <label className="text-xs font-medium">Nueva contraseña (opcional)</label>
+                        <label className="text-xs font-medium">{t("settingsChurch.newPassOptionalLabel")}</label>
                         <Input
                           leftIcon={<Lock />}
                           type="password"
                           value={churchPassInput}
                           onChange={(e) => setChurchPassInput(e.target.value)}
-                          placeholder="Vacío para dejar en 1 clic"
+                          placeholder={t("settingsChurch.newPassPlaceholder")}
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-medium">Confirmar contraseña</label>
+                        <label className="text-xs font-medium">{t("settingsChurch.confirmPassLabel")}</label>
                         <Input
                           leftIcon={<KeyRound />}
                           type="password"
@@ -1670,7 +1987,7 @@ export const SettingsWorkspace: React.FC = () => {
                                 (churchPassInput.trim().length === 0 && churchPassConfirm.trim().length > 0)
                               }
                             >
-                              Aplicar
+                              {t("settingsChurch.applyBtn")}
                             </Button>
                           }
                         />
@@ -1680,7 +1997,7 @@ export const SettingsWorkspace: React.FC = () => {
                     {churchPassInput.length > 0 &&
                       churchPassConfirm.length > 0 &&
                       churchPassInput !== churchPassConfirm && (
-                        <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                        <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
                       )}
                   </form>
                 </section>
@@ -1691,10 +2008,10 @@ export const SettingsWorkspace: React.FC = () => {
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <h3 className="text-xs font-semibold flex items-center gap-2">
                         <KeyRound className="h-3.5 w-3.5 text-primary shrink-0" />
-                        <span>Clave Secreta de Recuperación</span>
+                        <span>{t("settingsChurch.recoveryTitle")}</span>
                       </h3>
                       <p className="text-[11px] text-muted-foreground">
-                        Se usa para restablecer la contraseña de administrador o restaurar el sistema de fábrica. Si la olvidaste, genera una nueva confirmando tu contraseña actual.
+                        {t("settingsChurch.recoveryDesc")}
                       </p>
                     </div>
                     <Button
@@ -1704,7 +2021,7 @@ export const SettingsWorkspace: React.FC = () => {
                       onClick={openRegenRecoveryModal}
                     >
                       <KeyRound className="h-3.5 w-3.5" />
-                      Regenerar clave
+                      {t("settingsChurch.regenBtn")}
                     </Button>
                   </div>
                 </section>
@@ -1717,7 +2034,7 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Users className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Usuarios</h2>
+                  <h2 className="text-sm font-bold">{t("settings.users")}</h2>
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
                     {users.length}
                   </span>
@@ -1734,7 +2051,7 @@ export const SettingsWorkspace: React.FC = () => {
                     setCreateUserOpen(true);
                   }}
                 >
-                  <UserPlus className="h-3.5 w-3.5" /> Nuevo usuario
+                  <UserPlus className="h-3.5 w-3.5" /> {t("settingsUsers.newUserBtn")}
                 </Button>
               </div>
 
@@ -1743,20 +2060,20 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                      <span>Cuentas Locales y Permisos</span>
+                      <span>{t("settingsUsers.accountsTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Administra los perfiles del equipo de proyección y la política de contraseña de la cuenta común Mi Iglesia.
+                      {t("settingsUsers.accountsDesc")}
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
                     <div className="surface-table-header grid grid-cols-[1fr_130px_110px_120px_64px]">
-                      <div>Usuario</div>
-                      <div>Rol</div>
-                      <div className="text-center">Estado</div>
-                      <div className="text-center">Acceso</div>
-                      <div className="text-right">Acciones</div>
+                      <div>{t("settingsUsers.colUser")}</div>
+                      <div>{t("settingsUsers.colRole")}</div>
+                      <div className="text-center">{t("settingsUsers.colStatus")}</div>
+                      <div className="text-center">{t("settingsUsers.colAccess")}</div>
+                      <div className="text-right">{t("settingsUsers.colActions")}</div>
                     </div>
                     <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
                       {users
@@ -1791,10 +2108,10 @@ export const SettingsWorkspace: React.FC = () => {
                             <div>
                               <Badge variant={u.role === "Administrator" ? "default" : "secondary"}>
                                 {u.role === "Administrator"
-                                  ? "Administrador"
+                                  ? t("auth.roleAdmin")
                                   : u.role === "Editor"
-                                    ? "Editor"
-                                    : "Visualizador"}
+                                    ? t("auth.roleEditor")
+                                    : t("auth.roleViewer")}
                               </Badge>
                             </div>
                             <div className="flex justify-center">
@@ -1805,12 +2122,14 @@ export const SettingsWorkspace: React.FC = () => {
                                     : "bg-muted text-muted-foreground border-border"
                                 }`}
                               >
-                                {u.active ? "Activo" : "Inactivo"}
+                                {u.active ? t("common.active") : t("common.inactive")}
                               </span>
                             </div>
                             <div className="flex justify-center">
                               <Badge variant="outline">
-                                {u.hasPassword ? "Con clave" : "1 clic"}
+                                {u.hasPassword
+                                  ? t("settingsUsers.withPassword")
+                                  : t("settingsUsers.oneClick")}
                               </Badge>
                             </div>
                             <div className="flex justify-end">
@@ -1820,13 +2139,13 @@ export const SettingsWorkspace: React.FC = () => {
                                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
                                 title={
                                   u.isChurchAccount
-                                    ? "Configurar contraseña de Mi Iglesia"
-                                    : "Editar usuario"
+                                    ? t("settingsUsers.editChurchPwTooltip")
+                                    : t("settingsUsers.editUserTooltip")
                                 }
                                 aria-label={
                                   u.isChurchAccount
-                                    ? "Configurar contraseña de Mi Iglesia"
-                                    : `Editar usuario ${u.displayName}`
+                                    ? t("settingsUsers.editChurchPwTooltip")
+                                    : t("settingsUsers.editUserAria", { name: u.displayName })
                                 }
                                 onClick={() => {
                                   setEditingUser(u);
@@ -1870,11 +2189,11 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SlidersHorizontal className="h-4 w-4 text-primary shrink-0" />
-                  <h2 className="text-sm font-bold truncate">Parámetros del Sistema</h2>
+                  <h2 className="text-sm font-bold truncate">{t("settingsParams.title")}</h2>
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
                     {systemParams.length}
                   </span>
-                  <Badge variant="secondary">Solo Administrador</Badge>
+                  <Badge variant="secondary">{t("settingsExtra.adminOnly")}</Badge>
                 </div>
                 <Button
                   size="sm"
@@ -1882,10 +2201,9 @@ export const SettingsWorkspace: React.FC = () => {
                   disabled={savingParams}
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: "¿Restablecer todos los parámetros?",
-                      description:
-                        "Todos los parámetros del sistema volverán a su valor por defecto.",
-                      confirmLabel: "Restablecer",
+                      title: t("settingsParams.resetConfirmTitle"),
+                      description: t("settingsParams.resetConfirmDesc"),
+                      confirmLabel: t("settingsParams.resetConfirmBtn"),
                       variant: "destructive",
                     });
                     if (!ok) return;
@@ -1898,25 +2216,24 @@ export const SettingsWorkspace: React.FC = () => {
                       setParamDrafts(nextDrafts);
                       window.dispatchEvent(new Event("himnario:system-params-updated"));
                       notifySuccess(
-                        "Parámetros restablecidos",
-                        "Se restauraron todos los valores por defecto."
+                        t("settingsParams.resetSuccessTitle"),
+                        t("settingsParams.resetSuccessDesc")
                       );
                     } catch (err) {
-                      showErrorDialog("Error al restablecer parámetros", err);
+                      showErrorDialog(t("settingsParams.resetError"), err);
                     } finally {
                       setSavingParams(false);
                     }
                   }}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" /> Restablecer por defecto
+                  <RotateCcw className="h-3.5 w-3.5" /> {t("settingsParams.resetBtn")}
                 </Button>
               </div>
 
               <div className="p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
                 <section className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
                   <p className="text-[11px] text-muted-foreground max-w-lg leading-relaxed">
-                    Configura los parámetros internos del sistema almacenados en SQLite. Cada
-                    parámetro conserva su valor por defecto para restablecerlo cuando lo necesites.
+                    {t("settingsParams.introDesc")}
                   </p>
                   <Input
                     data-global-search="true"
@@ -1929,7 +2246,7 @@ export const SettingsWorkspace: React.FC = () => {
                     groupClassName="w-64 rounded-full bg-background"
                     value={paramSearch}
                     onChange={(e) => setParamSearch(e.target.value)}
-                    placeholder="Filtrar parámetros..."
+                    placeholder={t("settingsParams.filterPlaceholder")}
                   />
                 </section>
 
@@ -1950,8 +2267,8 @@ export const SettingsWorkspace: React.FC = () => {
                       <EmptyState
                         compact
                         icon={<SlidersHorizontal className="h-5 w-5" />}
-                        title="Sin parámetros coincidentes"
-                        description="Prueba con otro término de búsqueda."
+                        title={t("settingsParams.emptyTitle")}
+                        description={t("settingsParams.emptyDesc")}
                       />
                     );
                   }
@@ -2004,7 +2321,7 @@ export const SettingsWorkspace: React.FC = () => {
                                         </p>
                                         <div className="flex items-center gap-2 pt-0.5 text-[10.5px] text-muted-foreground">
                                           <span>
-                                            Por defecto:{" "}
+                                            {t("settingsParams.defaultValuePrefix")}{" "}
                                             <strong className="font-mono text-foreground/80">
                                               {param.defaultValue}
                                             </strong>
@@ -2020,7 +2337,8 @@ export const SettingsWorkspace: React.FC = () => {
                                               }
                                               className="text-primary hover:underline inline-flex items-center gap-0.5"
                                             >
-                                              <RotateCcw className="h-2.5 w-2.5" /> Restaurar
+                                              <RotateCcw className="h-2.5 w-2.5" />{" "}
+                                              {t("settingsParams.restoreSingle")}
                                             </button>
                                           )}
                                         </div>
@@ -2052,12 +2370,18 @@ export const SettingsWorkspace: React.FC = () => {
                                               <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                              {selectOptions.map((opt) => (
-                                                <SelectItem key={opt} value={opt}>
-                                                  {LIVE_BAR_STYLES.find((s) => s.id === opt)
-                                                    ?.label ?? opt}
-                                                </SelectItem>
-                                              ))}
+                                              {selectOptions.map((opt) => {
+                                                const matchedStyle = LIVE_BAR_STYLES.find(
+                                                  (s) => s.id === opt
+                                                );
+                                                return (
+                                                  <SelectItem key={opt} value={opt}>
+                                                    {matchedStyle
+                                                      ? t(matchedStyle.labelKey)
+                                                      : opt}
+                                                  </SelectItem>
+                                                );
+                                              })}
                                             </SelectContent>
                                           </Select>
                                         ) : param.valueType === "number" ? (
@@ -2106,10 +2430,9 @@ export const SettingsWorkspace: React.FC = () => {
                   disabled={savingParams}
                   onClick={async () => {
                     const ok = await confirmAction({
-                      title: "¿Guardar parámetros del sistema?",
-                      description:
-                        "Se actualizarán los parámetros configurados en la base de datos local SQLite.",
-                      confirmLabel: "Guardar parámetros",
+                      title: t("settingsParams.saveConfirmTitle"),
+                      description: t("settingsParams.saveConfirmDesc"),
+                      confirmLabel: t("settingsParams.saveBtn"),
                     });
                     if (!ok) return;
                     setSavingParams(true);
@@ -2125,17 +2448,17 @@ export const SettingsWorkspace: React.FC = () => {
                       setParamDrafts(nextDrafts);
                       window.dispatchEvent(new Event("himnario:system-params-updated"));
                       notifySuccess(
-                        "Parámetros guardados",
-                        "Los parámetros del sistema fueron actualizados."
+                        t("settingsParams.saveSuccessTitle"),
+                        t("settingsParams.saveSuccessDesc")
                       );
                     } catch (err) {
-                      showErrorDialog("Error al guardar parámetros", err);
+                      showErrorDialog(t("settingsParams.saveError"), err);
                     } finally {
                       setSavingParams(false);
                     }
                   }}
                 >
-                  {savingParams ? "Guardando..." : "Guardar parámetros"}
+                  {savingParams ? t("common.saving") : t("settingsParams.saveBtn")}
                 </Button>
               </div>
             </div>
@@ -2163,13 +2486,15 @@ export const SettingsWorkspace: React.FC = () => {
                   }));
                   window.dispatchEvent(new CustomEvent("himnario:system-params-updated"));
                   notifySuccess(
-                    enabled ? "Búsqueda web activada" : "Búsqueda web desactivada",
                     enabled
-                      ? "Ahora puedes buscar letras y tiempos desde el Himnario y el Editor."
-                      : "Se ocultó la búsqueda de letras en la web."
+                      ? t("settingsExtra.webSearchEnabledTitle")
+                      : t("settingsExtra.webSearchDisabledTitle"),
+                    enabled
+                      ? t("settingsExtra.webSearchEnabledDesc")
+                      : t("settingsExtra.webSearchDisabledDesc")
                   );
                 } catch (err) {
-                  showErrorDialog("No se pudo actualizar el parámetro", err);
+                  showErrorDialog(t("settingsExtra.paramUpdateError"), err);
                 }
               }}
             />
@@ -2180,13 +2505,13 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <BookOpen className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Biblias Locales JSON</h2>
+                  <h2 className="text-sm font-bold">{t("settings.bibles")}</h2>
                   <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground tabular-nums">
                     {bibles.length}
                   </span>
                 </div>
                 <Button size="sm" variant="outlinePrimary" onClick={handleOpenImportBibleModal}>
-                  <Upload className="h-3.5 w-3.5" /> Importar Biblia JSON
+                  <Upload className="h-3.5 w-3.5" /> {t("settingsBibles.importBtn")}
                 </Button>
               </div>
               <div className="p-5 flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -2194,27 +2519,27 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <BookOpen className="h-3.5 w-3.5 text-primary" />
-                      <span>Versiones Instaladas Offline</span>
+                      <span>{t("settingsBibles.installedTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Activa, edita o importa traducciones bíblicas en formato JSON para proyectar sin conexión a internet.
+                      {t("settingsBibles.installedDesc")}
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
                     <div className="surface-table-header grid grid-cols-[1fr_130px_110px_88px]">
-                      <div>Versión</div>
-                      <div>Formato</div>
-                      <div className="text-center">Estado</div>
-                      <div className="text-right">Acciones</div>
+                      <div>{t("settingsBibles.colVersion")}</div>
+                      <div>{t("settingsBibles.colFormat")}</div>
+                      <div className="text-center">{t("settingsBibles.colStatus")}</div>
+                      <div className="text-right">{t("settingsBibles.colActions")}</div>
                     </div>
                     <div className="divide-y divide-border/60 text-xs flex-1 min-h-0 overflow-y-auto">
                       {bibles.length === 0 ? (
                         <EmptyState
                           compact
                           icon={<BookOpen className="h-5 w-5" />}
-                          title="Sin Biblias cargadas"
-                          description="Importa una Biblia en formato JSON para indexarla offline."
+                          title={t("settingsBibles.emptyTitle")}
+                          description={t("settingsBibles.emptyDesc")}
                         />
                       ) : (
                         bibles
@@ -2230,7 +2555,9 @@ export const SettingsWorkspace: React.FC = () => {
                                   variant={b.isPublicDomain ? "secondary" : "outline"}
                                   className="text-[10px] shrink-0"
                                 >
-                                  {b.isPublicDomain ? "Dominio público" : "Licenciada"}
+                                  {b.isPublicDomain
+                                    ? t("settingsBibles.badgePublicDomain")
+                                    : t("settingsBibles.badgeLicensed")}
                                 </Badge>
                               </div>
                               {b.attribution && (
@@ -2238,8 +2565,14 @@ export const SettingsWorkspace: React.FC = () => {
                               )}
                               {b.certifiedAt && (
                                 <div className="text-[10.5px] text-muted-foreground truncate">
-                                  Certificada el {formatLocalDateTimeEs(b.certifiedAt)}
-                                  {b.certifiedByName ? ` por ${b.certifiedByName}` : ""}
+                                  {t("settingsBibles.certifiedAt", {
+                                    date: formatLocalDateTime(b.certifiedAt),
+                                  })}
+                                  {b.certifiedByName
+                                    ? t("settingsBibles.certifiedBy", {
+                                        name: b.certifiedByName,
+                                      })
+                                    : ""}
                                 </div>
                               )}
                             </div>
@@ -2249,15 +2582,25 @@ export const SettingsWorkspace: React.FC = () => {
                                 checked={b.active}
                                 onCheckedChange={async (checked) => {
                                   const ok = await confirmAction({
-                                    title: checked ? `¿Activar Biblia ${b.name}?` : `¿Desactivar Biblia ${b.name}?`,
+                                    title: checked
+                                      ? t("settingsBibles.activateConfirmTitle", { name: b.name })
+                                      : t("settingsBibles.deactivateConfirmTitle", { name: b.name }),
                                     description: checked
-                                      ? "Volverá a estar disponible en el selector de Biblia."
-                                      : "Dejará de mostrarse en el selector de Biblia.",
-                                    confirmLabel: checked ? "Activar" : "Desactivar",
+                                      ? t("settingsBibles.activateConfirmDesc")
+                                      : t("settingsBibles.deactivateConfirmDesc"),
+                                    confirmLabel: checked
+                                      ? t("settingsBibles.activateBtn")
+                                      : t("settingsBibles.deactivateBtn"),
                                   });
                                   if (!ok) return;
                                   await api.setBibleActive(b.code, checked);
-                                  notifySuccess("Biblia actualizada", `${b.name} ahora está ${checked ? "Activa" : "Inactiva"}.`);
+                                  notifySuccess(
+                                    t("settingsBibles.toggledTitle"),
+                                    t("settingsBibles.toggledDesc", {
+                                      name: b.name,
+                                      status: checked ? t("common.active") : t("common.inactive"),
+                                    })
+                                  );
                                   await reloadAll();
                                 }}
                               />
@@ -2267,7 +2610,7 @@ export const SettingsWorkspace: React.FC = () => {
                                 size="icon"
                                 variant="ghost"
                                 className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                                title="Editar Biblia"
+                                title={t("settingsBibles.editTooltip")}
                                 onClick={() => handleOpenEditBibleModal(b)}
                               >
                                 <SquarePen className="h-3.5 w-3.5" />
@@ -2277,7 +2620,7 @@ export const SettingsWorkspace: React.FC = () => {
                                   size="icon"
                                   variant="ghost"
                                   className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                  title="Eliminar Biblia permanentemente"
+                                  title={t("settingsBibles.deleteTooltip")}
                                   onClick={async () => {
                                     const isLicensed =
                                       !b.isPublicDomain || b.licenseType === "licenciada";
@@ -2287,10 +2630,11 @@ export const SettingsWorkspace: React.FC = () => {
                                       return;
                                     }
                                     const ok = await confirmAction({
-                                      title: `¿Eliminar permanentemente la Biblia "${b.name}"?`,
-                                      description:
-                                        "Se eliminarán permanentemente el archivo JSON local, todos sus libros y versículos, el índice de búsqueda FTS5 y los favoritos guardados de esta versión. Esta acción no se puede deshacer.",
-                                      confirmLabel: "Eliminar permanentemente",
+                                      title: t("settingsBibles.deleteConfirmTitle", {
+                                        name: b.name,
+                                      }),
+                                      description: t("settingsBibles.deleteConfirmDesc"),
+                                      confirmLabel: t("settingsBibles.deleteConfirmBtn"),
                                       variant: "destructive",
                                     });
                                     if (!ok) return;
@@ -2304,12 +2648,12 @@ export const SettingsWorkspace: React.FC = () => {
                                         }
                                       }
                                       notifySuccess(
-                                        "Biblia eliminada por completo",
-                                        `${b.name}, sus versículos, favoritos y archivo local fueron eliminados.`
+                                        t("settingsBibles.deletedTitle"),
+                                        t("settingsBibles.deletedDesc", { name: b.name })
                                       );
                                       await reloadAll();
                                     } catch (err) {
-                                      showErrorDialog("No se pudo eliminar la Biblia", err);
+                                      showErrorDialog(t("settingsBibles.deleteError"), err);
                                     }
                                   }}
                                 >
@@ -2342,9 +2686,9 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="surface-card-header">
                 <div className="flex items-center gap-2.5">
                   <Archive className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold">Respaldos Locales y Migración</h2>
+                  <h2 className="text-sm font-bold">{t("settingsBackups.title")}</h2>
                 </div>
-                <Badge variant="secondary">Portabilidad Offline</Badge>
+                <Badge variant="secondary">{t("settingsBackups.portabilityBadge")}</Badge>
               </div>
               <div className="p-5 space-y-5 text-xs flex-1 min-h-0 overflow-y-auto">
                 {/* 1. Backup & Migration */}
@@ -2352,36 +2696,36 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Archive className="h-3.5 w-3.5 text-primary" />
-                      <span>Copia de Seguridad y Migración</span>
+                      <span>{t("settingsBackups.sectionTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Exporta o restaura tu base de datos SQLite y Biblias locales en un paquete .zip portable.
+                      {t("settingsBackups.sectionDesc")}
                     </p>
                   </div>
 
                   <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-2.5 flex items-center justify-between gap-4">
                     <div className="min-w-0">
-                      <div className="font-medium text-xs">Incluir biblioteca multimedia en el respaldo</div>
+                      <div className="font-medium text-xs">{t("settingsBackups.includeMediaTitle")}</div>
                       <p className="text-[11px] text-muted-foreground">
-                        Incluye audios, videos y fondos locales dentro del .zip (por defecto solo BD SQLite + Biblias).
+                        {t("settingsBackups.includeMediaDesc")}
                       </p>
                     </div>
                     <Switch
                       checked={includeMediaInBackup}
                       onCheckedChange={setIncludeMediaInBackup}
-                      aria-label="Incluir biblioteca multimedia"
+                      aria-label={t("settingsBackups.includeMediaAria")}
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     <Button onClick={handleExportBackup} className="justify-center">
-                      <Archive className="h-4 w-4" /> Exportar Respaldo (.zip)
+                      <Archive className="h-4 w-4" /> {t("settingsBackups.exportZipBtn")}
                     </Button>
                     <Button variant="outline" onClick={handleImportBackup} className="justify-center">
-                      <Upload className="h-4 w-4" /> Importar Respaldo
+                      <Upload className="h-4 w-4" /> {t("settingsBackups.importBackupBtn")}
                     </Button>
                     <Button variant="secondary" onClick={handleImportMigrationJson} className="justify-center">
-                      <Upload className="h-4 w-4" /> Migrar iglesia-app-online
+                      <Upload className="h-4 w-4" /> {t("settingsBackups.migrateBtn")}
                     </Button>
                     <Button
                       variant="outlinePrimary"
@@ -2398,12 +2742,59 @@ export const SettingsWorkspace: React.FC = () => {
                           setBatchSongTypes(typesList);
                           setBatchImportOpen(true);
                         } catch (err) {
-                          showErrorDialog("No se pudo abrir el importador", err);
+                          showErrorDialog(t("settingsBackups.batchOpenError"), err);
                         }
                       }}
                     >
-                      <Upload className="h-4 w-4" /> Importar lote (.txt / XML / JSON)
+                      <Upload className="h-4 w-4" /> {t("settingsBackups.batchImportBtn")}
                     </Button>
+                  </div>
+
+                  {/* Portable Content Package (.json) — songs, catalogs, alerts & setlists without Bibles/media */}
+                  <div className="rounded-xl border border-border/70 bg-background/70 p-3.5 space-y-3">
+                    <div>
+                      <div className="font-semibold text-xs flex items-center gap-2">
+                        <Download className="h-3.5 w-3.5 text-primary" />
+                        <span>{t("settingsBackups.contentPkgTitle")}</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {t("settingsBackups.contentPkgDesc")}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <label className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 cursor-pointer">
+                        <span className="text-[11px] font-medium">
+                          {t("settingsBackups.contentPkgIncludeAlerts")}
+                        </span>
+                        <Switch
+                          checked={pkgIncludeAlerts}
+                          onCheckedChange={setPkgIncludeAlerts}
+                          aria-label={t("settingsBackups.contentPkgIncludeAlerts")}
+                        />
+                      </label>
+                      <label className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-3 py-2 cursor-pointer">
+                        <span className="text-[11px] font-medium">
+                          {t("settingsBackups.contentPkgIncludeSetlists")}
+                        </span>
+                        <Switch
+                          checked={pkgIncludeSetlists}
+                          onCheckedChange={setPkgIncludeSetlists}
+                          aria-label={t("settingsBackups.contentPkgIncludeSetlists")}
+                        />
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <Button onClick={handleExportContentPackage} className="justify-center">
+                        <Download className="h-4 w-4" /> {t("settingsBackups.contentPkgExportBtn")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={handleImportContentPackage}
+                        className="justify-center"
+                      >
+                        <Upload className="h-4 w-4" /> {t("settingsBackups.contentPkgImportBtn")}
+                      </Button>
+                    </div>
                   </div>
 
                   {/* Rotating Automatic Backups */}
@@ -2430,9 +2821,12 @@ export const SettingsWorkspace: React.FC = () => {
                         setSystemParams(saved);
                         setParamDrafts((prev) => ({ ...prev, [key]: value }));
                         await refreshAutoBackupStatus();
-                        notifySuccess("Respaldo automático actualizado", "Preferencia guardada.");
+                        notifySuccess(
+                          t("settingsBackups.autoUpdatedTitle"),
+                          t("settingsBackups.autoUpdatedDesc")
+                        );
                       } catch (err) {
-                        showErrorDialog("No se pudo actualizar el respaldo automático", err);
+                        showErrorDialog(t("settingsBackups.autoUpdateError"), err);
                       }
                     };
 
@@ -2441,13 +2835,13 @@ export const SettingsWorkspace: React.FC = () => {
                         <div className="flex items-center justify-between gap-4">
                           <div className="min-w-0">
                             <div className="font-semibold text-xs flex items-center gap-2">
-                              <span>Respaldos automáticos rotativos</span>
+                              <span>{t("settingsBackups.autoTitle")}</span>
                               <Badge variant={autoEnabled ? "default" : "secondary"} className="text-[10px]">
-                                {autoEnabled ? "Activo" : "Desactivado"}
+                                {autoEnabled ? t("common.active") : t("settingsBackups.autoDisabled")}
                               </Badge>
                             </div>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              Guarda copias livianas (SQLite + Biblias) automáticamente al abrir la app y conserva solo las últimas {autoRetention}.
+                              {t("settingsBackups.autoDesc", { retention: autoRetention })}
                             </p>
                           </div>
                           <Switch
@@ -2455,13 +2849,13 @@ export const SettingsWorkspace: React.FC = () => {
                             onCheckedChange={(checked) =>
                               void saveAutoBackupParam("respaldo_auto_habilitado", checked ? "true" : "false")
                             }
-                            aria-label="Activar respaldos automáticos rotativos"
+                            aria-label={t("settingsBackups.autoAria")}
                           />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                           <div className="space-y-1">
-                            <Label className="text-[11px]">Frecuencia</Label>
+                            <Label className="text-[11px]">{t("settingsBackups.frequencyLabel")}</Label>
                             <Select
                               value={autoInterval}
                               disabled={!autoEnabled}
@@ -2471,15 +2865,15 @@ export const SettingsWorkspace: React.FC = () => {
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="diario">Cada día</SelectItem>
-                                <SelectItem value="semanal">Cada semana</SelectItem>
-                                <SelectItem value="mensual">Cada mes</SelectItem>
+                                <SelectItem value="diario">{t("settingsBackups.freqDaily")}</SelectItem>
+                                <SelectItem value="semanal">{t("settingsBackups.freqWeekly")}</SelectItem>
+                                <SelectItem value="mensual">{t("settingsBackups.freqMonthly")}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
 
                           <div className="space-y-1">
-                            <Label className="text-[11px]">Copias a conservar (rotación)</Label>
+                            <Label className="text-[11px]">{t("settingsBackups.retentionLabel")}</Label>
                             <Select
                               value={autoRetention}
                               disabled={!autoEnabled}
@@ -2491,7 +2885,7 @@ export const SettingsWorkspace: React.FC = () => {
                               <SelectContent>
                                 {["3", "5", "7", "10", "15"].map((n) => (
                                   <SelectItem key={n} value={n}>
-                                    Últimas {n} copias
+                                    {t("settingsBackups.retentionOption", { count: n })}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
@@ -2503,13 +2897,18 @@ export const SettingsWorkspace: React.FC = () => {
                           <div className="min-w-0 truncate">
                             {autoBackupStatus && autoBackupStatus.backupCount > 0 ? (
                               <>
-                                {autoBackupStatus.backupCount} copia(s) ({formatBytes(autoBackupStatus.totalBytes)})
+                                {t("settingsBackups.autoStatusCount", {
+                                  count: autoBackupStatus.backupCount,
+                                  size: formatBytes(autoBackupStatus.totalBytes),
+                                })}
                                 {autoBackupStatus.lastBackupAt
-                                  ? ` • Última: ${formatLocalDateTimeEs(autoBackupStatus.lastBackupAt)}`
+                                  ? t("settingsBackups.autoStatusLast", {
+                                      date: formatLocalDateTime(autoBackupStatus.lastBackupAt),
+                                    })
                                   : ""}
                               </>
                             ) : (
-                              "Aún no hay respaldos automáticos generados."
+                              t("settingsBackups.autoStatusEmpty")
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -2525,17 +2924,19 @@ export const SettingsWorkspace: React.FC = () => {
                                   const st = await api.runAutoBackupNow();
                                   setAutoBackupStatus(st);
                                   notifySuccess(
-                                    "Respaldo automático creado",
-                                    st.latestFile || "Copia guardada en la carpeta de respaldos."
+                                    t("settingsBackups.autoCreatedTitle"),
+                                    st.latestFile || t("settingsBackups.autoCreatedFallback")
                                   );
                                 } catch (err) {
-                                  showErrorDialog("Error al crear respaldo automático", err);
+                                  showErrorDialog(t("settingsBackups.autoCreateError"), err);
                                 } finally {
                                   setRunningAutoBackup(false);
                                 }
                               }}
                             >
-                              {runningAutoBackup ? "Creando..." : "Respaldar ahora"}
+                              {runningAutoBackup
+                                ? t("settingsBackups.autoCreatingBtn")
+                                : t("settingsBackups.autoBackupNowBtn")}
                             </Button>
                             <Button
                               type="button"
@@ -2546,11 +2947,11 @@ export const SettingsWorkspace: React.FC = () => {
                                 try {
                                   await api.openAutoBackupsFolder();
                                 } catch (err) {
-                                  showErrorDialog("No se pudo abrir la carpeta", err);
+                                  showErrorDialog(t("settingsBackups.openFolderError"), err);
                                 }
                               }}
                             >
-                              <FolderOpen className="h-3.5 w-3.5" /> Abrir carpeta
+                              <FolderOpen className="h-3.5 w-3.5" /> {t("settingsBackups.openFolderBtn")}
                             </Button>
                           </div>
                         </div>
@@ -2565,10 +2966,12 @@ export const SettingsWorkspace: React.FC = () => {
                     <div>
                       <h3 className="text-xs font-semibold flex items-center gap-2">
                         <Globe className="h-3.5 w-3.5 text-primary" />
-                        <span>Control Remoto y Retorno LAN (100% Offline)</span>
+                        <span>{t("settingsBackups.remoteTitle")}</span>
                       </h3>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Escanea el QR desde tu celular o tablet en la misma red Wi-Fi. Usa <code className="font-mono">/stage</code> para retorno solo lectura de músicos.
+                        {t("settingsBackups.remoteDescPrefix")}{" "}
+                        <code className="font-mono">/stage</code>{" "}
+                        {t("settingsBackups.remoteDescSuffix")}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -2576,9 +2979,9 @@ export const SettingsWorkspace: React.FC = () => {
                         <Input
                           value={remotePin}
                           onChange={(e) => setRemotePin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                          placeholder="PIN (opcional)"
+                          placeholder={t("settingsBackups.pinPlaceholder")}
                           className="w-28 h-8 text-xs font-mono text-center"
-                          title="PIN opcional de 4 dígitos para proteger los controles"
+                          title={t("settingsBackups.pinTitle")}
                         />
                       )}
                       <Button
@@ -2596,17 +2999,23 @@ export const SettingsWorkspace: React.FC = () => {
                               useProjectionStore.getState().broadcastNow();
                             }
                             notifySuccess(
-                              next.running ? "Control remoto activado" : "Control remoto detenido",
-                              next.url ? `Disponible en ${next.url}` : "El servidor local fue cerrado."
+                              next.running
+                                ? t("settingsBackups.remoteStartedTitle")
+                                : t("settingsBackups.remoteStoppedTitle"),
+                              next.url
+                                ? t("settingsBackups.remoteAvailableAt", { url: next.url })
+                                : t("settingsBackups.remoteStoppedDesc")
                             );
                           } catch (err) {
-                            showErrorDialog("Error en Control Remoto LAN", err);
+                            showErrorDialog(t("settingsBackups.remoteError"), err);
                           } finally {
                             setRemoteBusy(false);
                           }
                         }}
                       >
-                        {remoteStatus.running ? "Detener servidor" : "Activar servidor LAN"}
+                        {remoteStatus.running
+                          ? t("settingsBackups.stopServerBtn")
+                          : t("settingsBackups.startServerBtn")}
                       </Button>
                     </div>
                   </div>
@@ -2617,12 +3026,13 @@ export const SettingsWorkspace: React.FC = () => {
                         <div className="rounded-xl border border-primary/30 bg-background/80 p-3 flex items-center gap-3">
                           <img
                             src={buildQrSvgDataUrl(remoteStatus.url)}
-                            alt="QR Control Operador"
+                            alt={t("settingsBackups.qrOperatorAlt")}
                             className="h-28 w-28 rounded-lg border border-border bg-white p-1 shrink-0"
                           />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="text-[11px] font-bold text-primary">
-                              Control Operador {remoteStatus.pinEnabled ? "• PIN activo" : ""}
+                              {t("settingsBackups.qrOperatorTitle")}{" "}
+                              {remoteStatus.pinEnabled ? t("settingsBackups.pinActiveSuffix") : ""}
                             </div>
                             <div className="font-mono text-[10.5px] text-foreground truncate">
                               {remoteStatus.url}
@@ -2634,13 +3044,16 @@ export const SettingsWorkspace: React.FC = () => {
                               onClick={async () => {
                                 try {
                                   await navigator.clipboard.writeText(remoteStatus.url!);
-                                  notifySuccess("Enlace copiado", remoteStatus.url!);
+                                  notifySuccess(
+                                    t("settingsBackups.linkCopiedTitle"),
+                                    remoteStatus.url!
+                                  );
                                 } catch {
                                   // ignore
                                 }
                               }}
                             >
-                              Copiar URL
+                              {t("settingsBackups.copyUrlBtn")}
                             </Button>
                           </div>
                         </div>
@@ -2650,12 +3063,12 @@ export const SettingsWorkspace: React.FC = () => {
                           <div className="rounded-xl border border-amber-500/30 bg-background/80 p-3 flex items-center gap-3">
                             <img
                               src={buildQrSvgDataUrl(remoteStatus.stageUrl)}
-                              alt="QR Retorno Músicos"
+                              alt={t("settingsBackups.qrStageAlt")}
                               className="h-28 w-28 rounded-lg border border-border bg-white p-1 shrink-0"
                             />
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="text-[11px] font-bold text-amber-500">
-                                Retorno Músicos (Solo lectura)
+                                {t("settingsBackups.qrStageTitle")}
                               </div>
                               <div className="font-mono text-[10.5px] text-foreground truncate">
                                 {remoteStatus.stageUrl}
@@ -2667,21 +3080,27 @@ export const SettingsWorkspace: React.FC = () => {
                                 onClick={async () => {
                                   try {
                                     await navigator.clipboard.writeText(remoteStatus.stageUrl!);
-                                    notifySuccess("Enlace de retorno copiado", remoteStatus.stageUrl!);
+                                    notifySuccess(
+                                      t("settingsBackups.stageLinkCopiedTitle"),
+                                      remoteStatus.stageUrl!
+                                    );
                                   } catch {
                                     // ignore
                                   }
                                 }}
                               >
-                                Copiar URL
+                                {t("settingsBackups.copyUrlBtn")}
                               </Button>
                             </div>
                           </div>
                         )}
                       </div>
                       <p className="text-[10.5px] text-muted-foreground">
-                        Usa siempre <code className="font-mono">http://</code> (no{" "}
-                        <code className="font-mono">https://</code>) en el navegador del celular o tablet conectado al mismo Wi-Fi.
+                        {t("settingsBackups.httpNotePrefix")}{" "}
+                        <code className="font-mono">http://</code>{" "}
+                        {t("settingsBackups.httpNoteMid")}{" "}
+                        <code className="font-mono">https://</code>
+                        {t("settingsBackups.httpNoteSuffix")}
                       </p>
                     </div>
                   )}
@@ -2692,10 +3111,10 @@ export const SettingsWorkspace: React.FC = () => {
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
                       <Shield className="h-3.5 w-3.5 text-primary" />
-                      <span>Diagnóstico y Registros del Sistema</span>
+                      <span>{t("settingsBackups.diagTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Comprueba la salud de la base de datos SQLite y revisa los archivos de registro diarios.
+                      {t("settingsBackups.diagDesc")}
                     </p>
                   </div>
 
@@ -2703,13 +3122,13 @@ export const SettingsWorkspace: React.FC = () => {
                     {/* SQLite Integrity Check */}
                     <div className="px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-xs">Integridad de Base de Datos (SQLite)</div>
+                        <div className="font-medium text-xs">{t("settingsBackups.dbIntegrityTitle")}</div>
                         <div className="text-[11px] text-muted-foreground mt-0.5">
                           {dbHealthStatus
                             ? dbHealthStatus === "ok"
-                              ? "Estado saludable (PRAGMA quick_check: ok)."
-                              : `Advertencia detectada: ${dbHealthStatus}`
-                            : "Verifica que la base de datos local no tenga corrupción tras cortes de energía."}
+                              ? t("settingsBackups.dbHealthy")
+                              : t("settingsBackups.dbWarning", { result: dbHealthStatus })
+                            : t("settingsBackups.dbDefaultDesc")}
                         </div>
                       </div>
                       <Button
@@ -2722,18 +3141,26 @@ export const SettingsWorkspace: React.FC = () => {
                             const res = await api.checkDatabaseIntegrity();
                             setDbHealthStatus(res);
                             if (res === "ok") {
-                              notifySuccess("Base de datos íntegra", "PRAGMA quick_check superado sin errores.");
+                              notifySuccess(
+                                t("settingsBackups.dbOkTitle"),
+                                t("settingsBackups.dbOkDesc")
+                              );
                             } else {
-                              showErrorDialog("Integridad SQLite", `Resultado: ${res}`);
+                              showErrorDialog(
+                                t("settingsBackups.dbResultTitle"),
+                                t("settingsBackups.dbResultDesc", { result: res })
+                              );
                             }
                           } catch (err) {
-                            showErrorDialog("Error al verificar integridad", err);
+                            showErrorDialog(t("settingsBackups.dbCheckError"), err);
                           } finally {
                             setCheckingDbHealth(false);
                           }
                         }}
                       >
-                        {checkingDbHealth ? "Verificando..." : "Verificar integridad"}
+                        {checkingDbHealth
+                          ? t("settingsBackups.dbCheckingBtn")
+                          : t("settingsBackups.dbCheckBtn")}
                       </Button>
                     </div>
 
@@ -2741,13 +3168,23 @@ export const SettingsWorkspace: React.FC = () => {
                     <div className="px-3.5 py-3 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <div className="font-medium text-xs">Registros del Sistema (Logs diarios)</div>
+                          <div className="font-medium text-xs">{t("settingsBackups.logsTitle")}</div>
                           <div className="text-[11px] text-muted-foreground mt-0.5 truncate" title={logsInfo?.logsDir}>
-                            Carpeta actual:{" "}
+                            {t("settingsBackups.logsFolderPrefix")}{" "}
                             <span className="font-mono text-foreground">
-                              {logsInfo?.logsDir || "Documentos/HimnarioLogs"}
+                              {logsInfo?.logsDir || t("settingsBackups.logsDefaultDir")}
                             </span>{" "}
-                            {logsInfo ? `(${logsInfo.totalFiles} archivo${logsInfo.totalFiles === 1 ? "" : "s"})` : ""}
+                            {logsInfo
+                              ? `(${
+                                  logsInfo.totalFiles === 1
+                                    ? t("settingsBackups.logsFileSingular", {
+                                        count: logsInfo.totalFiles,
+                                      })
+                                    : t("settingsBackups.logsFilePlural", {
+                                        count: logsInfo.totalFiles,
+                                      })
+                                })`
+                              : ""}
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap shrink-0">
@@ -2759,20 +3196,23 @@ export const SettingsWorkspace: React.FC = () => {
                               const picked = await openFileDialog({
                                 directory: true,
                                 multiple: false,
-                                title: "Elegir carpeta para guardar los logs",
+                                title: t("settingsBackups.pickLogsDirTitle"),
                               });
                               if (typeof picked === "string" && picked) {
                                 try {
                                   const next = await api.setLogsDirectory(picked);
                                   setLogsInfo(next);
-                                  notifySuccess("Carpeta de logs actualizada", next.logsDir);
+                                  notifySuccess(
+                                    t("settingsBackups.logsDirUpdatedTitle"),
+                                    next.logsDir
+                                  );
                                 } catch (err) {
-                                  showErrorDialog("No se pudo cambiar carpeta de logs", err);
+                                  showErrorDialog(t("settingsBackups.logsDirError"), err);
                                 }
                               }
                             }}
                           >
-                            Elegir carpeta
+                            {t("settingsBackups.chooseFolderBtn")}
                           </Button>
                           <Button
                             size="sm"
@@ -2782,11 +3222,11 @@ export const SettingsWorkspace: React.FC = () => {
                               try {
                                 await api.openLogsFolder();
                               } catch (err) {
-                                showErrorDialog("No se pudo abrir la carpeta", err);
+                                showErrorDialog(t("settingsBackups.openFolderError"), err);
                               }
                             }}
                           >
-                            Abrir carpeta
+                            {t("settingsBackups.openFolderBtn")}
                           </Button>
                           <Button
                             size="sm"
@@ -2797,7 +3237,9 @@ export const SettingsWorkspace: React.FC = () => {
                               void refreshLogsInfo();
                             }}
                           >
-                            {showLogViewer ? "Ocultar registros" : "Ver registros"}
+                            {showLogViewer
+                              ? t("settingsBackups.hideLogsBtn")
+                              : t("settingsBackups.viewLogsBtn")}
                           </Button>
                         </div>
                       </div>
@@ -2807,7 +3249,7 @@ export const SettingsWorkspace: React.FC = () => {
                           <div className="rounded-lg border border-border bg-slate-950 text-slate-200 p-3 font-mono text-[10.5px] leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">
                             {logsInfo && logsInfo.recentLines.length > 0
                               ? logsInfo.recentLines.join("\n")
-                              : "Sin registros aún para hoy."}
+                              : t("settingsBackups.noLogsToday")}
                           </div>
                           <div className="flex items-center justify-between gap-2">
                             <Button
@@ -2819,15 +3261,15 @@ export const SettingsWorkspace: React.FC = () => {
                                   const removed = await api.clearOldLogs();
                                   await refreshLogsInfo();
                                   notifySuccess(
-                                    "Logs antiguos limpiados",
-                                    `Se eliminaron ${removed} archivo(s) de días anteriores.`
+                                    t("settingsBackups.logsCleanedTitle"),
+                                    t("settingsBackups.logsCleanedDesc", { count: removed })
                                   );
                                 } catch (err) {
-                                  showErrorDialog("Error al limpiar logs", err);
+                                  showErrorDialog(t("settingsBackups.logsCleanError"), err);
                                 }
                               }}
                             >
-                              Limpiar logs antiguos
+                              {t("settingsBackups.clearOldLogsBtn")}
                             </Button>
                             <div className="flex items-center gap-1.5">
                               <Button
@@ -2836,7 +3278,7 @@ export const SettingsWorkspace: React.FC = () => {
                                 className="h-7 text-[11px]"
                                 onClick={() => void refreshLogsInfo()}
                               >
-                                Actualizar
+                                {t("common.refresh")}
                               </Button>
                               <Button
                                 size="sm"
@@ -2847,13 +3289,16 @@ export const SettingsWorkspace: React.FC = () => {
                                   if (!logsInfo) return;
                                   try {
                                     await navigator.clipboard.writeText(logsInfo.recentLines.join("\n"));
-                                    notifySuccess("Logs copiados", "Últimos registros copiados al portapapeles.");
+                                    notifySuccess(
+                                      t("settingsBackups.logsCopiedTitle"),
+                                      t("settingsBackups.logsCopiedDesc")
+                                    );
                                   } catch {
                                     // ignore
                                   }
                                 }}
                               >
-                                Copiar
+                                {t("settingsBackups.copyBtn")}
                               </Button>
                             </div>
                           </div>
@@ -2868,10 +3313,10 @@ export const SettingsWorkspace: React.FC = () => {
                   <div className="space-y-1 min-w-0 flex-1">
                     <h3 className="flex items-center gap-2 text-xs font-bold text-destructive">
                       <AlertTriangle className="h-4 w-4 shrink-0" />
-                      <span>Restaurar sistema a estado de fábrica</span>
+                      <span>{t("settingsBackups.factoryZoneTitle")}</span>
                     </h3>
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      Elimina canciones, listas, usuarios, configuración de iglesia y ajustes personalizados, dejando la aplicación exactamente como la primera vez con los datos por defecto. Requiere contraseña de administrador y clave secreta de recuperación.
+                      {t("settingsBackups.factoryZoneDesc")}
                     </p>
                   </div>
                   <Button
@@ -2880,7 +3325,7 @@ export const SettingsWorkspace: React.FC = () => {
                     onClick={openFactoryResetModal}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Restaurar de fábrica
+                    {t("settingsBackups.factoryZoneBtn")}
                   </Button>
                 </section>
               </div>
@@ -2894,7 +3339,7 @@ export const SettingsWorkspace: React.FC = () => {
             <div className="surface-card-header">
               <div className="flex items-center gap-2.5">
                 <Settings className="h-4 w-4 text-primary" />
-                <h2 className="text-sm font-bold">Secciones</h2>
+                <h2 className="text-sm font-bold">{t("settingsExtra.sectionsHeading")}</h2>
               </div>
             </div>
             <div className="p-2.5 space-y-1 flex-1 min-h-0 overflow-y-auto">
@@ -2921,7 +3366,7 @@ export const SettingsWorkspace: React.FC = () => {
                       </div>
                     </div>
                     {sec.adminOnly && (
-                      <span title="Solo Administrador" className="shrink-0">
+                      <span title={t("settingsExtra.adminOnly")} className="shrink-0">
                         <Shield className="h-3 w-3 opacity-60" />
                       </span>
                     )}
@@ -2937,10 +3382,8 @@ export const SettingsWorkspace: React.FC = () => {
       <Dialog open={createUserOpen} onOpenChange={setCreateUserOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Nuevo usuario</DialogTitle>
-            <DialogDescription>
-              Crea una cuenta local con contraseña protegida por Argon2id
-            </DialogDescription>
+            <DialogTitle>{t("settingsUsers.createTitle")}</DialogTitle>
+            <DialogDescription>{t("settingsUsers.createDesc")}</DialogDescription>
           </DialogHeader>
 
           <form
@@ -2949,74 +3392,88 @@ export const SettingsWorkspace: React.FC = () => {
               e.preventDefault();
               if (isPasswordWeak(newPassword)) {
                 showErrorDialog(
-                  "Contraseña demasiado débil",
-                  "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+                  t("settingsChurch.weakPwTitle"),
+                  t("settingsChurch.weakPwDesc")
                 );
                 return;
               }
               if (newPassword !== newPasswordConfirm) {
-                showErrorDialog("Contraseñas no coinciden", "Verifica que ambas contraseñas sean iguales.");
+                showErrorDialog(
+                  t("settingsChurch.mismatchTitle"),
+                  t("settingsChurch.mismatchDesc")
+                );
                 return;
               }
+              const roleLabel =
+                newRole === "Administrator"
+                  ? t("auth.roleAdmin")
+                  : newRole === "Editor"
+                    ? t("auth.roleEditor")
+                    : t("auth.roleViewer");
               const ok = await confirmAction({
-                title: `¿Crear usuario "${newDisplay || newUsername}"?`,
-                description: `Se creará una cuenta local con rol ${newRole}.`,
-                confirmLabel: "Crear usuario",
+                title: t("settingsUsers.createConfirmTitle", {
+                  name: newDisplay || newUsername,
+                }),
+                description: t("settingsUsers.createConfirmDesc", { role: roleLabel }),
+                confirmLabel: t("settingsUsers.createConfirmBtn"),
               });
               if (!ok) return;
               try {
                 await api.createLocalUser(newUsername, newDisplay, newPassword, newRole);
                 setCreateUserOpen(false);
-                notifySuccess("Usuario creado", `"${newDisplay.trim()}" ya puede iniciar sesión.`);
+                notifySuccess(
+                  t("settingsUsers.createSuccessTitle"),
+                  t("settingsUsers.createSuccessDesc", { name: newDisplay.trim() })
+                );
                 await reloadAll();
               } catch (err) {
-                showErrorDialog("Error al crear usuario", err);
+                showErrorDialog(t("settingsUsers.createError"), err);
               }
             }}
           >
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="new-user-username">Usuario *</Label>
+                <Label htmlFor="new-user-username">{t("settingsUsers.usernameLabel")}</Label>
                 <Input
                   id="new-user-username"
                   leftIcon={<AtSign />}
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="ej. juan"
+                  placeholder={t("settingsUsers.usernamePlaceholder")}
                   required
                   autoFocus
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Rol *</Label>
+                <Label>{t("settingsUsers.roleLabel")}</Label>
                 <Select value={newRole} onValueChange={(v) => setNewRole(v as UserRole)}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Editor">Editor</SelectItem>
-                    <SelectItem value="Administrator">Administrador</SelectItem>
-                    <SelectItem value="Viewer">Visualizador</SelectItem>
+                    <SelectItem value="Editor">{t("auth.roleEditor")}</SelectItem>
+                    <SelectItem value="Administrator">{t("auth.roleAdmin")}</SelectItem>
+                    <SelectItem value="Viewer">{t("auth.roleViewer")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="new-user-display">Nombre visible *</Label>
+              <Label htmlFor="new-user-display">{t("settingsUsers.displayNameLabel")}</Label>
               <Input
                 id="new-user-display"
                 leftIcon={<UserIcon />}
                 value={newDisplay}
                 onChange={(e) => setNewDisplay(e.target.value)}
-                placeholder="Ej. Juan Pérez"
+                placeholder={t("settingsUsers.displayNamePlaceholder")}
                 required
               />
             </div>
 
             <div className="space-y-2 pt-2 border-t">
               <div className="space-y-1.5">
-                <Label htmlFor="new-user-pw">Contraseña *</Label>
+                <Label htmlFor="new-user-pw">{t("settingsUsers.passwordLabel")}</Label>
                 <Input
                   id="new-user-pw"
                   leftIcon={<Lock />}
@@ -3028,7 +3485,7 @@ export const SettingsWorkspace: React.FC = () => {
               </div>
               <PasswordStrengthMeter password={newPassword} />
               <div className="space-y-1.5">
-                <Label htmlFor="new-user-pw-confirm">Confirmar contraseña *</Label>
+                <Label htmlFor="new-user-pw-confirm">{t("settingsUsers.confirmPasswordLabel")}</Label>
                 <Input
                   id="new-user-pw-confirm"
                   leftIcon={<KeyRound />}
@@ -3038,14 +3495,14 @@ export const SettingsWorkspace: React.FC = () => {
                   required
                 />
                 {newPasswordConfirm && newPassword !== newPasswordConfirm && (
-                  <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                  <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
                 )}
               </div>
             </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" size="sm" onClick={() => setCreateUserOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
@@ -3057,7 +3514,7 @@ export const SettingsWorkspace: React.FC = () => {
                   newPassword !== newPasswordConfirm
                 }
               >
-                <Plus className="h-3.5 w-3.5" /> Crear usuario
+                <Plus className="h-3.5 w-3.5" /> {t("settingsUsers.createConfirmBtn")}
               </Button>
             </DialogFooter>
           </form>
@@ -3072,8 +3529,8 @@ export const SettingsWorkspace: React.FC = () => {
               <DialogHeader>
                 <DialogTitle>
                   {editingUser.isChurchAccount
-                    ? "Contraseña de cuenta Mi Iglesia"
-                    : "Editar usuario"}
+                    ? t("settingsUsers.editChurchTitle")
+                    : t("settingsUsers.editTitle")}
                 </DialogTitle>
                 <DialogDescription>@{editingUser.username}</DialogDescription>
               </DialogHeader>
@@ -3085,8 +3542,8 @@ export const SettingsWorkspace: React.FC = () => {
                     e.preventDefault();
                     if (!editUserCurrentPassword) {
                       showErrorDialog(
-                        "Verificación requerida",
-                        "Ingresa tu contraseña actual de administrador para continuar."
+                        t("settingsChurch.verifyRequiredTitle"),
+                        t("settingsChurch.verifyRequiredDesc")
                       );
                       return;
                     }
@@ -3094,26 +3551,26 @@ export const SettingsWorkspace: React.FC = () => {
                     const hasNew = trimmed.length > 0;
                     if (hasNew && isPasswordWeak(trimmed)) {
                       showErrorDialog(
-                        "Contraseña demasiado débil",
-                        "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+                        t("settingsChurch.weakPwTitle"),
+                        t("settingsChurch.weakPwDesc")
                       );
                       return;
                     }
                     if (hasNew && trimmed !== editUserPasswordConfirm.trim()) {
                       showErrorDialog(
-                        "Contraseñas no coinciden",
-                        "Verifica que ambas contraseñas sean iguales."
+                        t("settingsChurch.mismatchTitle"),
+                        t("settingsChurch.mismatchDesc")
                       );
                       return;
                     }
                     const ok = await confirmAction({
                       title: hasNew
-                        ? "¿Asignar contraseña a Mi Iglesia?"
-                        : "¿Quitar contraseña a Mi Iglesia?",
+                        ? t("settingsChurch.assignPwConfirmTitle")
+                        : t("settingsChurch.removePwConfirmTitle"),
                       description: hasNew
-                        ? "Se pedirá esta contraseña al ingresar con la cuenta común Mi Iglesia."
-                        : "La cuenta común Mi Iglesia volverá a permitir ingreso en 1 clic sin contraseña.",
-                      confirmLabel: "Aplicar",
+                        ? t("settingsChurch.assignPwConfirmDesc")
+                        : t("settingsChurch.removePwConfirmDesc"),
+                      confirmLabel: t("settingsChurch.applyBtn"),
                     });
                     if (!ok) return;
                     try {
@@ -3123,35 +3580,35 @@ export const SettingsWorkspace: React.FC = () => {
                       );
                       setEditingUser(null);
                       notifySuccess(
-                        "Cuenta Mi Iglesia actualizada",
+                        t("settingsChurch.sharedPwUpdatedTitle"),
                         hasNew
-                          ? "Contraseña asignada correctamente."
-                          : "Se quitó la contraseña; el acceso vuelve a ser en 1 clic."
+                          ? t("settingsUsers.churchPwAssignedDesc")
+                          : t("settingsUsers.churchPwRemovedDesc")
                       );
                       await reloadAll();
                     } catch (err) {
-                      showErrorDialog("Error al actualizar clave de Mi Iglesia", err);
+                      showErrorDialog(t("settingsUsers.churchPwError"), err);
                     }
                   }}
                 >
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Esta es la cuenta común de proyección (rol Visualizador). Deja la nueva contraseña vacía para permitir acceso en 1 clic, o ingresa una clave segura para protegerla.
+                    {t("settingsUsers.churchModalDesc")}
                   </p>
                   <div className="space-y-1.5">
-                    <Label htmlFor="edit-church-admin-pw">Tu contraseña de administrador *</Label>
+                    <Label htmlFor="edit-church-admin-pw">{t("settingsChurch.adminPassLabel")}</Label>
                     <Input
                       id="edit-church-admin-pw"
                       leftIcon={<ShieldCheck />}
                       type="password"
                       value={editUserCurrentPassword}
                       onChange={(e) => setEditUserCurrentPassword(e.target.value)}
-                      placeholder="Confirma tu contraseña actual"
+                      placeholder={t("settingsUsers.adminConfirmPlaceholder")}
                       required
                       autoFocus
                     />
                   </div>
                   <div className="space-y-1.5 pt-2 border-t">
-                    <Label htmlFor="edit-church-new-pw">Nueva contraseña (opcional)</Label>
+                    <Label htmlFor="edit-church-new-pw">{t("settingsChurch.newPassOptionalLabel")}</Label>
                     <Input
                       id="edit-church-new-pw"
                       leftIcon={<Lock />}
@@ -3160,15 +3617,15 @@ export const SettingsWorkspace: React.FC = () => {
                       onChange={(e) => setEditUserPassword(e.target.value)}
                       placeholder={
                         editingUser.hasPassword
-                          ? "Nueva clave (o dejar vacío para quitarla)"
-                          : "Asignar contraseña segura"
+                          ? t("settingsUsers.churchNewPwPlaceholderReplace")
+                          : t("settingsUsers.churchNewPwPlaceholderSet")
                       }
                     />
                   </div>
                   <PasswordStrengthMeter password={editUserPassword} />
                   {editUserPassword.length > 0 && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-church-confirm-pw">Confirmar contraseña *</Label>
+                      <Label htmlFor="edit-church-confirm-pw">{t("settingsUsers.confirmPasswordLabel")}</Label>
                       <Input
                         id="edit-church-confirm-pw"
                         leftIcon={<KeyRound />}
@@ -3178,7 +3635,7 @@ export const SettingsWorkspace: React.FC = () => {
                         required
                       />
                       {editUserPasswordConfirm && editUserPassword !== editUserPasswordConfirm && (
-                        <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                        <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
                       )}
                     </div>
                   )}
@@ -3189,7 +3646,7 @@ export const SettingsWorkspace: React.FC = () => {
                       size="sm"
                       onClick={() => setEditingUser(null)}
                     >
-                      Cancelar
+                      {t("common.cancel")}
                     </Button>
                     <Button
                       type="submit"
@@ -3201,7 +3658,9 @@ export const SettingsWorkspace: React.FC = () => {
                             editUserPassword !== editUserPasswordConfirm))
                       }
                     >
-                      {editUserPassword.trim() ? "Guardar contraseña" : "Dejar sin contraseña"}
+                      {editUserPassword.trim()
+                        ? t("settingsUsers.savePasswordBtn")
+                        : t("settingsUsers.leaveWithoutPasswordBtn")}
                     </Button>
                   </DialogFooter>
                 </form>
@@ -3212,21 +3671,26 @@ export const SettingsWorkspace: React.FC = () => {
                   e.preventDefault();
                   if (editUserPassword && isPasswordWeak(editUserPassword)) {
                     showErrorDialog(
-                      "Contraseña demasiado débil",
-                      "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+                      t("settingsChurch.weakPwTitle"),
+                      t("settingsChurch.weakPwDesc")
                     );
                     return;
                   }
                   if (editUserPassword && editUserPassword !== editUserPasswordConfirm) {
-                    showErrorDialog("Contraseñas no coinciden", "Verifica que ambas contraseñas sean iguales.");
+                    showErrorDialog(
+                      t("settingsChurch.mismatchTitle"),
+                      t("settingsChurch.mismatchDesc")
+                    );
                     return;
                   }
                   const ok = await confirmAction({
-                    title: `¿Guardar cambios de "${editUserDisplay.trim()}"?`,
+                    title: t("settingsUsers.editSaveConfirmTitle", {
+                      name: editUserDisplay.trim(),
+                    }),
                     description: editUserPassword
-                      ? "Se actualizarán los datos del usuario y se cambiará su contraseña."
-                      : "Se actualizarán los datos y permisos del usuario.",
-                    confirmLabel: "Guardar cambios",
+                      ? t("settingsUsers.editSaveConfirmDescWithPw")
+                      : t("settingsUsers.editSaveConfirmDescNoPw"),
+                    confirmLabel: t("settingsUsers.saveChangesBtn"),
                   });
                   if (!ok) return;
                   try {
@@ -3239,15 +3703,18 @@ export const SettingsWorkspace: React.FC = () => {
                       editUserPassword || null
                     );
                     setEditingUser(null);
-                    notifySuccess("Usuario actualizado", `Los cambios de "${editUserDisplay.trim()}" fueron guardados.`);
+                    notifySuccess(
+                      t("settingsUsers.editSuccessTitle"),
+                      t("settingsUsers.editSuccessDesc", { name: editUserDisplay.trim() })
+                    );
                     await reloadAll();
                   } catch (err) {
-                    showErrorDialog("Error al actualizar usuario", err);
+                    showErrorDialog(t("settingsUsers.editError"), err);
                   }
                 }}
               >
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-user-display">Nombre visible *</Label>
+                  <Label htmlFor="edit-user-display">{t("settingsUsers.displayNameLabel")}</Label>
                   <Input
                     id="edit-user-display"
                     leftIcon={<UserIcon />}
@@ -3260,21 +3727,21 @@ export const SettingsWorkspace: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label>Rol</Label>
+                    <Label>{t("settingsUsers.roleFieldLabel")}</Label>
                     <Select value={editUserRole} onValueChange={(v) => setEditUserRole(v as UserRole)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Editor">Editor</SelectItem>
-                        <SelectItem value="Administrator">Administrador</SelectItem>
-                        <SelectItem value="Viewer">Visualizador</SelectItem>
+                        <SelectItem value="Editor">{t("auth.roleEditor")}</SelectItem>
+                        <SelectItem value="Administrator">{t("auth.roleAdmin")}</SelectItem>
+                        <SelectItem value="Viewer">{t("auth.roleViewer")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-xs font-medium">Estado</span>
+                      <span className="text-xs font-medium">{t("settingsUsers.colStatus")}</span>
                       <span
                         className={`text-[10.5px] font-semibold ${
                           editUserActive
@@ -3282,7 +3749,7 @@ export const SettingsWorkspace: React.FC = () => {
                             : "text-muted-foreground"
                         }`}
                       >
-                        {editUserActive ? "Activo" : "Inactivo"}
+                        {editUserActive ? t("common.active") : t("common.inactive")}
                       </span>
                     </div>
                     <Switch checked={editUserActive} onCheckedChange={setEditUserActive} />
@@ -3291,11 +3758,11 @@ export const SettingsWorkspace: React.FC = () => {
 
                 <div className="space-y-2 pt-2 border-t">
                   <div className="text-[11px] font-medium text-muted-foreground">
-                    Cambiar contraseña (opcional — requiere comprobar la contraseña actual)
+                    {t("settingsUsers.changePwSection")}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="edit-user-current-pw">
-                      Contraseña actual {editUserPassword.length > 0 ? "*" : ""}
+                      {t("settingsUsers.currentPwLabel")} {editUserPassword.length > 0 ? "*" : ""}
                     </Label>
                     <Input
                       id="edit-user-current-pw"
@@ -3307,7 +3774,7 @@ export const SettingsWorkspace: React.FC = () => {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="edit-user-new-pw">Nueva contraseña</Label>
+                    <Label htmlFor="edit-user-new-pw">{t("settingsUsers.newPwLabel")}</Label>
                     <Input
                       id="edit-user-new-pw"
                       leftIcon={<Lock />}
@@ -3319,7 +3786,7 @@ export const SettingsWorkspace: React.FC = () => {
                   <PasswordStrengthMeter password={editUserPassword} />
                   {editUserPassword.length > 0 && (
                     <div className="space-y-1.5">
-                      <Label htmlFor="edit-user-confirm-pw">Confirmar nueva contraseña *</Label>
+                      <Label htmlFor="edit-user-confirm-pw">{t("settingsUsers.confirmNewPwLabel")}</Label>
                       <Input
                         id="edit-user-confirm-pw"
                         leftIcon={<KeyRound />}
@@ -3329,7 +3796,7 @@ export const SettingsWorkspace: React.FC = () => {
                         required
                       />
                       {editUserPasswordConfirm && editUserPassword !== editUserPasswordConfirm && (
-                        <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                        <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
                       )}
                     </div>
                   )}
@@ -3337,7 +3804,7 @@ export const SettingsWorkspace: React.FC = () => {
 
                 <DialogFooter>
                   <Button type="button" variant="outline" size="sm" onClick={() => setEditingUser(null)}>
-                    Cancelar
+                    {t("common.cancel")}
                   </Button>
                   <Button
                     type="submit"
@@ -3350,7 +3817,7 @@ export const SettingsWorkspace: React.FC = () => {
                           editUserPassword !== editUserPasswordConfirm))
                     }
                   >
-                    Guardar cambios
+                    {t("settingsUsers.saveChangesBtn")}
                   </Button>
                 </DialogFooter>
               </form>
@@ -3367,10 +3834,8 @@ export const SettingsWorkspace: React.FC = () => {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Importar Biblia JSON</DialogTitle>
-            <DialogDescription>
-              Indexa una versión local en SQLite y FTS5 (formatos legacy_books o only_bible_flat)
-            </DialogDescription>
+            <DialogTitle>{t("settingsBibles.importModalTitle")}</DialogTitle>
+            <DialogDescription>{t("settingsBibles.importModalDesc")}</DialogDescription>
           </DialogHeader>
 
           <form
@@ -3386,11 +3851,14 @@ export const SettingsWorkspace: React.FC = () => {
                 return;
               const isPublic = importBibleLicenseType === "dominio_publico";
               const ok = await confirmAction({
-                title: `¿Importar Biblia "${importBibleName.trim()}" (${importBibleCode.trim().toUpperCase()})?`,
+                title: t("settingsBibles.importConfirmTitle", {
+                  name: importBibleName.trim(),
+                  code: importBibleCode.trim().toUpperCase(),
+                }),
                 description: isPublic
-                  ? "Se guardará en la carpeta de Biblias de dominio público (bibles/public/), se registrará tu certificación con fecha y hora, y se indexará en FTS5."
-                  : "Se guardará en la carpeta separada de Biblias con licencia (bibles/licensed/), se registrará tu certificación con fecha y hora, y se indexará en FTS5.",
-                confirmLabel: "Importar",
+                  ? t("settingsBibles.importConfirmDescPublic")
+                  : t("settingsBibles.importConfirmDescLicensed"),
+                confirmLabel: t("common.import"),
               });
               if (!ok) return;
               setImportingBible(true);
@@ -3404,10 +3872,13 @@ export const SettingsWorkspace: React.FC = () => {
                   importBibleLanguage || undefined
                 );
                 setImportBibleOpen(false);
-                notifySuccess("Biblia importada", `La versión ${code} fue indexada en FTS5.`);
+                notifySuccess(
+                  t("settingsBibles.importSuccessTitle"),
+                  t("settingsBibles.importSuccessDesc", { code })
+                );
                 await reloadAll();
               } catch (err) {
-                showErrorDialog("Error al importar Biblia JSON", err);
+                showErrorDialog(t("settingsBibles.importError"), err);
               } finally {
                 setImportingBible(false);
               }
@@ -3415,35 +3886,35 @@ export const SettingsWorkspace: React.FC = () => {
           >
             <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="import-bible-name">Nombre de la Biblia *</Label>
+                <Label htmlFor="import-bible-name">{t("settingsBibles.nameLabel")}</Label>
                 <Input
                   id="import-bible-name"
                   leftIcon={<BookOpen />}
                   value={importBibleName}
                   onChange={(e) => setImportBibleName(e.target.value)}
-                  placeholder="Ej. Reina-Valera 1960"
+                  placeholder={t("settingsBibles.namePlaceholder")}
                   required
                   autoFocus
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="import-bible-code">Código *</Label>
+                <Label htmlFor="import-bible-code">{t("settingsBibles.codeLabel")}</Label>
                 <Input
                   id="import-bible-code"
                   leftIcon={<Hash />}
                   value={importBibleCode}
                   onChange={(e) => setImportBibleCode(e.target.value.toUpperCase())}
-                  placeholder="Ej. RV1960"
+                  placeholder={t("settingsBibles.codePlaceholder")}
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="import-bible-lang">Idioma *</Label>
+              <Label htmlFor="import-bible-lang">{t("settingsBibles.langLabelRequired")}</Label>
               <Select value={importBibleLanguage} onValueChange={setImportBibleLanguage}>
                 <SelectTrigger id="import-bible-lang" className="h-8 text-xs">
-                  <SelectValue placeholder="Seleccionar idioma" />
+                  <SelectValue placeholder={t("settingsBibles.selectLangPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {importBibleLanguage &&
@@ -3462,7 +3933,7 @@ export const SettingsWorkspace: React.FC = () => {
             </div>
 
             <div className="space-y-1.5 min-w-0">
-              <Label>Archivo JSON *</Label>
+              <Label>{t("settingsBibles.jsonFileLabel")}</Label>
               <div className="rounded-xl border border-dashed border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3 min-w-0 overflow-hidden">
                 <div className="min-w-0 flex-1 overflow-hidden">
                   {importBibleFilePath ? (
@@ -3482,7 +3953,7 @@ export const SettingsWorkspace: React.FC = () => {
                     </>
                   ) : (
                     <div className="text-xs text-muted-foreground">
-                      Ningún archivo seleccionado (.json)
+                      {t("settingsBibles.noFileSelected")}
                     </div>
                   )}
                 </div>
@@ -3494,13 +3965,13 @@ export const SettingsWorkspace: React.FC = () => {
                   onClick={handlePickBibleJsonFile}
                   disabled={importingBible}
                 >
-                  <Upload className="h-3.5 w-3.5" /> Seleccionar
+                  <Upload className="h-3.5 w-3.5" /> {t("settingsBibles.selectFileBtn")}
                 </Button>
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Tipo de licencia y almacenamiento *</Label>
+              <Label>{t("settingsBibles.licenseTypeLabel")}</Label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -3515,10 +3986,12 @@ export const SettingsWorkspace: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-1.5 text-xs font-semibold">
-                    <Globe className="h-3.5 w-3.5 text-primary" /> Dominio Público
+                    <Globe className="h-3.5 w-3.5 text-primary" />{" "}
+                    {t("settingsBibles.publicDomainOption")}
                   </div>
                   <div className="text-[10.5px] text-muted-foreground mt-0.5">
-                    Se guarda en <code className="font-mono">bibles/public/</code>
+                    {t("settingsBibles.storedInPrefix")}{" "}
+                    <code className="font-mono">bibles/public/</code>
                   </div>
                 </button>
                 <button
@@ -3534,10 +4007,12 @@ export const SettingsWorkspace: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-1.5 text-xs font-semibold">
-                    <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Con Licencia
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />{" "}
+                    {t("settingsBibles.licensedOption")}
                   </div>
                   <div className="text-[10.5px] text-muted-foreground mt-0.5">
-                    Se guarda aparte en <code className="font-mono">bibles/licensed/</code>
+                    {t("settingsBibles.storedSeparatelyPrefix")}{" "}
+                    <code className="font-mono">bibles/licensed/</code>
                   </div>
                 </button>
               </div>
@@ -3554,8 +4029,8 @@ export const SettingsWorkspace: React.FC = () => {
                 />
                 <span className="text-xs leading-relaxed text-foreground/90">
                   {importBibleLicenseType === "dominio_publico"
-                    ? "Certifico que esta Biblia es de dominio público y puede utilizarse libremente. Esta declaración quedará registrada con fecha y hora."
-                    : "Certifico que esta Biblia tiene derechos de autor y que cuento con la licencia correspondiente para su uso local. Esta declaración quedará registrada con fecha y hora."}
+                    ? t("settingsBibles.certPublic")
+                    : t("settingsBibles.certLicensed")}
                 </span>
               </label>
             </div>
@@ -3568,7 +4043,7 @@ export const SettingsWorkspace: React.FC = () => {
                 disabled={importingBible}
                 onClick={() => setImportBibleOpen(false)}
               >
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
@@ -3581,7 +4056,10 @@ export const SettingsWorkspace: React.FC = () => {
                   !importBibleCertified
                 }
               >
-                <Upload className="h-3.5 w-3.5" /> {importingBible ? "Importando..." : "Importar Biblia"}
+                <Upload className="h-3.5 w-3.5" />{" "}
+                {importingBible
+                  ? t("settingsBibles.importingBtn")
+                  : t("settingsBibles.importSubmitBtn")}
               </Button>
             </DialogFooter>
           </form>
@@ -3597,9 +4075,12 @@ export const SettingsWorkspace: React.FC = () => {
           {editingBible && (
             <>
               <DialogHeader>
-                <DialogTitle>Editar Biblia</DialogTitle>
+                <DialogTitle>{t("settingsBibles.editModalTitle")}</DialogTitle>
                 <DialogDescription>
-                  Formato {editingBible.format} • {editingBible.code}
+                  {t("settingsBibles.editModalDesc", {
+                    format: editingBible.format,
+                    code: editingBible.code,
+                  })}
                 </DialogDescription>
               </DialogHeader>
 
@@ -3609,9 +4090,11 @@ export const SettingsWorkspace: React.FC = () => {
                   e.preventDefault();
                   if (!editBibleName.trim() || !editBibleCode.trim()) return;
                   const ok = await confirmAction({
-                    title: `¿Guardar cambios de "${editBibleName.trim()}"?`,
-                    description: "Se actualizarán los datos de esta versión bíblica en SQLite.",
-                    confirmLabel: "Guardar cambios",
+                    title: t("settingsBibles.editConfirmTitle", {
+                      name: editBibleName.trim(),
+                    }),
+                    description: t("settingsBibles.editConfirmDesc"),
+                    confirmLabel: t("settingsUsers.saveChangesBtn"),
                   });
                   if (!ok) return;
                   setSavingBible(true);
@@ -3626,10 +4109,13 @@ export const SettingsWorkspace: React.FC = () => {
                       editBibleActive
                     );
                     setEditingBible(null);
-                    notifySuccess("Biblia actualizada", `Los cambios de "${editBibleName.trim()}" fueron guardados.`);
+                    notifySuccess(
+                      t("settingsBibles.editSuccessTitle"),
+                      t("settingsBibles.editSuccessDesc", { name: editBibleName.trim() })
+                    );
                     await reloadAll();
                   } catch (err) {
-                    showErrorDialog("Error al actualizar Biblia", err);
+                    showErrorDialog(t("settingsBibles.editError"), err);
                   } finally {
                     setSavingBible(false);
                   }
@@ -3637,7 +4123,7 @@ export const SettingsWorkspace: React.FC = () => {
               >
                 <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="edit-bible-name">Nombre de la Biblia *</Label>
+                    <Label htmlFor="edit-bible-name">{t("settingsBibles.nameLabel")}</Label>
                     <Input
                       id="edit-bible-name"
                       leftIcon={<BookOpen />}
@@ -3648,7 +4134,7 @@ export const SettingsWorkspace: React.FC = () => {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="edit-bible-code">Código *</Label>
+                    <Label htmlFor="edit-bible-code">{t("settingsBibles.codeLabel")}</Label>
                     <Input
                       id="edit-bible-code"
                       leftIcon={<Hash />}
@@ -3657,7 +4143,7 @@ export const SettingsWorkspace: React.FC = () => {
                       disabled={editingBible.code === "RV1909"}
                       title={
                         editingBible.code === "RV1909"
-                          ? "El código de la versión base RV1909 no se puede modificar"
+                          ? t("settingsBibles.rv1909CodeLocked")
                           : undefined
                       }
                       required
@@ -3667,13 +4153,13 @@ export const SettingsWorkspace: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="edit-bible-lang">Idioma</Label>
+                    <Label htmlFor="edit-bible-lang">{t("settingsBibles.langLabel")}</Label>
                     <Select
                       value={editBibleLanguage}
                       onValueChange={setEditBibleLanguage}
                     >
                       <SelectTrigger id="edit-bible-lang" className="h-8 text-xs">
-                        <SelectValue placeholder="Seleccionar idioma" />
+                        <SelectValue placeholder={t("settingsBibles.selectLangPlaceholder")} />
                       </SelectTrigger>
                       <SelectContent>
                         {editBibleLanguage &&
@@ -3691,30 +4177,30 @@ export const SettingsWorkspace: React.FC = () => {
                     </Select>
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
-                    <span className="text-xs font-medium">Estado</span>
+                    <span className="text-xs font-medium">{t("settingsUsers.colStatus")}</span>
                     <Switch checked={editBibleActive} onCheckedChange={setEditBibleActive} />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-bible-attr">Atribución / Editorial</Label>
+                  <Label htmlFor="edit-bible-attr">{t("settingsBibles.attributionLabel")}</Label>
                   <Input
                     id="edit-bible-attr"
                     leftIcon={<Building2 />}
                     value={editBibleAttribution}
                     onChange={(e) => setEditBibleAttribution(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={t("settingsBibles.optionalPlaceholder")}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="edit-bible-copy">Aviso de copyright</Label>
+                  <Label htmlFor="edit-bible-copy">{t("settingsBibles.copyrightLabel")}</Label>
                   <Input
                     id="edit-bible-copy"
                     leftIcon={<Shield />}
                     value={editBibleCopyright}
                     onChange={(e) => setEditBibleCopyright(e.target.value)}
-                    placeholder="Opcional"
+                    placeholder={t("settingsBibles.optionalPlaceholder")}
                   />
                 </div>
 
@@ -3726,14 +4212,14 @@ export const SettingsWorkspace: React.FC = () => {
                     disabled={savingBible}
                     onClick={() => setEditingBible(null)}
                   >
-                    Cancelar
+                    {t("common.cancel")}
                   </Button>
                   <Button
                     type="submit"
                     size="sm"
                     disabled={savingBible || !editBibleName.trim() || !editBibleCode.trim()}
                   >
-                    {savingBible ? "Guardando..." : "Guardar cambios"}
+                    {savingBible ? t("common.saving") : t("settingsUsers.saveChangesBtn")}
                   </Button>
                 </DialogFooter>
               </form>
@@ -3755,15 +4241,14 @@ export const SettingsWorkspace: React.FC = () => {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="text-destructive">
-              Eliminar definitivamente por licencia
+              {t("settingsBibles.licensedDeleteTitle")}
             </DialogTitle>
             <DialogDescription>
-              Esta acción borrará irreversiblemente{" "}
+              {t("settingsBibles.licensedDeleteDescPrefix")}{" "}
               <strong>
                 {licenseBibleDeleteTarget?.name} ({licenseBibleDeleteTarget?.code})
               </strong>
-              , su archivo JSON local, todos sus versículos, índice FTS5 y favoritos. Ingresa tu
-              contraseña de Administrador para confirmar.
+              {t("settingsBibles.licensedDeleteDescSuffix")}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -3781,12 +4266,12 @@ export const SettingsWorkspace: React.FC = () => {
                 setLicenseBibleDeleteTarget(null);
                 setLicenseBiblePassword("");
                 notifySuccess(
-                  "Biblia eliminada por licencia",
-                  `${target.name} y todos sus datos fueron eliminados permanentemente.`
+                  t("settingsBibles.licensedDeletedTitle"),
+                  t("settingsBibles.licensedDeletedDesc", { name: target.name })
                 );
                 await reloadAll();
               } catch (err) {
-                showErrorDialog("No se pudo eliminar la Biblia", err);
+                showErrorDialog(t("settingsBibles.deleteError"), err);
               } finally {
                 setDeletingLicensedBible(false);
               }
@@ -3794,13 +4279,13 @@ export const SettingsWorkspace: React.FC = () => {
             className="space-y-3"
           >
             <div className="space-y-1.5">
-              <Label className="block text-xs">Contraseña de Administrador *</Label>
+              <Label className="block text-xs">{t("settingsBibles.adminPwLabel")}</Label>
               <Input
                 type="password"
                 autoFocus
                 value={licenseBiblePassword}
                 onChange={(e) => setLicenseBiblePassword(e.target.value)}
-                placeholder="Ingresa tu contraseña"
+                placeholder={t("settingsBibles.adminPwPlaceholder")}
                 required
               />
             </div>
@@ -3810,14 +4295,16 @@ export const SettingsWorkspace: React.FC = () => {
                 variant="outline"
                 onClick={() => setLicenseBibleDeleteTarget(null)}
               >
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
                 variant="destructive"
                 disabled={deletingLicensedBible || !licenseBiblePassword.trim()}
               >
-                {deletingLicensedBible ? "Eliminando..." : "Eliminar definitivamente"}
+                {deletingLicensedBible
+                  ? t("settingsBibles.deletingBtn")
+                  : t("settingsBibles.deleteForeverBtn")}
               </Button>
             </DialogFooter>
           </form>
@@ -3831,11 +4318,9 @@ export const SettingsWorkspace: React.FC = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-destructive">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
-                Restaurar sistema a estado de fábrica
+                {t("settingsExtra.factoryModalTitle")}
               </DialogTitle>
-              <DialogDescription>
-                Esta acción dejará el programa exactamente como la primera vez (volverás a la pantalla de configuración inicial). Antes de borrar, se guardará un respaldo automático de seguridad en la carpeta de respaldos.
-              </DialogDescription>
+              <DialogDescription>{t("settingsExtra.factoryModalDesc")}</DialogDescription>
             </DialogHeader>
 
             <form
@@ -3846,7 +4331,7 @@ export const SettingsWorkspace: React.FC = () => {
                 {/* Authoritative manifest of factory defaults that will be reloaded */}
                 <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-2">
                   <div className="text-[11px] font-semibold text-foreground">
-                    Datos por defecto que se recargarán automáticamente:
+                    {t("settingsExtra.factoryManifestTitle")}
                   </div>
                   <ul className="space-y-1.5">
                     {factoryManifest.map((item) => (
@@ -3863,24 +4348,28 @@ export const SettingsWorkspace: React.FC = () => {
                 {/* Double credential verification */}
                 <div className="space-y-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3.5">
                   <div className="text-[11px] font-semibold text-destructive">
-                    Verificación doble obligatoria
+                    {t("settingsExtra.factoryDoubleCheck")}
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Contraseña actual de Administrador *</Label>
+                    <Label className="text-[11px]">{t("settingsExtra.factoryAdminPassLabel")}</Label>
                     <div className="relative">
                       <Input
                         leftIcon={<Lock />}
                         type={showFactoryAdminPass ? "text" : "password"}
                         value={factoryAdminPass}
                         onChange={(e) => setFactoryAdminPass(e.target.value)}
-                        placeholder="Tu contraseña de administrador"
+                        placeholder={t("settingsExtra.factoryAdminPassPlaceholder")}
                         className="pr-9"
                         required
                       />
                       <button
                         type="button"
-                        aria-label={showFactoryAdminPass ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        aria-label={
+                          showFactoryAdminPass
+                            ? t("settingsExtra.hidePassword")
+                            : t("settingsExtra.showPassword")
+                        }
                         aria-pressed={showFactoryAdminPass}
                         onClick={() => setShowFactoryAdminPass((v) => !v)}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -3895,20 +4384,24 @@ export const SettingsWorkspace: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Clave secreta de recuperación de la iglesia *</Label>
+                    <Label className="text-[11px]">{t("settingsExtra.factoryRecoveryLabel")}</Label>
                     <div className="relative">
                       <Input
                         leftIcon={<KeyRound />}
                         type={showFactoryRecovery ? "text" : "password"}
                         value={factoryRecoveryCode}
                         onChange={(e) => setFactoryRecoveryCode(e.target.value)}
-                        placeholder="Código entregado en la configuración inicial"
+                        placeholder={t("settingsExtra.factoryRecoveryPlaceholder")}
                         className="pr-9 font-mono"
                         required
                       />
                       <button
                         type="button"
-                        aria-label={showFactoryRecovery ? "Ocultar clave de recuperación" : "Mostrar clave de recuperación"}
+                        aria-label={
+                          showFactoryRecovery
+                            ? t("settingsExtra.factoryHideRecovery")
+                            : t("settingsExtra.factoryShowRecovery")
+                        }
                         aria-pressed={showFactoryRecovery}
                         onClick={() => setShowFactoryRecovery((v) => !v)}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -3931,7 +4424,7 @@ export const SettingsWorkspace: React.FC = () => {
                   onClick={() => setFactoryResetOpen(false)}
                   disabled={resettingFactory}
                 >
-                  Cancelar
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   type="submit"
@@ -3945,7 +4438,9 @@ export const SettingsWorkspace: React.FC = () => {
                   ) : (
                     <RotateCcw className="h-3.5 w-3.5" />
                   )}
-                  {resettingFactory ? "Restaurando..." : "Confirmar restauración total"}
+                  {resettingFactory
+                    ? t("settingsExtra.factoryResetting")
+                    : t("settingsExtra.factoryConfirmBtn")}
                 </Button>
               </DialogFooter>
             </form>
@@ -3960,12 +4455,12 @@ export const SettingsWorkspace: React.FC = () => {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <KeyRound className="h-4 w-4 text-primary" />
-                Regenerar clave de recuperación
+                {t("settingsExtra.regenModalTitle")}
               </DialogTitle>
               <DialogDescription>
                 {generatedRecoveryCode
-                  ? "Guarda esta nueva clave en un lugar seguro. Por seguridad, no volverá a mostrarse."
-                  : "Ingresa tu contraseña actual de administrador para invalidar la clave anterior y generar una nueva."}
+                  ? t("settingsExtra.regenModalDescGenerated")
+                  : t("settingsExtra.regenModalDescPrompt")}
               </DialogDescription>
             </DialogHeader>
 
@@ -3973,7 +4468,7 @@ export const SettingsWorkspace: React.FC = () => {
               <div className="space-y-4 py-1 text-xs">
                 <div className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-center space-y-2">
                   <div className="text-[10.5px] uppercase tracking-wider text-muted-foreground font-semibold">
-                    Nueva clave secreta de recuperación
+                    {t("settingsExtra.regenNewCodeLabel")}
                   </div>
                   <div className="font-mono text-base font-bold tracking-wider select-all text-foreground">
                     {generatedRecoveryCode}
@@ -3987,14 +4482,14 @@ export const SettingsWorkspace: React.FC = () => {
                       try {
                         await navigator.clipboard.writeText(generatedRecoveryCode);
                         notifySuccess(
-                          "Clave copiada",
-                          "La nueva clave secreta se copió al portapapeles."
+                          t("settingsExtra.regenCopiedTitle"),
+                          t("settingsExtra.regenCopiedDesc")
                         );
                       } catch {}
                     }}
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    Copiar clave
+                    {t("settingsExtra.regenCopyBtn")}
                   </Button>
                   <Button
                     type="button"
@@ -4003,7 +4498,7 @@ export const SettingsWorkspace: React.FC = () => {
                       setRegenRecoveryOpen(false);
                     }}
                   >
-                    Ya la guardé
+                    {t("settingsExtra.regenSavedBtn")}
                   </Button>
                 </DialogFooter>
               </div>
@@ -4013,21 +4508,25 @@ export const SettingsWorkspace: React.FC = () => {
                 className="space-y-4 text-xs"
               >
                 <div className="space-y-1.5">
-                  <Label className="text-[11px]">Contraseña actual de Administrador *</Label>
+                  <Label className="text-[11px]">{t("settingsExtra.regenAdminPassLabel")}</Label>
                   <div className="relative">
                     <Input
                       leftIcon={<Lock />}
                       type={showRegenAdminPass ? "text" : "password"}
                       value={regenAdminPass}
                       onChange={(e) => setRegenAdminPass(e.target.value)}
-                      placeholder="Ingresa tu contraseña actual"
+                      placeholder={t("settingsExtra.regenAdminPassPlaceholder")}
                       className="pr-9"
                       autoFocus
                       required
                     />
                     <button
                       type="button"
-                      aria-label={showRegenAdminPass ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      aria-label={
+                        showRegenAdminPass
+                          ? t("settingsExtra.hidePassword")
+                          : t("settingsExtra.showPassword")
+                      }
                       aria-pressed={showRegenAdminPass}
                       onClick={() => setShowRegenAdminPass((v) => !v)}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -4047,7 +4546,7 @@ export const SettingsWorkspace: React.FC = () => {
                     onClick={() => setRegenRecoveryOpen(false)}
                     disabled={regeneratingRecovery}
                   >
-                    Cancelar
+                    {t("common.cancel")}
                   </Button>
                   <Button
                     type="submit"
@@ -4058,7 +4557,9 @@ export const SettingsWorkspace: React.FC = () => {
                     ) : (
                       <KeyRound className="h-3.5 w-3.5" />
                     )}
-                    {regeneratingRecovery ? "Generando..." : "Generar nueva clave"}
+                    {regeneratingRecovery
+                      ? t("settingsExtra.regenGenerating")
+                      : t("settingsExtra.regenSubmitBtn")}
                   </Button>
                 </DialogFooter>
               </form>

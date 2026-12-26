@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
@@ -55,36 +56,26 @@ interface LyricsApiSourcesPanelProps {
   onToggleWebSearchEnabled: (enabled: boolean) => Promise<void>;
 }
 
-const PROVIDER_LABELS: Record<LyricsApiProviderType, string> = {
-  lrclib: "LRCLIB (Letras + Tiempos LRC)",
-  lyrics_ovh: "Lyrics.ovh (Artista / Título)",
-  json_generico: "API JSON Genérica (REST)",
-};
+const PROVIDER_TYPES: LyricsApiProviderType[] = ["lrclib", "lyrics_ovh", "json_generico"];
 
-const PROVIDER_PRESETS: Record<
+const PROVIDER_PRESET_BASE: Record<
   LyricsApiProviderType,
-  { name: string; baseUrl: string; searchPath: string; supportsTimings: boolean; notes: string }
+  { baseUrl: string; searchPath: string; supportsTimings: boolean }
 > = {
   lrclib: {
-    name: "LRCLIB",
     baseUrl: "https://lrclib.net",
     searchPath: "/api/search",
     supportsTimings: true,
-    notes: "API pública open-source con letras y tiempos sincronizados en formato LRC.",
   },
   lyrics_ovh: {
-    name: "Lyrics.ovh",
     baseUrl: "https://api.lyrics.ovh",
     searchPath: "/v1",
     supportsTimings: false,
-    notes: "API gratuita de respaldo. Requiere indicar título y artista al buscar.",
   },
   json_generico: {
-    name: "Mi API de Letras",
     baseUrl: "https://",
     searchPath: "/api/search",
     supportsTimings: false,
-    notes: "Endpoint REST que recibe ?q= y devuelve JSON con title/artist/lyrics/syncedLyrics.",
   },
 };
 
@@ -92,6 +83,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   webSearchEnabled,
   onToggleWebSearchEnabled,
 }) => {
+  const { t } = useT();
   const isOnline = useOnlineStatus();
   const [sources, setSources] = useState<LyricsApiSource[]>([]);
   const [page, setPage] = useState(1);
@@ -120,13 +112,40 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const getProviderLabel = (type: LyricsApiProviderType): string => {
+    switch (type) {
+      case "lrclib":
+        return t("lyricsApis.providerLrclib");
+      case "lyrics_ovh":
+        return t("lyricsApis.providerLyricsOvh");
+      case "json_generico":
+        return t("lyricsApis.providerGenericJson");
+    }
+  };
+
+  const getPresetMeta = (type: LyricsApiProviderType) => {
+    const base = PROVIDER_PRESET_BASE[type];
+    switch (type) {
+      case "lrclib":
+        return { ...base, name: "LRCLIB", notes: t("lyricsApis.presetLrclibNotes") };
+      case "lyrics_ovh":
+        return { ...base, name: "Lyrics.ovh", notes: t("lyricsApis.presetLyricsOvhNotes") };
+      case "json_generico":
+        return {
+          ...base,
+          name: t("lyricsApis.presetGenericName"),
+          notes: t("lyricsApis.presetGenericNotes"),
+        };
+    }
+  };
+
   const loadSources = async () => {
     setLoading(true);
     try {
       const list = await api.listLyricsApiSources();
       setSources(list);
     } catch (err) {
-      showErrorDialog("No se pudieron cargar las fuentes API", err);
+      showErrorDialog(t("lyricsApis.loadError"), err);
     } finally {
       setLoading(false);
     }
@@ -137,10 +156,14 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   }, []);
 
   const openCreateModal = (presetType: LyricsApiProviderType = "lrclib") => {
-    const preset = PROVIDER_PRESETS[presetType];
+    const preset = getPresetMeta(presetType);
     setEditingSource(null);
     setProviderType(presetType);
-    setName(presetType === "lrclib" && sources.some((s) => s.name === "LRCLIB") ? "LRCLIB (Copia)" : preset.name);
+    setName(
+      presetType === "lrclib" && sources.some((s) => s.name === "LRCLIB")
+        ? t("lyricsApis.lrclibCopyName")
+        : preset.name
+    );
     setBaseUrl(preset.baseUrl);
     setSearchPath(preset.searchPath);
     setApiKey("");
@@ -178,11 +201,14 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
   const handleProviderChange = (nextType: LyricsApiProviderType) => {
     setProviderType(nextType);
     if (!editingSource) {
-      const preset = PROVIDER_PRESETS[nextType];
+      const preset = getPresetMeta(nextType);
       setBaseUrl(preset.baseUrl);
       setSearchPath(preset.searchPath);
       setSupportsTimings(preset.supportsTimings);
-      if (!name.trim() || Object.values(PROVIDER_PRESETS).some((p) => p.name === name)) {
+      if (
+        !name.trim() ||
+        PROVIDER_TYPES.some((type) => getPresetMeta(type).name === name)
+      ) {
         setName(preset.name);
       }
       setNotes(preset.notes);
@@ -191,7 +217,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
 
   const handleSave = async () => {
     if (!name.trim() || !baseUrl.trim()) {
-      showErrorDialog("Campos incompletos", "Completa el nombre y la URL base de la API.");
+      showErrorDialog(t("lyricsApis.incompleteFieldsTitle"), t("lyricsApis.incompleteFieldsDesc"));
       return;
     }
     setSaving(true);
@@ -215,11 +241,11 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
       setModalOpen(false);
       await loadSources();
       notifySuccess(
-        editingSource ? "Fuente API actualizada" : "Fuente API agregada",
-        `La fuente "${name.trim()}" quedó guardada.`
+        editingSource ? t("lyricsApis.sourceUpdated") : t("lyricsApis.sourceAdded"),
+        t("lyricsApis.sourceSavedDesc", { name: name.trim() })
       );
     } catch (err) {
-      showErrorDialog("No se pudo guardar la fuente API", err);
+      showErrorDialog(t("lyricsApis.saveError"), err);
     } finally {
       setSaving(false);
     }
@@ -230,25 +256,27 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
       const updated = await api.toggleLyricsApiSource(src.uuid, nextActive);
       setSources((prev) => prev.map((s) => (s.uuid === updated.uuid ? updated : s)));
     } catch (err) {
-      showErrorDialog("No se pudo actualizar la fuente", err);
+      showErrorDialog(t("lyricsApis.toggleError"), err);
     }
   };
 
   const handleDeleteSource = async (src: LyricsApiSource) => {
     const ok = await confirmAction({
-      title: `¿Eliminar fuente "${src.name}"?`,
-      description:
-        "Esta fuente API dejará de estar disponible para buscar letras en la web. Puedes volver a agregarla cuando quieras.",
-      confirmLabel: "Eliminar",
+      title: t("lyricsApis.deleteConfirmTitle", { name: src.name }),
+      description: t("lyricsApis.deleteConfirmDesc"),
+      confirmLabel: t("common.delete"),
       variant: "destructive",
     });
     if (!ok) return;
     try {
       await api.deleteLyricsApiSource(src.uuid);
       setSources((prev) => prev.filter((s) => s.uuid !== src.uuid));
-      notifySuccess("Fuente eliminada", `Se eliminó "${src.name}".`);
+      notifySuccess(
+        t("lyricsApis.deletedTitle"),
+        t("lyricsApis.deletedDesc", { name: src.name })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo eliminar la fuente", err);
+      showErrorDialog(t("lyricsApis.deleteError"), err);
     }
   };
 
@@ -258,12 +286,12 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
       const res = await api.testLyricsApiSource(src.uuid);
       setTestResults((prev) => ({ ...prev, [src.uuid]: res }));
       if (res.ok) {
-        notifySuccess(`Conexión OK (${src.name})`, res.message);
+        notifySuccess(t("lyricsApis.testOkTitle", { name: src.name }), res.message);
       } else {
-        showErrorDialog(`Error al probar ${src.name}`, res.message);
+        showErrorDialog(t("lyricsApis.testErrorTitle", { name: src.name }), res.message);
       }
     } catch (err) {
-      showErrorDialog(`Error al probar ${src.name}`, err);
+      showErrorDialog(t("lyricsApis.testErrorTitle", { name: src.name }), err);
     } finally {
       setTestingUuid(null);
     }
@@ -274,9 +302,9 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
       <div className="surface-card-header">
         <div className="flex items-center gap-2.5 flex-wrap">
           <Globe className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-bold">APIs y Fuentes de Letras Web</h2>
+          <h2 className="text-sm font-bold">{t("lyricsApis.title")}</h2>
           <Badge variant="outline" className="text-[10px]">
-            Solo Administrador
+            {t("lyricsApis.adminOnly")}
           </Badge>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
@@ -285,13 +313,11 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                 : "border-destructive/30 bg-destructive/10 text-destructive"
             }`}
             title={
-              isOnline
-                ? "El equipo tiene conexión de red disponible"
-                : "Sin conexión a internet en este equipo"
+              isOnline ? t("lyricsApis.onlineTitle") : t("lyricsApis.offlineTitle")
             }
           >
             {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-            {isOnline ? "Con internet" : "Sin internet"}
+            {isOnline ? t("common.online") : t("common.offline")}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -300,12 +326,12 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
             variant="ghost"
             onClick={() => void loadSources()}
             disabled={loading}
-            title="Recargar fuentes"
+            title={t("lyricsApis.reloadSources")}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           </Button>
           <Button size="sm" onClick={() => openCreateModal("lrclib")}>
-            <Plus className="h-3.5 w-3.5" /> Nueva fuente API
+            <Plus className="h-3.5 w-3.5" /> {t("lyricsApis.newSource")}
           </Button>
         </div>
       </div>
@@ -315,8 +341,8 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
           <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] text-destructive">
             <WifiOff className="h-4 w-4 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Sin conexión a internet.</strong> Puedes configurar y guardar tus fuentes API,
-              pero las pruebas de conexión y la búsqueda de letras web requieren acceso a internet.
+              <strong>{t("lyricsApis.offlineBannerTitle")}</strong>{" "}
+              {t("lyricsApis.offlineBannerDesc")}
             </p>
           </div>
         )}
@@ -325,21 +351,22 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
           <div>
             <h3 className="text-xs font-semibold flex items-center gap-2">
               <Globe className="h-3.5 w-3.5 text-primary" />
-              <span>Búsqueda de Letras en Línea</span>
+              <span>{t("lyricsApis.onlineSearchTitle")}</span>
               <Badge variant={webSearchEnabled ? "default" : "secondary"} className="text-[10px]">
-                {webSearchEnabled ? "Activa" : "Desactivada"}
+                {webSearchEnabled ? t("lyricsApis.statusActive") : t("lyricsApis.statusDisabled")}
               </Badge>
             </h3>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Controla si el buscador web de letras aparece en el Himnario y en el Editor de canciones.
+              {t("lyricsApis.onlineSearchDesc")}
             </p>
           </div>
 
           <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-3 flex items-center justify-between gap-4">
             <div className="min-w-0 space-y-0.5">
-              <div className="text-xs font-medium">Activar búsqueda de letras en la web</div>
+              <div className="text-xs font-medium">{t("lyricsApis.enableSwitchLabel")}</div>
               <p className="text-[11px] text-muted-foreground">
-                Sincronizado con el parámetro <code className="font-mono text-[10px]">busqueda_letras_web_habilitada</code>.
+                {t("lyricsApis.enableSwitchDescPrefix")}{" "}
+                <code className="font-mono text-[10px]">busqueda_letras_web_habilitada</code>.
               </p>
             </div>
             <Switch
@@ -359,9 +386,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
           {/* Legal & privacy note */}
           <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] text-muted-foreground">
             <ShieldAlert className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              Las consultas se realizan únicamente bajo demanda cuando el administrador busca una canción. Las letras importadas se guardan localmente para uso offline. La iglesia es responsable de contar con las licencias correspondientes (ej. CCLI).
-            </p>
+            <p className="leading-relaxed">{t("lyricsApis.legalNote")}</p>
           </div>
         </section>
 
@@ -371,10 +396,10 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
             <div>
               <h3 className="text-xs font-semibold flex items-center gap-2">
                 <Zap className="h-3.5 w-3.5 text-primary" />
-                <span>Fuentes API Configuradas</span>
+                <span>{t("lyricsApis.configuredTitle")}</span>
               </h3>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Se consultan en orden de prioridad. Puedes probar cada conexión o añadir tu propio endpoint REST.
+                {t("lyricsApis.configuredDesc")}
               </p>
             </div>
             <span className="rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] text-muted-foreground tabular-nums">
@@ -384,18 +409,18 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
 
           {loading ? (
             <div className="py-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Cargando fuentes API…
+              <Loader2 className="h-4 w-4 animate-spin" /> {t("lyricsApis.loadingSources")}
             </div>
           ) : sources.length === 0 ? (
             <div className="rounded-xl border border-border/70 bg-background/70">
               <EmptyState
                 compact
                 icon={<Globe className="h-6 w-6" />}
-                title="Sin fuentes API configuradas"
-                description="Agrega LRCLIB, Lyrics.ovh o una API JSON personalizada para buscar letras y tiempos sincronizados."
+                title={t("lyricsApis.emptyTitle")}
+                description={t("lyricsApis.emptyDesc")}
                 action={
                   <Button size="sm" onClick={() => openCreateModal("lrclib")}>
-                    <Plus className="h-3.5 w-3.5" /> Agregar LRCLIB
+                    <Plus className="h-3.5 w-3.5" /> {t("lyricsApis.addLrclib")}
                   </Button>
                 }
               />
@@ -426,23 +451,29 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                               ? "LRCLIB"
                               : src.providerType === "lyrics_ovh"
                                 ? "Lyrics.ovh"
-                                : "JSON Genérico"}
+                                : t("lyricsApis.badgeGenericJson")}
                           </Badge>
                           {src.supportsTimings && (
                             <Badge
                               variant="outline"
                               className="text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
                             >
-                              <Clock className="h-3 w-3 mr-1" /> Tiempos LRC
+                              <Clock className="h-3 w-3 mr-1" /> {t("lyricsApis.badgeTimings")}
                             </Badge>
                           )}
                           {src.hasApiKey && (
                             <Badge variant="outline" className="text-[10px]">
-                              <KeyRound className="h-3 w-3 mr-1" /> API Key {src.apiKeyMasked || "••••"}
+                              <KeyRound className="h-3 w-3 mr-1" />{" "}
+                              {t("lyricsApis.badgeApiKey", {
+                                masked: src.apiKeyMasked || "••••",
+                              })}
                             </Badge>
                           )}
                           <span className="text-[10px] text-muted-foreground">
-                            Prioridad #{src.priority} · Timeout {src.timeoutSeconds}s
+                            {t("lyricsApis.priorityTimeout", {
+                              priority: src.priority,
+                              seconds: src.timeoutSeconds,
+                            })}
                           </span>
                         </div>
 
@@ -477,7 +508,11 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                         <Switch
                           checked={src.active}
                           onCheckedChange={(checked) => void handleToggleSource(src, checked)}
-                          title={src.active ? "Desactivar fuente" : "Activar fuente"}
+                          title={
+                            src.active
+                              ? t("lyricsApis.deactivateSource")
+                              : t("lyricsApis.activateSource")
+                          }
                         />
                         <Button
                           size="sm"
@@ -486,8 +521,8 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                           onClick={() => void handleTestSource(src)}
                           title={
                             isOnline
-                              ? "Probar conexión HTTP real"
-                              : "Sin conexión a internet para probar la API"
+                              ? t("lyricsApis.testOnlineTitle")
+                              : t("lyricsApis.testOfflineTitle")
                           }
                         >
                           {isTesting ? (
@@ -495,13 +530,13 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                           ) : (
                             <Zap className="h-3.5 w-3.5" />
                           )}
-                          Probar
+                          {t("lyricsApis.testBtn")}
                         </Button>
                         <Button
                           size="icon"
                           variant="ghost"
                           onClick={() => openEditModal(src)}
-                          title="Editar fuente"
+                          title={t("lyricsApis.editSource")}
                         >
                           <SquarePen className="h-3.5 w-3.5" />
                         </Button>
@@ -510,7 +545,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                           variant="ghost"
                           className="text-destructive hover:text-destructive"
                           onClick={() => void handleDeleteSource(src)}
-                          title="Eliminar fuente"
+                          title={t("lyricsApis.deleteSource")}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -540,17 +575,15 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
         <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>
-              {editingSource ? "Editar fuente API de letras" : "Nueva fuente API de letras"}
+              {editingSource ? t("lyricsApis.modalEditTitle") : t("lyricsApis.modalCreateTitle")}
             </DialogTitle>
-            <DialogDescription>
-              Configura un proveedor HTTP externo para buscar letras (y tiempos LRC si el proveedor los entrega).
-            </DialogDescription>
+            <DialogDescription>{t("lyricsApis.modalDesc")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 overflow-y-auto pr-1 py-1 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Tipo de proveedor</Label>
+                <Label>{t("lyricsApis.fieldProviderType")}</Label>
                 <Select
                   value={providerType}
                   onValueChange={(v) => handleProviderChange(v as LyricsApiProviderType)}
@@ -559,27 +592,27 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(Object.keys(PROVIDER_LABELS) as LyricsApiProviderType[]).map((key) => (
+                    {PROVIDER_TYPES.map((key) => (
                       <SelectItem key={key} value={key}>
-                        {PROVIDER_LABELS[key]}
+                        {getProviderLabel(key)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Nombre visible</Label>
+                <Label>{t("lyricsApis.fieldVisibleName")}</Label>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej. LRCLIB"
+                  placeholder={t("lyricsApis.fieldVisibleNamePlaceholder")}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-[1fr_160px] gap-3">
               <div className="space-y-1.5">
-                <Label>URL Base</Label>
+                <Label>{t("lyricsApis.fieldBaseUrl")}</Label>
                 <Input
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
@@ -587,7 +620,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Ruta de búsqueda</Label>
+                <Label>{t("lyricsApis.fieldSearchPath")}</Label>
                 <Input
                   value={searchPath}
                   onChange={(e) => setSearchPath(e.target.value)}
@@ -598,19 +631,19 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
 
             <div className="rounded-xl border border-border/70 bg-muted/25 p-3 space-y-3">
               <div className="text-[11px] font-semibold text-muted-foreground">
-                Autenticación (opcional)
+                {t("lyricsApis.authSectionTitle")}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label>Cabecera HTTP</Label>
+                  <Label>{t("lyricsApis.fieldAuthHeader")}</Label>
                   <Input
                     value={authHeader}
                     onChange={(e) => setAuthHeader(e.target.value)}
-                    placeholder="Authorization o X-API-Key"
+                    placeholder={t("lyricsApis.fieldAuthHeaderPlaceholder")}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Prefijo</Label>
+                  <Label>{t("lyricsApis.fieldAuthPrefix")}</Label>
                   <Input
                     value={authPrefix}
                     onChange={(e) => setAuthPrefix(e.target.value)}
@@ -620,7 +653,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <Label>Clave API / Token</Label>
+                  <Label>{t("lyricsApis.fieldApiKey")}</Label>
                   {editingSource?.hasApiKey && !clearApiKey && (
                     <button
                       type="button"
@@ -630,7 +663,9 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                       }}
                       className="text-[10px] text-destructive hover:underline"
                     >
-                      Eliminar clave guardada ({editingSource.apiKeyMasked || "••••"})
+                      {t("lyricsApis.removeSavedKey", {
+                        masked: editingSource.apiKeyMasked || "••••",
+                      })}
                     </button>
                   )}
                   {editingSource?.hasApiKey && clearApiKey && (
@@ -639,7 +674,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                       onClick={() => setClearApiKey(false)}
                       className="text-[10px] text-primary hover:underline"
                     >
-                      Deshacer eliminación
+                      {t("lyricsApis.undoRemoveKey")}
                     </button>
                   )}
                 </div>
@@ -653,14 +688,18 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                     }}
                     placeholder={
                       editingSource?.hasApiKey && !clearApiKey
-                        ? `Clave guardada (${editingSource.apiKeyMasked || "••••"}). Déjalo vacío para conservarla.`
-                        : "Opcional (requiere https://; LRCLIB no necesita clave)"
+                        ? t("lyricsApis.apiKeySavedPlaceholder", {
+                            masked: editingSource.apiKeyMasked || "••••",
+                          })
+                        : t("lyricsApis.apiKeyPlaceholder")
                     }
                     className="pr-9"
                   />
                   <button
                     type="button"
-                    aria-label={showApiKey ? "Ocultar clave API" : "Mostrar clave API"}
+                    aria-label={
+                      showApiKey ? t("lyricsApis.hideApiKey") : t("lyricsApis.showApiKey")
+                    }
                     aria-pressed={showApiKey}
                     onClick={() => setShowApiKey((v) => !v)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -673,7 +712,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Prioridad (menor = primero)</Label>
+                <Label>{t("lyricsApis.fieldPriority")}</Label>
                 <Input
                   type="number"
                   min={1}
@@ -683,7 +722,7 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Timeout (segundos)</Label>
+                <Label>{t("lyricsApis.fieldTimeout")}</Label>
                 <Input
                   type="number"
                   min={3}
@@ -696,9 +735,9 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
 
             <div className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-3.5 py-2.5">
               <div>
-                <div className="font-medium">Soporta tiempos sincronizados (LRC)</div>
+                <div className="font-medium">{t("lyricsApis.supportsTimingsTitle")}</div>
                 <p className="text-[11px] text-muted-foreground">
-                  Indica si esta fuente devuelve marcas de tiempo por línea para calcular duraciones automáticas.
+                  {t("lyricsApis.supportsTimingsDesc")}
                 </p>
               </div>
               <Switch checked={supportsTimings} onCheckedChange={setSupportsTimings} />
@@ -706,32 +745,32 @@ export const LyricsApiSourcesPanel: React.FC<LyricsApiSourcesPanelProps> = ({
 
             <div className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-3.5 py-2.5">
               <div>
-                <div className="font-medium">Fuente activa</div>
+                <div className="font-medium">{t("lyricsApis.activeSourceTitle")}</div>
                 <p className="text-[11px] text-muted-foreground">
-                  Solo las fuentes activas se consultan al buscar letras en la web.
+                  {t("lyricsApis.activeSourceDesc")}
                 </p>
               </div>
               <Switch checked={active} onCheckedChange={setActive} />
             </div>
 
             <div className="space-y-1.5">
-              <Label>Notas (opcional)</Label>
+              <Label>{t("lyricsApis.fieldNotes")}</Label>
               <Textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Descripción o detalles de la API…"
+                placeholder={t("lyricsApis.fieldNotesPlaceholder")}
               />
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setModalOpen(false)}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleSave()} disabled={saving}>
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-              {editingSource ? "Guardar cambios" : "Agregar fuente"}
+              {editingSource ? t("lyricsApis.saveChanges") : t("lyricsApis.addSource")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -26,7 +26,39 @@ import {
   getChurchDefaultCardGradients,
 } from "@/lib/theme";
 import { initGlobalScrollFades } from "@/lib/scrollFade";
+import { tCurrent, useI18nStore, useT } from "@/i18n";
 import type { SetupStatus } from "@/types/models";
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="h-screen w-screen flex flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+          <div className="max-w-lg rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive break-words">
+            {tCurrent("app.bootError", { error: this.state.error.message || String(this.state.error) })}
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            {tCurrent("statsExtra.retry")}
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export const App: React.FC = () => {
   const hash = window.location.hash;
@@ -48,16 +80,19 @@ export const App: React.FC = () => {
   }
 
   return (
-    <Suspense fallback={<div className="w-screen h-screen bg-background" />}>
-      <OperatorEntry />
-      <GlobalConfirmDialog />
-      <GlobalLoadingDialog />
-      <GlobalNotifications />
-    </Suspense>
+    <AppErrorBoundary>
+      <Suspense fallback={<div className="w-screen h-screen bg-background" />}>
+        <OperatorEntry />
+        <GlobalConfirmDialog />
+        <GlobalLoadingDialog />
+        <GlobalNotifications />
+      </Suspense>
+    </AppErrorBoundary>
   );
 };
 
 const OperatorEntry: React.FC = () => {
+  const { t } = useT();
   const { activeUser, setSession, setCloudSyncEnabled, setUiTheme } = useAppStore();
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -69,8 +104,9 @@ const OperatorEntry: React.FC = () => {
     return initGlobalScrollFades();
   }, []);
 
-  // Apply the church's default UI theme & accent styles while on Splash / Setup / Login screens
+  // Apply the church's default UI theme, accent styles, and locale while on Splash / Setup / Login
   useEffect(() => {
+    useI18nStore.getState().syncLocaleForUser(activeUser?.uuid ?? null);
     if (activeUser) return;
     applyAccentPalette(getChurchDefaultAccentPalette());
     applyCardGradients(getChurchDefaultCardGradients());
@@ -116,7 +152,7 @@ const OperatorEntry: React.FC = () => {
   if (bootError) {
     return (
       <div className="h-screen w-screen flex items-center justify-center p-6 text-sm text-destructive">
-        Error al iniciar Himnario Desktop: {bootError}
+        {t("app.bootError", { error: bootError })}
       </div>
     );
   }
@@ -134,7 +170,7 @@ const OperatorEntry: React.FC = () => {
         </div>
         <div className="text-center space-y-1">
           <h1 className="text-lg font-bold tracking-tight">Himnario</h1>
-          <p className="text-xs text-muted-foreground">Iniciando aplicación...</p>
+          <p className="text-xs text-muted-foreground">{t("app.starting")}</p>
         </div>
         <div className="w-40 h-1 rounded-full bg-muted overflow-hidden">
           <div className="h-full w-1/2 rounded-full bg-primary animate-pulse" />

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/tauriApi";
+import { setLocaleFromSync } from "@/i18n";
 import { DEFAULT_PREFERENCES } from "@/stores/useProjectionStore";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
 import type { LiveProjectionPayload } from "@/types/models";
@@ -28,6 +29,9 @@ export const ProjectorWindow: React.FC = () => {
     let unlistenScroll: (() => void) | undefined;
 
     api.listenProjectionState((next) => {
+      if (next.locale) {
+        setLocaleFromSync(next.locale, next.customLocaleTree);
+      }
       setPayload(next);
       setScrollRatio(0);
     }).then((fn) => {

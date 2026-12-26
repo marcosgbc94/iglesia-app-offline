@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { AlertTriangle, HelpCircle } from "lucide-react";
 import { useConfirmStore } from "@/stores/useConfirmStore";
+import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 
 export const GlobalConfirmDialog: React.FC = () => {
+  const { t } = useT();
   const { open, options, resolveConfirm } = useConfirmStore();
   const isDestructive = options?.variant === "destructive";
 
@@ -59,7 +61,7 @@ export const GlobalConfirmDialog: React.FC = () => {
                 size="sm"
                 onClick={() => resolveConfirm(false)}
               >
-                {options.cancelLabel ?? "Cancelar"}
+                {options.cancelLabel ?? t("common.cancel")}
               </Button>
               <Button
                 type="button"
@@ -68,7 +70,7 @@ export const GlobalConfirmDialog: React.FC = () => {
                 autoFocus
                 onClick={() => resolveConfirm(true)}
               >
-                {options.confirmLabel ?? "Confirmar"}
+                {options.confirmLabel ?? t("common.confirm")}
               </Button>
             </DialogFooter>
           </>

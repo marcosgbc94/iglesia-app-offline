@@ -234,8 +234,32 @@ export const useAppStore = create<AppState>((set, get) => ({
         uuid && options?.autoProject !== false ? state.songOpenSeq + 1 : state.songOpenSeq,
     })),
   setSelectedAlertUuid: (uuid) => set({ selectedAlertUuid: uuid }),
-  setViewProgress: (progress) => set({ viewProgress: progress }),
-  setBreadcrumbSubLabel: (sub) => set({ breadcrumbSubLabel: sub }),
+  setViewProgress: (progress) =>
+    set((state) => {
+      const prev = state.viewProgress;
+      if (
+        prev === progress ||
+        (prev &&
+          progress &&
+          prev.tab === progress.tab &&
+          prev.current === progress.current &&
+          prev.total === progress.total)
+      ) {
+        return state;
+      }
+      return { viewProgress: progress };
+    }),
+  setBreadcrumbSubLabel: (sub) =>
+    set((state) => {
+      const prev = state.breadcrumbSubLabel;
+      if (
+        prev === sub ||
+        (prev && sub && prev.tab === sub.tab && prev.label === sub.label)
+      ) {
+        return state;
+      }
+      return { breadcrumbSubLabel: sub };
+    }),
 
   openBibleReading: (reading) =>
     set((state) => {

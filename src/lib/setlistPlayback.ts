@@ -1,4 +1,5 @@
 import { api } from "@/lib/tauriApi";
+import { tCurrent } from "@/i18n";
 import {
   applySlideLineFormatting,
   buildBibleVerseSlides,
@@ -64,7 +65,7 @@ export async function projectSetlistSequenceItem(
         window.setTimeout(() => useProjectionStore.getState().broadcastNow(), 350);
       }
     } catch (err) {
-      showErrorDialog("No se pudo abrir el visor externo", String(err));
+      showErrorDialog(tCurrent("setlistsExtra.cannotOpenProjector"), String(err));
     }
   };
 
@@ -182,6 +183,6 @@ export async function projectSetlistSequenceItem(
       await ensureExternalProjectorOpen();
     }
   } catch (err) {
-    showErrorDialog("No se pudo proyectar el elemento", String(err));
+    showErrorDialog(tCurrent("setlistsExtra.cannotProjectItem"), String(err));
   }
 }

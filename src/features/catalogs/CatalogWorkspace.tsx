@@ -38,7 +38,8 @@ import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatLocalDateTimeEs, formatRelativeTimeEs } from "@/lib/utils";
+import { formatLocalDateTime, formatRelativeTime } from "@/lib/utils";
+import { useT } from "@/i18n";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { useAppStore } from "@/stores/useAppStore";
@@ -67,82 +68,94 @@ const PRESET_TAG_COLORS = [
   "#64748b",
 ];
 
-const CATALOG_META: Record<
-  CatalogKind,
-  {
-    pageTitle: string;
-    pageSubtitle: string;
-    listTitle: string;
-    singular: string;
-    filterPlaceholder: string;
-    placeholder: string;
-    icon: React.ReactNode;
-    headerIcon: React.ReactNode;
-  }
-> = {
-  authors: {
-    pageTitle: "Autores e Intérpretes",
-    pageSubtitle: "Gestiona compositores, ministerios e intérpretes del himnario",
-    listTitle: "Autores / Intérpretes registrados",
-    singular: "autor o intérprete",
-    filterPlaceholder: "Filtrar autores...",
-    placeholder: "Ej. Marcos Witt, Hillsong, John Newton...",
-    icon: <Mic2 className="h-4 w-4 text-primary" />,
-    headerIcon: <Mic2 className="h-5 w-5" />,
-  },
-  tags: {
-    pageTitle: "Etiquetas (Tags)",
-    pageSubtitle: "Clasifica canciones por temática, momento del culto o estilo",
-    listTitle: "Tags / Tópicos registrados",
-    singular: "etiqueta",
-    filterPlaceholder: "Filtrar tópicos...",
-    placeholder: "Ej. Santa Cena, Navidad, Adoración...",
-    icon: <Tags className="h-4 w-4 text-primary" />,
-    headerIcon: <Tags className="h-5 w-5" />,
-  },
-  languages: {
-    pageTitle: "Idiomas",
-    pageSubtitle: "Idiomas disponibles para clasificar las canciones del himnario",
-    listTitle: "Idiomas registrados",
-    singular: "idioma",
-    filterPlaceholder: "Filtrar idiomas...",
-    placeholder: "Ej. Español, Inglés, Portugués...",
-    icon: <Globe className="h-4 w-4 text-primary" />,
-    headerIcon: <Globe className="h-5 w-5" />,
-  },
-  songTypes: {
-    pageTitle: "Tipos de Canción",
-    pageSubtitle: "Categorías estructurales del catálogo (Alabanza, Himno, Coro, etc.)",
-    listTitle: "Tipos de canción registrados",
-    singular: "tipo de canción",
-    filterPlaceholder: "Filtrar tipos...",
-    placeholder: "Ej. Alabanza, Adoración, Himno...",
-    icon: <Layers className="h-4 w-4 text-primary" />,
-    headerIcon: <Layers className="h-5 w-5" />,
-  },
-  musicGenres: {
-    pageTitle: "Estilos / Géneros Musicales",
-    pageSubtitle: "Clasifica canciones por estilo musical (Balada, Góspel, Contemporáneo, Acústico, etc.)",
-    listTitle: "Estilos / Géneros registrados",
-    singular: "estilo o género musical",
-    filterPlaceholder: "Filtrar estilos o géneros...",
-    placeholder: "Ej. Contemporáneo, Balada, Góspel, Rock Cristiano...",
-    icon: <Disc3 className="h-4 w-4 text-primary" />,
-    headerIcon: <Disc3 className="h-5 w-5" />,
-  },
-};
+interface CatalogMeta {
+  pageTitle: string;
+  pageSubtitle: string;
+  listTitle: string;
+  listTitleLower: string;
+  singular: string;
+  filterPlaceholder: string;
+  placeholder: string;
+  icon: React.ReactNode;
+  headerIcon: React.ReactNode;
+}
 
 interface CatalogWorkspaceProps {
   kind: CatalogKind;
 }
 
 export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
+  const { t } = useT();
   const { activeUser } = useAppStore();
   const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
   const isAdmin = activeUser?.role === "Administrator";
-  const meta = CATALOG_META[kind];
   const isTag = kind === "tags";
   const hasColor = kind === "tags" || kind === "songTypes";
+
+  const meta: CatalogMeta = useMemo(() => {
+    switch (kind) {
+      case "authors":
+        return {
+          pageTitle: t("catalogs.authorsPageTitle"),
+          pageSubtitle: t("catalogs.authorsPageSubtitle"),
+          listTitle: t("catalogs.authorsListTitle"),
+          listTitleLower: t("catalogs.authorsListTitleLower"),
+          singular: t("catalogs.authorsSingular"),
+          filterPlaceholder: t("catalogs.authorsFilterPlaceholder"),
+          placeholder: t("catalogs.authorsPlaceholder"),
+          icon: <Mic2 className="h-4 w-4 text-primary" />,
+          headerIcon: <Mic2 className="h-5 w-5" />,
+        };
+      case "tags":
+        return {
+          pageTitle: t("catalogs.tagsPageTitle"),
+          pageSubtitle: t("catalogs.tagsPageSubtitle"),
+          listTitle: t("catalogs.tagsListTitle"),
+          listTitleLower: t("catalogs.tagsListTitleLower"),
+          singular: t("catalogs.tagsSingular"),
+          filterPlaceholder: t("catalogs.tagsFilterPlaceholder"),
+          placeholder: t("catalogs.tagsPlaceholder"),
+          icon: <Tags className="h-4 w-4 text-primary" />,
+          headerIcon: <Tags className="h-5 w-5" />,
+        };
+      case "languages":
+        return {
+          pageTitle: t("catalogs.languagesPageTitle"),
+          pageSubtitle: t("catalogs.languagesPageSubtitle"),
+          listTitle: t("catalogs.languagesListTitle"),
+          listTitleLower: t("catalogs.languagesListTitleLower"),
+          singular: t("catalogs.languagesSingular"),
+          filterPlaceholder: t("catalogs.languagesFilterPlaceholder"),
+          placeholder: t("catalogs.languagesPlaceholder"),
+          icon: <Globe className="h-4 w-4 text-primary" />,
+          headerIcon: <Globe className="h-5 w-5" />,
+        };
+      case "songTypes":
+        return {
+          pageTitle: t("catalogs.songTypesPageTitle"),
+          pageSubtitle: t("catalogs.songTypesPageSubtitle"),
+          listTitle: t("catalogs.songTypesListTitle"),
+          listTitleLower: t("catalogs.songTypesListTitleLower"),
+          singular: t("catalogs.songTypesSingular"),
+          filterPlaceholder: t("catalogs.songTypesFilterPlaceholder"),
+          placeholder: t("catalogs.songTypesPlaceholder"),
+          icon: <Layers className="h-4 w-4 text-primary" />,
+          headerIcon: <Layers className="h-5 w-5" />,
+        };
+      case "musicGenres":
+        return {
+          pageTitle: t("catalogs.musicGenresPageTitle"),
+          pageSubtitle: t("catalogs.musicGenresPageSubtitle"),
+          listTitle: t("catalogs.musicGenresListTitle"),
+          listTitleLower: t("catalogs.musicGenresListTitleLower"),
+          singular: t("catalogs.musicGenresSingular"),
+          filterPlaceholder: t("catalogs.musicGenresFilterPlaceholder"),
+          placeholder: t("catalogs.musicGenresPlaceholder"),
+          icon: <Disc3 className="h-4 w-4 text-primary" />,
+          headerIcon: <Disc3 className="h-5 w-5" />,
+        };
+    }
+  }, [kind, t]);
 
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [search, setSearch] = useState("");
@@ -178,7 +191,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         setItems(await api.listSongTypes(true, onlyDeleted));
       }
     } catch (err) {
-      showErrorDialog(`Error al cargar ${meta.listTitle.toLowerCase()}`, err);
+      showErrorDialog(t("catalogs.loadErrorTitle", { list: meta.listTitleLower }), err);
     }
   };
 
@@ -243,10 +256,11 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
     e.preventDefault();
     const clean = addName.trim();
     if (!clean) return;
+    const statusLabel = addActive ? t("common.active") : t("common.inactive");
     const confirmed = await confirmAction({
-      title: `¿Agregar ${meta.singular}?`,
-      description: `Se agregará "${clean}" al catálogo con estado ${addActive ? "Activo" : "Inactivo"}.`,
-      confirmLabel: "Agregar",
+      title: t("catalogs.addConfirmTitle", { singular: meta.singular }),
+      description: t("catalogs.addConfirmDesc", { name: clean, status: statusLabel }),
+      confirmLabel: t("common.add"),
     });
     if (!confirmed) return;
 
@@ -254,15 +268,15 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
     try {
       await saveRecord(null, clean, addColor, addActive);
       notifySuccess(
-        "Registro guardado",
-        `"${clean}" se agregó correctamente (${addActive ? "Activo" : "Inactivo"}).`
+        t("catalogs.addSuccessTitle"),
+        t("catalogs.addSuccessDesc", { name: clean, status: statusLabel })
       );
       setAddName("");
       setAddColor("#3b82f6");
       setAddActive(true);
       await loadItems();
     } catch (err) {
-      showErrorDialog(`No se pudo agregar ${meta.singular}`, err);
+      showErrorDialog(t("catalogs.addErrorTitle", { singular: meta.singular }), err);
     } finally {
       setAdding(false);
     }
@@ -281,10 +295,11 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
     const clean = editName.trim();
     if (!clean) return;
 
+    const statusLabel = editActive ? t("common.active") : t("common.inactive");
     const confirmed = await confirmAction({
-      title: `¿Guardar cambios en ${meta.singular}?`,
-      description: `Se actualizará "${clean}" con estado ${editActive ? "Activo" : "Inactivo"}.`,
-      confirmLabel: "Guardar cambios",
+      title: t("catalogs.editConfirmTitle", { singular: meta.singular }),
+      description: t("catalogs.editConfirmDesc", { name: clean, status: statusLabel }),
+      confirmLabel: t("catalogs.saveChanges"),
     });
     if (!confirmed) return;
 
@@ -292,13 +307,13 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
     try {
       await saveRecord(editItem.uuid, clean, editColor, editActive);
       notifySuccess(
-        "Registro actualizado",
-        `"${clean}" se actualizó correctamente (${editActive ? "Activo" : "Inactivo"}).`
+        t("catalogs.editSuccessTitle"),
+        t("catalogs.editSuccessDesc", { name: clean, status: statusLabel })
       );
       setEditItem(null);
       await loadItems();
     } catch (err) {
-      showErrorDialog(`No se pudo actualizar ${meta.singular}`, err);
+      showErrorDialog(t("catalogs.editErrorTitle", { singular: meta.singular }), err);
     } finally {
       setUpdating(false);
     }
@@ -306,30 +321,35 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
 
   const handleToggleActive = async (item: CatalogItem, nextActive: boolean) => {
     const confirmed = await confirmAction({
-      title: nextActive ? `¿Activar "${item.name}"?` : `¿Desactivar "${item.name}"?`,
+      title: nextActive
+        ? t("catalogs.activateConfirmTitle", { name: item.name })
+        : t("catalogs.deactivateConfirmTitle", { name: item.name }),
       description: nextActive
-        ? `"${item.name}" volverá a estar disponible para seleccionar en las canciones.`
-        : `"${item.name}" quedará inactivo y oculto en los formularios de canciones.`,
-      confirmLabel: nextActive ? "Activar" : "Desactivar",
+        ? t("catalogs.activateConfirmDesc", { name: item.name })
+        : t("catalogs.deactivateConfirmDesc", { name: item.name }),
+      confirmLabel: nextActive ? t("catalogs.activate") : t("catalogs.deactivate"),
     });
     if (!confirmed) return;
     try {
       await saveRecord(item.uuid, item.name, item.color || "#3b82f6", nextActive);
       notifySuccess(
-        "Estado actualizado",
-        `"${item.name}" ahora está ${nextActive ? "Activo" : "Inactivo"}.`
+        t("catalogs.statusUpdatedTitle"),
+        t("catalogs.statusUpdatedDesc", {
+          name: item.name,
+          status: nextActive ? t("common.active") : t("common.inactive"),
+        })
       );
       await loadItems();
     } catch (err) {
-      showErrorDialog("Error al actualizar estado", err);
+      showErrorDialog(t("catalogs.statusUpdateErrorTitle"), err);
     }
   };
 
   const handleDelete = async (item: CatalogItem) => {
     const confirmed = await confirmAction({
-      title: `¿Dar de baja "${item.name}"?`,
-      description: `Se cambiará su vigencia a inactiva (eliminado virtual) y dejará de mostrarse en el listado.`,
-      confirmLabel: "Dar de baja",
+      title: t("catalogs.deleteConfirmTitle", { name: item.name }),
+      description: t("catalogs.deleteConfirmDesc"),
+      confirmLabel: t("catalogs.deleteConfirmAction"),
       variant: "destructive",
     });
     if (!confirmed) return;
@@ -346,18 +366,21 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
         await api.deleteSongType(item.uuid);
       }
       if (editItem?.uuid === item.uuid) setEditItem(null);
-      notifySuccess("Registro dado de baja", `"${item.name}" cambió su vigencia.`);
+      notifySuccess(
+        t("catalogs.deleteSuccessTitle"),
+        t("catalogs.deleteSuccessDesc", { name: item.name })
+      );
       await loadItems();
     } catch (err) {
-      showErrorDialog("Error al dar de baja", err);
+      showErrorDialog(t("catalogs.deleteErrorTitle"), err);
     }
   };
 
   const handleRestore = async (item: CatalogItem) => {
     const confirmed = await confirmAction({
-      title: `¿Restaurar "${item.name}"?`,
-      description: `Se volverá a activar la vigencia de "${item.name}" en el catálogo.`,
-      confirmLabel: "Restaurar",
+      title: t("catalogs.restoreConfirmTitle", { name: item.name }),
+      description: t("catalogs.restoreConfirmDesc", { name: item.name }),
+      confirmLabel: t("catalogs.restoreAction"),
     });
     if (!confirmed) return;
     try {
@@ -372,10 +395,13 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
       } else {
         await api.restoreSongType(item.uuid);
       }
-      notifySuccess("Registro restaurado", `"${item.name}" vuelve a estar vigente.`);
+      notifySuccess(
+        t("catalogs.restoreSuccessTitle"),
+        t("catalogs.restoreSuccessDesc", { name: item.name })
+      );
       await loadItems(true);
     } catch (err) {
-      showErrorDialog("Error al restaurar registro", err);
+      showErrorDialog(t("catalogs.restoreErrorTitle"), err);
     }
   };
 
@@ -396,13 +422,15 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
             <CardHeader>
               <div className="flex items-center gap-2.5 min-w-0">
                 <PlusCircle className="h-4 w-4 text-primary shrink-0" />
-                <CardTitle className="truncate">Agregar {meta.singular}</CardTitle>
+                <CardTitle className="truncate">
+                  {t("catalogs.addCardTitle", { singular: meta.singular })}
+                </CardTitle>
               </div>
             </CardHeader>
 
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="catalog-add-name">Nombre *</Label>
+                <Label htmlFor="catalog-add-name">{t("catalogs.nameLabel")}</Label>
                 <Input
                   id="catalog-add-name"
                   leftIcon={meta.icon}
@@ -416,7 +444,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
 
               {hasColor && (
                 <div className="space-y-2">
-                  <Label className="block">Color de etiqueta</Label>
+                  <Label className="block">{t("catalogs.tagColorLabel")}</Label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -448,7 +476,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                         color: addColor,
                       }}
                     >
-                      #{addName.trim() || "Vista previa"}
+                      #{addName.trim() || t("catalogs.previewTag")}
                     </span>
                   </div>
                 </div>
@@ -456,22 +484,22 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
 
               <div className="flex items-center justify-between rounded-xl bg-muted/40 px-3.5 py-2.5">
                 <div>
-                  <div className="text-xs font-medium">Estado</div>
+                  <div className="text-xs font-medium">{t("catalogs.statusLabel")}</div>
                   <div className="text-[11px] text-muted-foreground">
-                    {addActive ? "Activo" : "Inactivo"}
+                    {addActive ? t("common.active") : t("common.inactive")}
                   </div>
                 </div>
                 <Switch
                   checked={addActive}
                   onCheckedChange={setAddActive}
-                  aria-label="Estado activo"
+                  aria-label={t("catalogs.activeStatusAria")}
                 />
               </div>
             </CardContent>
 
             <CardFooter>
               <Button type="submit" size="sm" disabled={adding || !addName.trim()}>
-                <Plus className="h-3.5 w-3.5" /> Agregar
+                <Plus className="h-3.5 w-3.5" /> {t("common.add")}
               </Button>
             </CardFooter>
           </form>
@@ -490,7 +518,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
             </span>
             {showDeleted && (
               <span className="inline-flex items-center rounded-full bg-destructive/15 text-destructive px-2 py-0.5 text-[11px] font-semibold">
-                Eliminados
+                {t("catalogs.deletedBadge")}
               </span>
             )}
           </div>
@@ -513,8 +541,16 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
               <button
                 type="button"
                 onClick={() => setShowDeleted((v) => !v)}
-                title={showDeleted ? "Volver a registros vigentes" : "Ver registros eliminados"}
-                aria-label={showDeleted ? "Volver a registros vigentes" : "Ver registros eliminados"}
+                title={
+                  showDeleted
+                    ? t("catalogs.backToActiveTooltip")
+                    : t("catalogs.viewDeletedTooltip")
+                }
+                aria-label={
+                  showDeleted
+                    ? t("catalogs.backToActiveTooltip")
+                    : t("catalogs.viewDeletedTooltip")
+                }
                 className={`h-8 w-8 rounded-full flex items-center justify-center transition-all duration-150 ${
                   showDeleted
                     ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
@@ -532,10 +568,10 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
           <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* Table Column Headers */}
             <div className="surface-table-header grid grid-cols-[1fr_100px_140px_90px] items-center">
-              <div>Nombre</div>
-              <div className="text-center">Canciones</div>
-              <div className="text-center">Estado</div>
-              <div className="text-right">Acciones</div>
+              <div>{t("catalogs.colName")}</div>
+              <div className="text-center">{t("catalogs.colSongs")}</div>
+              <div className="text-center">{t("catalogs.colStatus")}</div>
+              <div className="text-right">{t("catalogs.colActions")}</div>
             </div>
 
             {/* Scrollable Table Body */}
@@ -557,18 +593,18 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
               }
               title={
                 search.trim()
-                  ? "Sin coincidencias en tu búsqueda"
-                  : `Aún no hay ${meta.listTitle.toLowerCase()}`
+                  ? t("catalogs.emptySearchTitle")
+                  : t("catalogs.emptyListTitle", { list: meta.listTitleLower })
               }
               description={
                 search.trim()
-                  ? `No encontramos resultados para "${search.trim()}". Intenta con otro término.`
-                  : `Usa el panel izquierdo para agregar tu primer ${meta.singular}.`
+                  ? t("catalogs.emptySearchDesc", { query: search.trim() })
+                  : t("catalogs.emptyListDesc", { singular: meta.singular })
               }
               action={
                 search.trim() ? (
                   <Button size="sm" variant="outline" onClick={() => setSearch("")}>
-                    Limpiar búsqueda
+                    {t("catalogs.clearSearch")}
                   </Button>
                 ) : undefined
               }
@@ -583,25 +619,27 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                     const items: ContextMenuEntry[] = showDeleted
                       ? [
                           {
-                            label: "Restaurar registro",
+                            label: t("catalogs.ctxRestore"),
                             icon: <RotateCcw />,
                             onSelect: () => void handleRestore(item),
                           },
                         ]
                       : [
                           {
-                            label: "Editar",
+                            label: t("common.edit"),
                             icon: <SquarePen />,
                             onSelect: () => openEditModal(item),
                           },
                           {
-                            label: item.active ? "Desactivar" : "Activar",
+                            label: item.active
+                              ? t("catalogs.deactivate")
+                              : t("catalogs.activate"),
                             icon: <History />,
                             onSelect: () => void handleToggleActive(item, !item.active),
                           },
                           { type: "separator" },
                           {
-                            label: "Eliminar",
+                            label: t("common.delete"),
                             icon: <Trash2 />,
                             destructive: true,
                             onSelect: () => void handleDelete(item),
@@ -648,20 +686,25 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium border bg-destructive/10 text-destructive border-destructive/30 cursor-help">
-                            Dado de baja
+                            {t("catalogs.statusRemoved")}
                           </span>
                         </TooltipTrigger>
                         <TooltipContent side="top" className="space-y-1 max-w-[240px]">
                           <div className="font-semibold text-destructive">
-                            Eliminado {formatRelativeTimeEs(item.deletedAt)}
+                            {t("catalogs.deletedRelative", {
+                              relative: formatRelativeTime(item.deletedAt),
+                            })}
                           </div>
                           <div className="text-[11px] text-muted-foreground">
-                            Fecha: <span className="text-foreground">{formatLocalDateTimeEs(item.deletedAt)}</span>
+                            {t("catalogs.deletedDateLabel")}{" "}
+                            <span className="text-foreground">
+                              {formatLocalDateTime(item.deletedAt)}
+                            </span>
                           </div>
                           <div className="text-[11px] text-muted-foreground">
-                            Por:{" "}
+                            {t("catalogs.deletedByLabel")}{" "}
                             <span className="text-foreground font-medium">
-                              {item.deletedByName || "Usuario no registrado"}
+                              {item.deletedByName || t("catalogs.unknownUser")}
                             </span>
                           </div>
                         </TooltipContent>
@@ -671,7 +714,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                         <Switch
                           checked={item.active}
                           onCheckedChange={(checked) => void handleToggleActive(item, checked)}
-                          aria-label={`Estado de ${item.name}`}
+                          aria-label={t("catalogs.itemStatusAria", { name: item.name })}
                         />
                         <span
                           className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium border ${
@@ -680,7 +723,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                               : "bg-muted text-muted-foreground border-border"
                           }`}
                         >
-                          {item.active ? "Activo" : "Inactivo"}
+                          {item.active ? t("common.active") : t("common.inactive")}
                         </span>
                       </>
                     )}
@@ -693,10 +736,10 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                         size="sm"
                         variant="outline"
                         className="h-7 px-2.5 text-[11px]"
-                        title="Restaurar registro"
+                        title={t("catalogs.ctxRestore")}
                         onClick={() => void handleRestore(item)}
                       >
-                        <RotateCcw className="h-3.5 w-3.5" /> Restaurar
+                        <RotateCcw className="h-3.5 w-3.5" /> {t("catalogs.restoreAction")}
                       </Button>
                     ) : (
                       <>
@@ -704,7 +747,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                          title="Editar"
+                          title={t("common.edit")}
+                          aria-label={t("common.edit")}
                           onClick={() => openEditModal(item)}
                         >
                           <SquarePen className="h-3.5 w-3.5" />
@@ -713,7 +757,8 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                          title="Dar de baja"
+                          title={t("catalogs.deleteConfirmAction")}
+                          aria-label={t("catalogs.deleteConfirmAction")}
                           onClick={() => void handleDelete(item)}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -748,13 +793,15 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
           {editItem && (
             <>
               <DialogHeader>
-                <DialogTitle>Editar {meta.singular}</DialogTitle>
-                <DialogDescription>Modifica los campos y guarda los cambios</DialogDescription>
+                <DialogTitle>
+                  {t("catalogs.editDialogTitle", { singular: meta.singular })}
+                </DialogTitle>
+                <DialogDescription>{t("catalogs.editDialogDesc")}</DialogDescription>
               </DialogHeader>
 
               <form onSubmit={handleEditSubmit} className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="catalog-edit-name">Nombre *</Label>
+                  <Label htmlFor="catalog-edit-name">{t("catalogs.nameLabel")}</Label>
                   <Input
                     id="catalog-edit-name"
                     leftIcon={meta.icon}
@@ -768,7 +815,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
 
                 {hasColor && (
                   <div className="space-y-2">
-                    <Label className="block">Color de etiqueta</Label>
+                    <Label className="block">{t("catalogs.tagColorLabel")}</Label>
                     <div className="flex items-center gap-2">
                       <input
                         type="color"
@@ -800,7 +847,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                           color: editColor,
                         }}
                       >
-                        #{editName.trim() || "Vista previa"}
+                        #{editName.trim() || t("catalogs.previewTag")}
                       </span>
                     </div>
                   </div>
@@ -808,24 +855,24 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
 
                 <div className="flex items-center justify-between rounded-xl bg-muted/40 px-3.5 py-2.5">
                   <div>
-                    <div className="text-xs font-medium">Estado</div>
+                    <div className="text-xs font-medium">{t("catalogs.statusLabel")}</div>
                     <div className="text-[11px] text-muted-foreground">
-                      {editActive ? "Activo" : "Inactivo"}
+                      {editActive ? t("common.active") : t("common.inactive")}
                     </div>
                   </div>
                   <Switch
                     checked={editActive}
                     onCheckedChange={setEditActive}
-                    aria-label="Estado activo"
+                    aria-label={t("catalogs.activeStatusAria")}
                   />
                 </div>
 
                 <DialogFooter>
                   <Button type="button" variant="outline" size="sm" onClick={() => setEditItem(null)}>
-                    Cancelar
+                    {t("common.cancel")}
                   </Button>
                   <Button type="submit" size="sm" disabled={updating || !editName.trim()}>
-                    <Save className="h-3.5 w-3.5" /> Guardar cambios
+                    <Save className="h-3.5 w-3.5" /> {t("catalogs.saveChanges")}
                   </Button>
                 </DialogFooter>
               </form>

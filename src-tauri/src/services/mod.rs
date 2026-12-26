@@ -4,6 +4,7 @@ pub mod auth;
 pub mod backup_service;
 pub mod bible_service;
 pub mod catalog;
+pub mod content_package_service;
 pub mod log_service;
 pub mod remote_server;
 pub mod setlist_service;

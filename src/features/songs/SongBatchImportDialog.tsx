@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, FileText, FolderOpen, Upload } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import {
   normalizeSongTitleKey,
   parseSongFilesContent,
@@ -50,6 +51,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
   songTypes = [],
   onImported,
 }) => {
+  const { t } = useT();
   const maxCharsPerLine = useProjectionStore((s) => s.maxCharsPerLine);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -86,8 +88,8 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
     const validFiles = files.filter((f) => SUPPORTED_EXT_RE.test(f.name));
     if (validFiles.length === 0) {
       showErrorDialog(
-        "Sin archivos compatibles",
-        "Selecciona archivos .txt, .cho/.chordpro, OpenLyrics .xml o Holyrics .json."
+        t("songImport.noCompatibleTitle"),
+        t("songImport.noCompatibleDesc")
       );
       return;
     }
@@ -152,15 +154,17 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
       }
       await onImported();
       notifySuccess(
-        "Importación completada",
-        `Se importaron ${okCount} canción${okCount === 1 ? "" : "es"} al himnario.`
+        t("songImport.successTitle"),
+        okCount === 1
+          ? t("songImport.successDescOne")
+          : t("songImport.successDescMany", { count: okCount })
       );
       setParsed([]);
       setSelectedIds(new Set());
       setProgress(null);
       onOpenChange(false);
     } catch (err) {
-      showErrorDialog("Error al importar canciones", err);
+      showErrorDialog(t("songImport.importError"), err);
     } finally {
       setImporting(false);
       setProgress(null);
@@ -185,12 +189,18 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="h-4 w-4 text-primary" />
-            Importar canciones en lote
+            {t("songImport.title")}
           </DialogTitle>
           <DialogDescription>
-            Migra canciones desde <strong>OpenLP / OpenLyrics (.xml)</strong>,{" "}
-            <strong>Holyrics (.json)</strong>, <strong>ChordPro (.cho / .pro)</strong> o archivos{" "}
-            <strong>.txt</strong>. Las canciones duplicadas se desmarcan automáticamente.
+            {t("songImport.descBefore")}
+            <strong>OpenLP / OpenLyrics (.xml)</strong>
+            {t("songImport.descFilesMid1")}
+            <strong>Holyrics (.json)</strong>
+            {t("songImport.descFilesMid2")}
+            <strong>ChordPro (.cho / .pro)</strong>
+            {t("songImport.descFilesOr")}
+            <strong>.txt</strong>
+            {t("songImport.descAfter")}
           </DialogDescription>
         </DialogHeader>
 
@@ -237,7 +247,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
             }`}
           >
             <p className="text-xs text-muted-foreground">
-              Arrastra archivos aquí o selecciona desde tu equipo (.txt, .xml, .cho, .pro, .json)
+              {t("songImport.dropzoneHint")}
             </p>
             <div className="flex items-center justify-center gap-2 flex-wrap">
               <Button
@@ -248,7 +258,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload className="h-3.5 w-3.5" />
-                Elegir archivos
+                {t("songImport.chooseFiles")}
               </Button>
               <Button
                 type="button"
@@ -258,7 +268,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
                 onClick={() => folderInputRef.current?.click()}
               >
                 <FolderOpen className="h-3.5 w-3.5" />
-                Elegir carpeta completa
+                {t("songImport.chooseFolder")}
               </Button>
             </div>
           </div>
@@ -267,13 +277,13 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
           {parsed.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/70 bg-muted/20 p-3">
               <div className="space-y-1">
-                <Label className="text-[11px]">Idioma por defecto</Label>
+                <Label className="text-[11px]">{t("songImport.defaultLanguage")}</Label>
                 <Select
                   value={effectiveLanguageUuid ?? "__none__"}
                   onValueChange={(v) => setSelectedLanguageUuid(v === "__none__" ? "" : v)}
                 >
                   <SelectTrigger className="h-8 text-xs bg-background">
-                    <SelectValue placeholder="Seleccionar idioma" />
+                    <SelectValue placeholder={t("songImport.selectLanguage")} />
                   </SelectTrigger>
                   <SelectContent>
                     {languages.map((l) => (
@@ -286,13 +296,13 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
               </div>
               {songTypes.length > 0 && (
                 <div className="space-y-1">
-                  <Label className="text-[11px]">Tipo de canción (opcional)</Label>
+                  <Label className="text-[11px]">{t("songImport.songTypeOptional")}</Label>
                   <Select value={selectedSongTypeUuid} onValueChange={setSelectedSongTypeUuid}>
                     <SelectTrigger className="h-8 text-xs bg-background">
-                      <SelectValue placeholder="Sin tipo asignado" />
+                      <SelectValue placeholder={t("songImport.noTypeAssigned")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__none__">Sin tipo asignado</SelectItem>
+                      <SelectItem value="__none__">{t("songImport.noTypeAssigned")}</SelectItem>
                       {songTypes
                         .filter((t) => t.active)
                         .map((t) => (
@@ -312,9 +322,13 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground px-1">
                 <span>
-                  {parsed.length} canción{parsed.length === 1 ? "" : "es"} detectada
-                  {parsed.length === 1 ? "" : "s"} • {selectedIds.size} seleccionada
-                  {selectedIds.size === 1 ? "" : "s"}
+                  {parsed.length === 1
+                    ? t("songImport.detectedOne", { count: parsed.length })
+                    : t("songImport.detectedMany", { count: parsed.length })}{" "}
+                  •{" "}
+                  {selectedIds.size === 1
+                    ? t("songImport.selectedOne", { count: selectedIds.size })
+                    : t("songImport.selectedMany", { count: selectedIds.size })}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -326,7 +340,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
                       )
                     }
                   >
-                    {allSelected ? "Desmarcar todas" : "Seleccionar todas"}
+                    {allSelected ? t("songImport.deselectAll") : t("songImport.selectAll")}
                   </button>
                   <button
                     type="button"
@@ -336,7 +350,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
                       setSelectedIds(new Set());
                     }}
                   >
-                    Limpiar lista
+                    {t("songImport.clearList")}
                   </button>
                 </div>
               </div>
@@ -372,14 +386,17 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
                           </Badge>
                           {isDup && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                              <AlertTriangle className="h-2.5 w-2.5" /> Posible duplicado
+                              <AlertTriangle className="h-2.5 w-2.5" />{" "}
+                              {t("songImport.possibleDuplicate")}
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-muted-foreground truncate">
-                          {item.slides.length} slides
+                          {t("songImport.slidesCount", { count: item.slides.length })}
                           {item.authors.length > 0 ? ` • ${item.authors.join(", ")}` : ""}
-                          {item.toneName ? ` • Tono ${item.toneName}` : ""}
+                          {item.toneName
+                            ? ` • ${t("songImport.toneLabel", { tone: item.toneName })}`
+                            : ""}
                         </div>
                       </div>
                     </label>
@@ -393,7 +410,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
           {progress && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Importando canciones...</span>
+                <span>{t("songImport.importingProgress")}</span>
                 <span className="font-mono tabular-nums">
                   {progress.current} / {progress.total}
                 </span>
@@ -412,7 +429,7 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
 
         <DialogFooter>
           <Button type="button" variant="outline" disabled={importing} onClick={() => onOpenChange(false)}>
-            Cancelar
+            {t("common.cancel")}
           </Button>
           <Button
             type="button"
@@ -421,8 +438,11 @@ export const SongBatchImportDialog: React.FC<SongBatchImportDialogProps> = ({
           >
             <Check className="h-4 w-4" />
             {importing
-              ? `Importando (${progress?.current ?? 0}/${progress?.total ?? selectedIds.size})...`
-              : `Importar (${selectedIds.size})`}
+              ? t("songImport.importingBtn", {
+                  current: progress?.current ?? 0,
+                  total: progress?.total ?? selectedIds.size,
+                })
+              : t("songImport.importBtn", { count: selectedIds.size })}
           </Button>
         </DialogFooter>
       </DialogContent>

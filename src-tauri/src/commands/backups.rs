@@ -4,6 +4,9 @@ use crate::db::factory_defaults::{
 };
 use crate::error::AppResult;
 use crate::services::backup_service::{self, AutoBackupStatus};
+use crate::services::content_package_service::{
+    self, ContentPackageExportOptions, ContentPackageExportResult, ContentPackageImportResult,
+};
 use crate::state::AppState;
 use crate::sync::{self, SyncStatusSummary};
 use std::path::PathBuf;
@@ -89,6 +92,31 @@ pub fn import_backup(state: State<'_, AppState>, input_path: String) -> AppResul
             &state.bibles_dir,
             &media_dir,
         )
+    })
+}
+
+#[tauri::command]
+pub fn export_content_package(
+    state: State<'_, AppState>,
+    output_path: String,
+    options: Option<ContentPackageExportOptions>,
+) -> AppResult<ContentPackageExportResult> {
+    state.with_admin(|conn, _| {
+        content_package_service::export_content_package(
+            conn,
+            &PathBuf::from(output_path),
+            &options.unwrap_or_default(),
+        )
+    })
+}
+
+#[tauri::command]
+pub fn import_content_package(
+    state: State<'_, AppState>,
+    input_path: String,
+) -> AppResult<ContentPackageImportResult> {
+    state.with_admin(|conn, admin| {
+        content_package_service::import_content_package(conn, &PathBuf::from(input_path), &admin)
     })
 }
 

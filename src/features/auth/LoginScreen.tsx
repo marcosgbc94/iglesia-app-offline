@@ -1,10 +1,18 @@
 import React, { useState } from "react";
-import { AtSign, Church, KeyRound, Lock, Power, Shield, User as UserIcon } from "lucide-react";
+import { AtSign, Church, KeyRound, Languages, Lock, Power, Shield, User as UserIcon } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
+import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
 import type { ChurchConfig, User } from "@/types/models";
 
@@ -14,15 +22,16 @@ interface LoginScreenProps {
   onLoggedIn: (user: User) => void;
 }
 
-function roleLabel(user: User): string {
-  if (user.isChurchAccount) return "Cuenta Común";
-  if (user.role === "Administrator") return "Administrador";
-  if (user.role === "Editor") return "Editor";
-  return "Visualizador";
-}
-
 export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLoggedIn }) => {
+  const { t, locale, setTemporaryLocale, availableLocales } = useT();
   const churchLogoUrl = useProjectionStore((s) => s.screensaverLogo?.dataUrl ?? null);
+
+  const getRoleLabel = (user: User): string => {
+    if (user.isChurchAccount) return t("auth.roleChurchAccount");
+    if (user.role === "Administrator") return t("auth.roleAdmin");
+    if (user.role === "Editor") return t("auth.roleEditor");
+    return t("auth.roleViewer");
+  };
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,16 +72,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
     setError(null);
     setRecoverySuccess(null);
     if (isPasswordWeak(recoveryNewPass)) {
-      setError("La nueva contraseña es demasiado débil. Combina mayúsculas, números o símbolos.");
+      setError(t("authExtra.weakPasswordError"));
       return;
     }
     if (recoveryNewPass !== recoveryNewPassConfirm) {
-      setError("Las contraseñas nuevas no coinciden.");
+      setError(t("auth.passwordsMismatch"));
       return;
     }
     try {
       await api.resetAdminPassword(recoveryUsername, recoveryCode, recoveryNewPass);
-      setRecoverySuccess("Contraseña de Administrador restablecida. Ya puedes iniciar sesión.");
+      setRecoverySuccess(t("authExtra.adminRecoveredSuccess"));
       setRecoveryMode(false);
       setRecoveryCode("");
       setRecoveryNewPass("");
@@ -83,18 +92,36 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
   };
 
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-background p-6 overflow-hidden">
+    <div className="relative h-screen w-screen flex items-center justify-center bg-background p-6 overflow-hidden">
+      <div className="absolute top-4 right-4 z-10">
+        <Select value={locale} onValueChange={setTemporaryLocale}>
+          <SelectTrigger
+            aria-label={t("settings.languageLabel")}
+            className="h-8 w-auto min-w-[120px] gap-1.5 rounded-full bg-card/85 px-3 text-xs shadow-sm backdrop-blur-sm"
+          >
+            <Languages className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {availableLocales.map((loc) => (
+              <SelectItem key={loc.code} value={loc.code} className="text-xs">
+                {loc.nativeName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl space-y-5">
         <div className="flex items-center gap-3">
           <img
             src={churchLogoUrl || "/logo.png"}
-            alt={churchLogoUrl ? church.name : "Himnario"}
+            alt={churchLogoUrl ? church.name : t("authExtra.appLogoAlt")}
             className="h-11 w-11 rounded-xl object-contain shrink-0 shadow-md"
           />
           <div className="min-w-0">
             <h1 className="text-lg font-bold truncate">{church.name}</h1>
             <p className="text-xs text-muted-foreground">
-              Selecciona tu usuario para operar o proyectar
+              {t("auth.selectUser")}
             </p>
           </div>
         </div>
@@ -138,11 +165,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold truncate">{user.displayName}</div>
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <span>{roleLabel(user)}</span>
+                        <span>{getRoleLabel(user)}</span>
                         {user.hasPassword ? (
                           <Lock className="h-3 w-3" />
                         ) : (
-                          <span>• Sin contraseña</span>
+                          <span>• {t("auth.noPasswordShort")}</span>
                         )}
                       </div>
                     </div>
@@ -165,7 +192,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                   groupClassName="flex-1 h-9 rounded-r-none border-r-0"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={`Contraseña de ${selectedUser.displayName}`}
+                  placeholder={t("auth.passwordForUser", { name: selectedUser.displayName })}
                   autoFocus
                 />
                 <Button
@@ -173,7 +200,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                   disabled={loading || !password}
                   className="h-9 rounded-l-none shrink-0"
                 >
-                  {loading ? "Entrando..." : "Iniciar Sesión"}
+                  {loading ? t("auth.signingIn") : t("auth.signIn")}
                 </Button>
               </form>
             )}
@@ -186,9 +213,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                 className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                 onClick={async () => {
                   const ok = await confirmAction({
-                    title: "¿Salir de Himnario Desktop?",
-                    description: "Se cerrará la aplicación por completo.",
-                    confirmLabel: "Salir",
+                    title: t("header.exitAppConfirmTitle"),
+                    description: t("header.exitAppConfirmDesc"),
+                    confirmLabel: t("header.exitApp"),
                     variant: "destructive",
                   });
                   if (ok) {
@@ -196,7 +223,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                   }
                 }}
               >
-                <Power className="h-3.5 w-3.5" /> Salir
+                <Power className="h-3.5 w-3.5" /> {t("common.close")}
               </Button>
               <button
                 type="button"
@@ -207,29 +234,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                 className="text-[11px] text-muted-foreground hover:text-primary inline-flex items-center gap-1"
               >
                 <KeyRound className="h-3 w-3" />
-                ¿Olvidaste la contraseña? Recuperar
+                {t("auth.forgotPassword")}
               </button>
             </div>
           </>
         ) : (
           <form onSubmit={handleRecoverAdmin} className="space-y-3">
-            <div className="text-xs font-semibold">Recuperación Offline de Administrador</div>
+            <div className="text-xs font-semibold">{t("auth.recoveryTitle")}</div>
             <Input
               leftIcon={<AtSign />}
-              placeholder="Usuario Administrador (ej. admin)"
+              placeholder={t("auth.recoveryUsernamePlaceholder")}
               value={recoveryUsername}
               onChange={(e) => setRecoveryUsername(e.target.value)}
             />
             <Input
               leftIcon={<KeyRound />}
-              placeholder="Código de recuperación (XXXX-XXXX-XXXX-XXXX)"
+              placeholder={t("auth.recoveryCodePlaceholder")}
               value={recoveryCode}
               onChange={(e) => setRecoveryCode(e.target.value)}
             />
             <Input
               leftIcon={<Lock />}
               type="password"
-              placeholder="Nueva contraseña"
+              placeholder={t("auth.recoveryNewPassPlaceholder")}
               value={recoveryNewPass}
               onChange={(e) => setRecoveryNewPass(e.target.value)}
             />
@@ -237,16 +264,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
             <Input
               leftIcon={<KeyRound />}
               type="password"
-              placeholder="Confirmar nueva contraseña"
+              placeholder={t("auth.recoveryConfirmPassPlaceholder")}
               value={recoveryNewPassConfirm}
               onChange={(e) => setRecoveryNewPassConfirm(e.target.value)}
             />
             {recoveryNewPassConfirm && recoveryNewPass !== recoveryNewPassConfirm && (
-              <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+              <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
             )}
             <div className="flex justify-between pt-2">
               <Button type="button" variant="outline" onClick={() => setRecoveryMode(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
@@ -256,7 +283,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
                   recoveryNewPass !== recoveryNewPassConfirm
                 }
               >
-                Restablecer Contraseña
+                {t("auth.resetPasswordButton")}
               </Button>
             </div>
           </form>

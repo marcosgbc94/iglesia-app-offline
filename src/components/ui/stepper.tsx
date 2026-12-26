@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 export interface StepperStep {
   id: number;
@@ -21,8 +22,9 @@ export const Stepper: React.FC<StepperProps> = ({
   className,
   onStepClick,
 }) => {
+  const { t } = useT();
   return (
-    <nav aria-label="Progreso de pasos" className={cn("w-full", className)}>
+    <nav aria-label={t("ui.stepperProgress")} className={cn("w-full", className)}>
       <ol className="flex items-start justify-between">
         {steps.map((step, index) => {
           const isCompleted = currentStep > step.id;

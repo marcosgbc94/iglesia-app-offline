@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "@/lib/tauriApi";
+import { toIntlLocale, useT } from "@/i18n";
 import { transposeChord } from "@/lib/chordpro";
 import { projectSetlistSequenceItem } from "@/lib/setlistPlayback";
 import { useAppStore } from "@/stores/useAppStore";
@@ -87,15 +88,29 @@ function toItemInput(item: SetlistItem): SetlistItemInput {
   };
 }
 
-function formatDateEs(dateStr?: string | null): string {
-  if (!dateStr) return "Sin fecha";
+function formatSetlistDate(
+  dateStr: string | null | undefined,
+  locale: string,
+  noDateLabel: string
+): string {
+  if (!dateStr) return noDateLabel;
   const parts = dateStr.split("-");
   if (parts.length !== 3) return dateStr;
-  const [y, m, d] = parts;
-  return `${d}/${m}/${y}`;
+  const [y, m, d] = parts.map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return dateStr;
+  const parsed = new Date(y, m - 1, d);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return new Intl.DateTimeFormat(toIntlLocale(locale), {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(parsed);
 }
 
 export const SetlistsWorkspace: React.FC = () => {
+  const { t, locale } = useT();
+  const formatDate = (dateStr?: string | null) =>
+    formatSetlistDate(dateStr, locale, t("setlistsExtra.noDate"));
   const {
     activeUser,
     church,
@@ -187,7 +202,7 @@ export const SetlistsWorkspace: React.FC = () => {
         setSelected(null);
       }
     } catch (err) {
-      showErrorDialog("Error al cargar listas de culto", String(err));
+      showErrorDialog(t("setlistsExtra.loadError"), String(err));
     }
   };
 
@@ -292,7 +307,7 @@ export const SetlistsWorkspace: React.FC = () => {
       setSelected(updated);
       setSetlists((prev) => prev.map((l) => (l.uuid === updated.uuid ? updated : l)));
     } catch (err) {
-      showErrorDialog("No se pudo actualizar la lista", String(err));
+      showErrorDialog(t("setlistsExtra.updateError"), String(err));
     }
   };
 
@@ -326,13 +341,15 @@ export const SetlistsWorkspace: React.FC = () => {
         items: existing ? existing.items.map(toItemInput) : [],
       });
       notifySuccess(
-        formEditingUuid ? "Lista actualizada" : "Lista de culto creada",
-        `"${saved.name}" se guardó correctamente.`
+        formEditingUuid
+          ? t("setlistsExtra.updatedTitle")
+          : t("setlistsExtra.createdTitle"),
+        t("setlistsExtra.savedDesc", { name: saved.name })
       );
       setFormModalOpen(false);
       await loadAll(saved.uuid);
     } catch (err) {
-      showErrorDialog("Error al guardar lista de culto", String(err));
+      showErrorDialog(t("setlistsExtra.saveError"), String(err));
     } finally {
       setFormSaving(false);
     }
@@ -340,7 +357,7 @@ export const SetlistsWorkspace: React.FC = () => {
 
   const openDuplicateModal = (list: Setlist) => {
     setDupSource(list);
-    setDupName(`${list.name} (Copia)`);
+    setDupName(`${list.name} (${t("setlistsExtra.copySuffix")})`);
     setDupDate("");
     setDupModalOpen(true);
   };
@@ -355,11 +372,14 @@ export const SetlistsWorkspace: React.FC = () => {
         dupName.trim(),
         dupDate || null
       );
-      notifySuccess("Lista duplicada", `Se creó "${copy.name}" con ${copy.items.length} ítems.`);
+      notifySuccess(
+        t("setlistsExtra.duplicatedTitle"),
+        t("setlistsExtra.duplicatedDesc", { name: copy.name, count: copy.items.length })
+      );
       setDupModalOpen(false);
       await loadAll(copy.uuid);
     } catch (err) {
-      showErrorDialog("Error al duplicar lista", String(err));
+      showErrorDialog(t("setlistsExtra.duplicateError"), String(err));
     } finally {
       setDupSaving(false);
     }
@@ -367,18 +387,21 @@ export const SetlistsWorkspace: React.FC = () => {
 
   const handleDeleteSetlist = async (list: Setlist) => {
     const ok = await confirmAction({
-      title: `¿Eliminar lista "${list.name}"?`,
-      description: "Esta acción eliminará la lista de culto y su orden de ítems.",
-      confirmLabel: "Eliminar",
+      title: t("setlistsExtra.deleteTitle", { name: list.name }),
+      description: t("setlistsExtra.deleteDesc"),
+      confirmLabel: t("common.delete"),
       variant: "destructive",
     });
     if (!ok) return;
     try {
       await api.deleteSetlist(list.uuid);
-      notifySuccess("Lista eliminada", `"${list.name}" fue eliminada.`);
+      notifySuccess(
+        t("setlistsExtra.deletedTitle"),
+        t("setlistsExtra.deletedDesc", { name: list.name })
+      );
       await loadAll(selected?.uuid === list.uuid ? null : selected?.uuid);
     } catch (err) {
-      showErrorDialog("Error al eliminar lista", String(err));
+      showErrorDialog(t("setlistsExtra.deleteError"), String(err));
     }
   };
 
@@ -396,7 +419,10 @@ export const SetlistsWorkspace: React.FC = () => {
       },
     ];
     await persistSelectedItems(nextItems);
-    notifySuccess("Canción agregada", `"${song.title}" se añadió al culto.`);
+    notifySuccess(
+      t("setlistsExtra.songAddedTitle"),
+      t("setlistsExtra.songAddedDesc", { title: song.title })
+    );
   };
 
   const handleAddBibleReading = async () => {
@@ -427,7 +453,10 @@ export const SetlistsWorkspace: React.FC = () => {
       },
     ];
     await persistSelectedItems(nextItems);
-    notifySuccess("Lectura agregada", `${refLabel} (${selectedBibleCode}) se añadió al culto.`);
+    notifySuccess(
+      t("setlistsExtra.bibleAddedTitle"),
+      t("setlistsExtra.bibleAddedDesc", { ref: refLabel, code: selectedBibleCode })
+    );
   };
 
   const handleAddAlert = async (alert: Alert) => {
@@ -443,7 +472,10 @@ export const SetlistsWorkspace: React.FC = () => {
       },
     ];
     await persistSelectedItems(nextItems);
-    notifySuccess("Alerta agregada", `"${alert.title}" se añadió al culto.`);
+    notifySuccess(
+      t("setlistsExtra.alertAddedTitle"),
+      t("setlistsExtra.alertAddedDesc", { title: alert.title })
+    );
   };
 
   // --- Reorder, Transpose, Notes, Remove ---
@@ -533,9 +565,12 @@ export const SetlistsWorkspace: React.FC = () => {
     if (!selected) return;
     const item = selected.items[idx];
     const ok = await confirmAction({
-      title: "¿Quitar elemento del culto?",
-      description: `Se quitará "${item?.songTitle ?? "este elemento"}" de la lista "${selected.name}".`,
-      confirmLabel: "Quitar",
+      title: t("setlistsExtra.removeItemTitle"),
+      description: t("setlistsExtra.removeItemDesc", {
+        item: item?.songTitle ?? t("setlistsExtra.thisItem"),
+        list: selected.name,
+      }),
+      confirmLabel: t("setlistsExtra.removeConfirm"),
       variant: "destructive",
     });
     if (!ok) return;
@@ -558,8 +593,11 @@ export const SetlistsWorkspace: React.FC = () => {
     ];
     await persistSelectedItems(nextItems);
     notifySuccess(
-      "Cola rápida agregada",
-      `Se añadieron ${quickQueue.length} canción(es) a "${selected.name}".`
+      t("setlistsExtra.quickQueueAppendedTitle"),
+      t("setlistsExtra.quickQueueAppendedDesc", {
+        count: quickQueue.length,
+        name: selected.name,
+      })
     );
   };
 
@@ -568,7 +606,7 @@ export const SetlistsWorkspace: React.FC = () => {
     const today = new Date().toISOString().slice(0, 10);
     try {
       const saved = await api.saveSetlist({
-        name: `Lista rápida ${formatDateEs(today)}`,
+        name: t("setlistsExtra.quickQueueDefaultName", { date: formatDate(today) }),
         serviceDate: today,
         items: quickQueue.map((q) => ({
           itemType: "song",
@@ -579,12 +617,15 @@ export const SetlistsWorkspace: React.FC = () => {
         })),
       });
       notifySuccess(
-        "Lista creada desde cola rápida",
-        `"${saved.name}" guardada con ${saved.items.length} canciones.`
+        t("setlistsExtra.quickQueueSavedTitle"),
+        t("setlistsExtra.quickQueueSavedDesc", {
+          name: saved.name,
+          count: saved.items.length,
+        })
       );
       await loadAll(saved.uuid);
     } catch (err) {
-      showErrorDialog("Error al guardar cola rápida", String(err));
+      showErrorDialog(t("setlistsExtra.quickQueueSaveError"), String(err));
     }
   };
 
@@ -642,7 +683,7 @@ export const SetlistsWorkspace: React.FC = () => {
     }));
     await projectSetlistSequenceItem(
       "quick",
-      "Cola Rápida Temporal",
+      t("setlistsExtra.quickQueueTitle"),
       queueItems,
       itemIndex,
       { openProjector: true, bibles }
@@ -666,14 +707,17 @@ export const SetlistsWorkspace: React.FC = () => {
       .replace(/\s+/g, "_");
     try {
       const targetPath = await saveFileDialog({
-        defaultPath: `${safeName || "lista_culto"}.pdf`,
-        filters: [{ name: "Documento PDF", extensions: ["pdf"] }],
+        defaultPath: `${safeName || t("setlistsExtra.defaultPdfFilename")}.pdf`,
+        filters: [{ name: t("setlistsExtra.pdfFilterName"), extensions: ["pdf"] }],
       });
       if (!targetPath) return;
       await api.exportSetlistPdf(selected.uuid, targetPath);
-      notifySuccess("PDF exportado", `Se guardó el orden del culto en ${targetPath}`);
+      notifySuccess(
+        t("setlistsExtra.pdfExportedTitle"),
+        t("setlistsExtra.pdfExportedDesc", { path: targetPath })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo exportar a PDF", String(err));
+      showErrorDialog(t("setlistsExtra.pdfExportError"), String(err));
     }
   };
 
@@ -695,11 +739,11 @@ export const SetlistsWorkspace: React.FC = () => {
       const text = await api.exportSetlistWhatsapp(selected.uuid);
       await navigator.clipboard.writeText(text);
       notifySuccess(
-        "Copiado para WhatsApp",
-        `Resumen de "${selected.name}" copiado al portapapeles.`
+        t("setlistsExtra.whatsappCopiedTitle"),
+        t("setlistsExtra.whatsappCopiedDesc", { name: selected.name })
       );
     } catch (err) {
-      showErrorDialog("No se pudo copiar para WhatsApp", String(err));
+      showErrorDialog(t("setlistsExtra.whatsappCopyError"), String(err));
     }
   };
 
@@ -712,7 +756,7 @@ export const SetlistsWorkspace: React.FC = () => {
           <CardHeader className="h-[56px] py-0">
             <div className="flex items-center gap-2 min-w-0">
               <ListMusic className="h-4 w-4 text-primary shrink-0" />
-              <CardTitle className="truncate">Listas de Culto</CardTitle>
+              <CardTitle className="truncate">{t("setlists.title")}</CardTitle>
               <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
                 {filteredSetlists.length}
               </span>
@@ -722,8 +766,8 @@ export const SetlistsWorkspace: React.FC = () => {
                 size="sm"
                 active
                 tone="primary"
-                title="Nueva lista"
-                aria-label="Nueva lista"
+                title={t("setlists.newSetlist")}
+                aria-label={t("setlists.newSetlist")}
                 onClick={openCreateModal}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -748,7 +792,7 @@ export const SetlistsWorkspace: React.FC = () => {
                 setListQuery(e.target.value);
                 setSetlistPage(1);
               }}
-              placeholder="Buscar lista..."
+              placeholder={t("setlistsExtra.searchPlaceholder")}
             />
           </div>
 
@@ -757,11 +801,15 @@ export const SetlistsWorkspace: React.FC = () => {
               <EmptyState
                 compact
                 icon={listQuery ? <SearchX className="h-5 w-5" /> : <ListMusic className="h-5 w-5" />}
-                title={listQuery ? "Sin coincidencias" : "Sin listas creadas"}
+                title={
+                  listQuery
+                    ? t("setlistsExtra.noMatchesTitle")
+                    : t("setlistsExtra.emptyListTitle")
+                }
                 description={
                   listQuery
-                    ? "Prueba con otro término."
-                    : "Crea una nueva lista para organizar el próximo culto."
+                    ? t("setlistsExtra.noMatchesDesc")
+                    : t("setlistsExtra.emptyListDesc")
                 }
               />
             ) : (
@@ -778,7 +826,9 @@ export const SetlistsWorkspace: React.FC = () => {
                     onContextMenu={(e) => {
                       const items: ContextMenuEntry[] = [
                         {
-                          label: isSelected ? "Cerrar selección" : "Abrir lista",
+                          label: isSelected
+                            ? t("setlistsExtra.closeSelection")
+                            : t("setlistsExtra.openSetlist"),
                           icon: <ListMusic />,
                           onSelect: () => setSelected(isSelected ? null : list),
                         },
@@ -786,12 +836,12 @@ export const SetlistsWorkspace: React.FC = () => {
                       if (canEdit) {
                         items.push(
                           {
-                            label: "Editar nombre y fecha",
+                            label: t("setlistsExtra.editNameAndDate"),
                             icon: <SquarePen />,
                             onSelect: () => openEditModal(list),
                           },
                           {
-                            label: "Duplicar lista",
+                            label: t("setlistsExtra.duplicateSetlist"),
                             icon: <CopyPlus />,
                             onSelect: () => openDuplicateModal(list),
                           }
@@ -801,17 +851,17 @@ export const SetlistsWorkspace: React.FC = () => {
                         items.push(
                           { type: "separator" },
                           {
-                            label: "Copiar resumen",
+                            label: t("setlistsExtra.copySummary"),
                             icon: <Copy />,
                             onSelect: () => void handleCopyWhatsapp(),
                           },
                           {
-                            label: "Imprimir lista",
+                            label: t("setlistsExtra.printSetlist"),
                             icon: <Printer />,
                             onSelect: () => void handlePrintSetlist(),
                           },
                           {
-                            label: "Exportar a PDF",
+                            label: t("setlistsExtra.exportPdf"),
                             icon: <FileDown />,
                             onSelect: () => void handleExportPdf(),
                           }
@@ -821,7 +871,7 @@ export const SetlistsWorkspace: React.FC = () => {
                         items.push(
                           { type: "separator" },
                           {
-                            label: "Eliminar lista",
+                            label: t("setlistsExtra.deleteSetlist"),
                             icon: <Trash2 />,
                             destructive: true,
                             onSelect: () => void handleDeleteSetlist(list),
@@ -840,7 +890,7 @@ export const SetlistsWorkspace: React.FC = () => {
                       <div className="text-xs font-semibold truncate">{list.name}</div>
                       <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
                         <Calendar className="h-3 w-3 shrink-0" />
-                        <span>{formatDateEs(list.serviceDate)}</span>
+                        <span>{formatDate(list.serviceDate)}</span>
                       </div>
                       <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] text-muted-foreground">
                         <span className="inline-flex items-center gap-0.5">
@@ -878,7 +928,7 @@ export const SetlistsWorkspace: React.FC = () => {
                               <SquarePen className="h-3 w-3" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Editar nombre/fecha</TooltipContent>
+                          <TooltipContent>{t("setlistsExtra.editNameAndDateShort")}</TooltipContent>
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -891,7 +941,7 @@ export const SetlistsWorkspace: React.FC = () => {
                               <CopyPlus className="h-3 w-3" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Duplicar lista</TooltipContent>
+                          <TooltipContent>{t("setlistsExtra.duplicateSetlist")}</TooltipContent>
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -904,7 +954,7 @@ export const SetlistsWorkspace: React.FC = () => {
                               <Trash2 className="h-3 w-3" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Eliminar lista</TooltipContent>
+                          <TooltipContent>{t("setlistsExtra.deleteSetlist")}</TooltipContent>
                         </Tooltip>
                       </div>
                     )}
@@ -926,7 +976,7 @@ export const SetlistsWorkspace: React.FC = () => {
           <div className="border-t p-3 space-y-2 bg-muted/25 max-h-48 overflow-y-auto shrink-0">
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Cola Rápida ({quickQueue.length})
+                {t("setlistsExtra.quickQueueShort", { count: quickQueue.length })}
               </span>
               {quickQueue.length > 0 && (
                 <div className="flex items-center gap-1.5">
@@ -938,10 +988,10 @@ export const SetlistsWorkspace: React.FC = () => {
                           onClick={() => void handleAppendQuickQueue()}
                           className="text-[10px] font-medium text-primary hover:underline"
                         >
-                          + A lista
+                          {t("setlistsExtra.addToSetlistShort")}
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent>Agregar estas canciones a la lista seleccionada</TooltipContent>
+                      <TooltipContent>{t("setlistsExtra.addToSetlistTooltip")}</TooltipContent>
                     </Tooltip>
                   )}
                   {canEdit && (
@@ -952,33 +1002,33 @@ export const SetlistsWorkspace: React.FC = () => {
                           onClick={() => void handleSaveQuickQueueAsSetlist()}
                           className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
                         >
-                          Guardar
+                          {t("common.save")}
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent>Guardar cola rápida como nueva lista de culto</TooltipContent>
+                      <TooltipContent>{t("setlistsExtra.saveQuickQueueTooltip")}</TooltipContent>
                     </Tooltip>
                   )}
                   <button
                     type="button"
                     onClick={async () => {
                       const ok = await confirmAction({
-                        title: "¿Limpiar cola rápida temporal?",
-                        description: "Se vaciarán todas las canciones de la cola rápida.",
-                        confirmLabel: "Limpiar",
+                        title: t("setlistsExtra.clearQuickQueueTitle"),
+                        description: t("setlistsExtra.clearQuickQueueDesc"),
+                        confirmLabel: t("setlistsExtra.clearBtn"),
                         variant: "destructive",
                       });
                       if (ok) clearQuickQueue();
                     }}
                     className="text-[10px] text-destructive hover:underline"
                   >
-                    Limpiar
+                    {t("setlistsExtra.clearBtn")}
                   </button>
                 </div>
               )}
             </div>
             {quickQueue.length === 0 ? (
               <p className="text-[11px] text-muted-foreground">
-                Agrega canciones rápidas desde el Himnario.
+                {t("setlistsExtra.quickQueueEmptyHint")}
               </p>
             ) : (
               <div className="space-y-1">
@@ -1008,7 +1058,7 @@ export const SetlistsWorkspace: React.FC = () => {
                       type="button"
                       onClick={() => removeFromQuickQueue(item.uuid)}
                       className="text-muted-foreground hover:text-destructive ml-1"
-                      title="Quitar"
+                      title={t("setlistsExtra.removeConfirm")}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -1028,13 +1078,17 @@ export const SetlistsWorkspace: React.FC = () => {
                 <CardHeader className="min-h-[64px] py-3 gap-3 flex-wrap">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-bold truncate">Cola Rápida Temporal</h2>
+                      <h2 className="text-sm font-bold truncate">
+                        {t("setlistsExtra.quickQueueTitle")}
+                      </h2>
                       <span className="inline-flex items-center rounded-full bg-primary/15 text-primary px-2 py-0.5 text-[10px] font-semibold tabular-nums">
-                        {quickQueue.length} {quickQueue.length === 1 ? "canción" : "canciones"}
+                        {quickQueue.length === 1
+                          ? t("setlistsExtra.songCountOne")
+                          : t("setlistsExtra.songCountMany", { count: quickQueue.length })}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Agrega canciones desde el panel derecho o guárdala como una lista de culto.
+                      {t("setlistsExtra.quickQueueSubtitle")}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1046,7 +1100,7 @@ export const SetlistsWorkspace: React.FC = () => {
                         onClick={() => void handleSaveQuickQueueAsSetlist()}
                       >
                         <Save className="h-3.5 w-3.5" />
-                        Guardar como lista
+                        {t("setlistsExtra.saveAsSetlist")}
                       </Button>
                     )}
                     <Button
@@ -1055,16 +1109,16 @@ export const SetlistsWorkspace: React.FC = () => {
                       className="h-7 text-xs text-destructive hover:text-destructive"
                       onClick={async () => {
                         const ok = await confirmAction({
-                          title: "¿Limpiar cola rápida temporal?",
-                          description: "Se vaciarán todas las canciones de la cola rápida.",
-                          confirmLabel: "Limpiar",
+                          title: t("setlistsExtra.clearQuickQueueTitle"),
+                          description: t("setlistsExtra.clearQuickQueueDesc"),
+                          confirmLabel: t("setlistsExtra.clearBtn"),
                           variant: "destructive",
                         });
                         if (ok) clearQuickQueue();
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Limpiar
+                      {t("setlistsExtra.clearBtn")}
                     </Button>
                   </div>
                 </CardHeader>
@@ -1100,25 +1154,25 @@ export const SetlistsWorkspace: React.FC = () => {
                                 size="sm"
                                 active
                                 tone="primary"
-                                aria-label="Proyectar canción"
+                                aria-label={t("setlistsExtra.projectSongAria")}
                                 onClick={() => void handleProjectQuickQueueIndex(idx)}
                               >
                                 <Play className="h-3.5 w-3.5" />
                               </RoundIconButton>
                             </TooltipTrigger>
-                            <TooltipContent>Proyectar directamente en el proyector externo</TooltipContent>
+                            <TooltipContent>{t("setlistsExtra.projectDirectTooltip")}</TooltipContent>
                           </Tooltip>
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <RoundIconButton
                                 size="sm"
-                                aria-label="Abrir en Himnario"
+                                aria-label={t("setlistsExtra.openInHymnal")}
                                 onClick={() => handleOpenInModule(asSetlistItem)}
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
                               </RoundIconButton>
                             </TooltipTrigger>
-                            <TooltipContent>Abrir en Himnario</TooltipContent>
+                            <TooltipContent>{t("setlistsExtra.openInHymnal")}</TooltipContent>
                           </Tooltip>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -1126,13 +1180,13 @@ export const SetlistsWorkspace: React.FC = () => {
                                 size="sm"
                                 tone="destructive"
                                 className="text-destructive hover:text-destructive hover:bg-destructive/15"
-                                aria-label="Quitar de la cola rápida"
+                                aria-label={t("setlistsExtra.removeFromQuickQueue")}
                                 onClick={() => removeFromQuickQueue(qItem.uuid)}
                               >
                                 <X className="h-3.5 w-3.5" />
                               </RoundIconButton>
                             </TooltipTrigger>
-                            <TooltipContent>Quitar de la cola rápida</TooltipContent>
+                            <TooltipContent>{t("setlistsExtra.removeFromQuickQueue")}</TooltipContent>
                           </Tooltip>
                         </div>
                       </div>
@@ -1143,13 +1197,13 @@ export const SetlistsWorkspace: React.FC = () => {
             ) : (
               <EmptyState
                 icon={<ListMusic className="h-7 w-7" />}
-                title="Sin lista de culto seleccionada"
-                description="Selecciona una lista a la izquierda, crea una nueva o agrega canciones desde el panel derecho para armar una Cola Rápida Temporal."
+                title={t("setlistsExtra.noSetlistSelectedTitle")}
+                description={t("setlistsExtra.noSetlistSelectedDesc")}
                 action={
                   canEdit ? (
                     <Button variant="outlinePrimary" size="sm" onClick={openCreateModal}>
                       <Plus className="h-3.5 w-3.5" />
-                      Crear nueva lista
+                      {t("setlistsExtra.createNewSetlist")}
                     </Button>
                   ) : undefined
                 }
@@ -1162,13 +1216,14 @@ export const SetlistsWorkspace: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-bold truncate">{selected.name}</h2>
                     <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
-                      {selected.items.length}{" "}
-                      {selected.items.length === 1 ? "ítem" : "ítems"}
+                      {selected.items.length === 1
+                        ? t("setlistsExtra.itemCountOne")
+                        : t("setlistsExtra.itemCountMany", { count: selected.items.length })}
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
                     <Calendar className="h-3 w-3" />
-                    <span>{formatDateEs(selected.serviceDate)}</span>
+                    <span>{formatDate(selected.serviceDate)}</span>
                   </p>
                 </div>
 
@@ -1192,7 +1247,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             <ChevronLeft className="h-3.5 w-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Ítem anterior del culto</TooltipContent>
+                        <TooltipContent>{t("setlistsExtra.prevServiceItem")}</TooltipContent>
                       </Tooltip>
                       <span className="px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground">
                         {activeProjectedIndex >= 0
@@ -1218,7 +1273,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             <ChevronRight className="h-3.5 w-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Siguiente ítem del culto</TooltipContent>
+                        <TooltipContent>{t("setlistsExtra.nextServiceItem")}</TooltipContent>
                       </Tooltip>
                     </div>
                   )}
@@ -1236,7 +1291,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             <SquarePen className="h-3.5 w-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Editar nombre y fecha</TooltipContent>
+                        <TooltipContent>{t("setlistsExtra.editNameAndDate")}</TooltipContent>
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -1249,7 +1304,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             <CopyPlus className="h-3.5 w-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Duplicar lista</TooltipContent>
+                        <TooltipContent>{t("setlistsExtra.duplicateSetlist")}</TooltipContent>
                       </Tooltip>
                     </>
                   )}
@@ -1264,7 +1319,7 @@ export const SetlistsWorkspace: React.FC = () => {
                         <Copy className="h-3.5 w-3.5" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Copiar resumen para WhatsApp</TooltipContent>
+                    <TooltipContent>{t("setlistsExtra.copyWhatsappTooltip")}</TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1277,7 +1332,7 @@ export const SetlistsWorkspace: React.FC = () => {
                         <Printer className="h-3.5 w-3.5" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Imprimir orden del culto</TooltipContent>
+                    <TooltipContent>{t("setlistsExtra.printOrderTooltip")}</TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1290,7 +1345,7 @@ export const SetlistsWorkspace: React.FC = () => {
                         <FileDown className="h-3.5 w-3.5" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Exportar a PDF</TooltipContent>
+                    <TooltipContent>{t("setlistsExtra.exportPdf")}</TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1303,7 +1358,7 @@ export const SetlistsWorkspace: React.FC = () => {
                         <X className="h-3.5 w-3.5" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Deseleccionar lista (ir a Cola Rápida)</TooltipContent>
+                    <TooltipContent>{t("setlistsExtra.deselectSetlistTooltip")}</TooltipContent>
                   </Tooltip>
                 </div>
               </CardHeader>
@@ -1312,8 +1367,8 @@ export const SetlistsWorkspace: React.FC = () => {
                 {selected.items.length === 0 ? (
                   <EmptyState
                     icon={<ListMusic className="h-6 w-6" />}
-                    title="Esta lista aún está vacía"
-                    description="Agrega canciones, lecturas bíblicas o alertas desde el panel derecho para armar el orden del culto."
+                    title={t("setlistsExtra.emptyItemsTitle")}
+                    description={t("setlistsExtra.emptyItemsDesc")}
                   />
                 ) : (
                   <>
@@ -1346,12 +1401,12 @@ export const SetlistsWorkspace: React.FC = () => {
                           onContextMenu={(e) => {
                             const menuItems: ContextMenuEntry[] = [
                               {
-                                label: "Proyectar ahora",
+                                label: t("setlistsExtra.projectNow"),
                                 icon: <Play />,
                                 onSelect: () => void handleProjectSetlistIndex(idx),
                               },
                               {
-                                label: "Abrir en su módulo",
+                                label: t("setlistsExtra.openInModule"),
                                 icon: <ExternalLink />,
                                 onSelect: () => handleOpenInModule(item),
                               },
@@ -1360,7 +1415,7 @@ export const SetlistsWorkspace: React.FC = () => {
                               menuItems.push(
                                 { type: "separator" },
                                 {
-                                  label: "Editar nota del ítem",
+                                  label: t("setlistsExtra.editItemNote"),
                                   icon: <StickyNote />,
                                   onSelect: () => {
                                     setEditingNoteIdx(idx);
@@ -1368,20 +1423,20 @@ export const SetlistsWorkspace: React.FC = () => {
                                   },
                                 },
                                 {
-                                  label: "Mover arriba",
+                                  label: t("setlistsExtra.moveUp"),
                                   icon: <ArrowUp />,
                                   disabled: idx === 0,
                                   onSelect: () => void handleMoveItem(idx, idx - 1),
                                 },
                                 {
-                                  label: "Mover abajo",
+                                  label: t("setlistsExtra.moveDown"),
                                   icon: <ArrowDown />,
                                   disabled: idx === selected.items.length - 1,
                                   onSelect: () => void handleMoveItem(idx, idx + 1),
                                 },
                                 { type: "separator" },
                                 {
-                                  label: "Quitar de la lista",
+                                  label: t("setlistsExtra.removeFromSetlist"),
                                   icon: <Trash2 />,
                                   destructive: true,
                                   onSelect: () => void handleRemoveItem(idx),
@@ -1410,7 +1465,7 @@ export const SetlistsWorkspace: React.FC = () => {
                                   setDragIndex(idx);
                                   setDropInsertIndex(idx);
                                 }}
-                                title="Arrastrar para reordenar"
+                                title={t("setlistsExtra.dragToReorder")}
                                 className="p-0.5 text-muted-foreground/70 hover:text-foreground cursor-grab active:cursor-grabbing touch-none shrink-0"
                               >
                                 <GripVertical className="h-4 w-4" />
@@ -1447,7 +1502,7 @@ export const SetlistsWorkspace: React.FC = () => {
                                 {isProjected && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0 text-[10px] font-semibold shrink-0">
                                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                    En vivo
+                                    {t("header.liveBadge")}
                                   </span>
                                 )}
                               </div>
@@ -1490,7 +1545,7 @@ export const SetlistsWorkspace: React.FC = () => {
                                   type="button"
                                   onClick={() => void handleUpdateTranspose(idx, -1)}
                                   className="h-7 px-2 text-[11px] font-medium hover:bg-accent rounded-l-full transition-colors"
-                                  title="Bajar 1 semitono"
+                                  title={t("setlistsExtra.transposeDownTooltip")}
                                 >
                                   -1
                                 </button>
@@ -1499,7 +1554,7 @@ export const SetlistsWorkspace: React.FC = () => {
                                     type="button"
                                     onClick={() => void handleUpdateTranspose(idx, "reset")}
                                     className="h-7 px-1.5 text-muted-foreground hover:text-foreground hover:bg-accent border-x border-border/60 transition-colors"
-                                    title="Restablecer tono original"
+                                    title={t("setlistsExtra.transposeResetTooltip")}
                                   >
                                     <RotateCcw className="h-3 w-3" />
                                   </button>
@@ -1508,7 +1563,7 @@ export const SetlistsWorkspace: React.FC = () => {
                                   type="button"
                                   onClick={() => void handleUpdateTranspose(idx, 1)}
                                   className="h-7 px-2 text-[11px] font-medium hover:bg-accent rounded-r-full transition-colors"
-                                  title="Subir 1 semitono"
+                                  title={t("setlistsExtra.transposeUpTooltip")}
                                 >
                                   +1
                                 </button>
@@ -1523,7 +1578,11 @@ export const SetlistsWorkspace: React.FC = () => {
                                       size="sm"
                                       active={Boolean(item.notes)}
                                       tone="amber"
-                                      aria-label={item.notes ? "Editar nota" : "Agregar nota"}
+                                      aria-label={
+                                        item.notes
+                                          ? t("setlistsExtra.editNote")
+                                          : t("setlistsExtra.addNote")
+                                      }
                                       onClick={() => {
                                         setEditingNoteIdx(idx);
                                         setEditingNoteDraft(item.notes ?? "");
@@ -1533,7 +1592,9 @@ export const SetlistsWorkspace: React.FC = () => {
                                     </RoundIconButton>
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    {item.notes ? "Editar nota" : "Agregar nota"}
+                                    {item.notes
+                                      ? t("setlistsExtra.editNote")
+                                      : t("setlistsExtra.addNote")}
                                   </TooltipContent>
                                 </Tooltip>
 
@@ -1542,13 +1603,13 @@ export const SetlistsWorkspace: React.FC = () => {
                                     <RoundIconButton
                                       size="sm"
                                       disabled={idx === 0}
-                                      aria-label="Subir"
+                                      aria-label={t("setlistsExtra.moveUpShort")}
                                       onClick={() => void handleMoveItem(idx, idx - 1)}
                                     >
                                       <ArrowUp className="h-3.5 w-3.5" />
                                     </RoundIconButton>
                                   </TooltipTrigger>
-                                  <TooltipContent>Subir</TooltipContent>
+                                  <TooltipContent>{t("setlistsExtra.moveUpShort")}</TooltipContent>
                                 </Tooltip>
 
                                 <Tooltip>
@@ -1556,13 +1617,13 @@ export const SetlistsWorkspace: React.FC = () => {
                                     <RoundIconButton
                                       size="sm"
                                       disabled={idx === selected.items.length - 1}
-                                      aria-label="Bajar"
+                                      aria-label={t("setlistsExtra.moveDownShort")}
                                       onClick={() => void handleMoveItem(idx, idx + 1)}
                                     >
                                       <ArrowDown className="h-3.5 w-3.5" />
                                     </RoundIconButton>
                                   </TooltipTrigger>
-                                  <TooltipContent>Bajar</TooltipContent>
+                                  <TooltipContent>{t("setlistsExtra.moveDownShort")}</TooltipContent>
                                 </Tooltip>
                               </>
                             )}
@@ -1573,26 +1634,26 @@ export const SetlistsWorkspace: React.FC = () => {
                                   size="sm"
                                   active
                                   tone="primary"
-                                  aria-label="Proyectar"
+                                  aria-label={t("setlistsExtra.projectBtn")}
                                   onClick={() => void handleProjectSetlistIndex(idx)}
                                 >
                                   <Play className="h-3.5 w-3.5" />
                                 </RoundIconButton>
                               </TooltipTrigger>
-                              <TooltipContent>Proyectar directamente en el proyector externo</TooltipContent>
+                              <TooltipContent>{t("setlistsExtra.projectDirectTooltip")}</TooltipContent>
                             </Tooltip>
 
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <RoundIconButton
                                   size="sm"
-                                  aria-label="Abrir en su módulo"
+                                  aria-label={t("setlistsExtra.openInModule")}
                                   onClick={() => handleOpenInModule(item)}
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </RoundIconButton>
                               </TooltipTrigger>
-                              <TooltipContent>Abrir en su módulo</TooltipContent>
+                              <TooltipContent>{t("setlistsExtra.openInModule")}</TooltipContent>
                             </Tooltip>
 
                             {canEdit && (
@@ -1602,13 +1663,13 @@ export const SetlistsWorkspace: React.FC = () => {
                                     size="sm"
                                     tone="destructive"
                                     className="text-destructive hover:text-destructive hover:bg-destructive/15"
-                                    aria-label="Quitar de la lista"
+                                    aria-label={t("setlistsExtra.removeFromSetlist")}
                                     onClick={() => void handleRemoveItem(idx)}
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </RoundIconButton>
                                 </TooltipTrigger>
-                                <TooltipContent>Quitar de la lista</TooltipContent>
+                                <TooltipContent>{t("setlistsExtra.removeFromSetlist")}</TooltipContent>
                               </Tooltip>
                             )}
                           </div>
@@ -1620,7 +1681,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             <Input
                               value={editingNoteDraft}
                               onChange={(e) => setEditingNoteDraft(e.target.value)}
-                              placeholder="Ej. Empezar suave con piano, repetir coro 2 veces..."
+                              placeholder={t("setlistsExtra.notePlaceholder")}
                               autoFocus
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {
@@ -1636,7 +1697,7 @@ export const SetlistsWorkspace: React.FC = () => {
                               variant="outlinePrimary"
                               className="h-8 w-8 shrink-0"
                               onClick={() => void handleSaveNote(idx)}
-                              title="Guardar nota"
+                              title={t("setlistsExtra.saveNote")}
                             >
                               <Check className="h-3.5 w-3.5" />
                             </Button>
@@ -1645,7 +1706,7 @@ export const SetlistsWorkspace: React.FC = () => {
                               variant="ghost"
                               className="h-8 w-8 shrink-0"
                               onClick={() => setEditingNoteIdx(null)}
-                              title="Cancelar"
+                              title={t("common.cancel")}
                             >
                               <X className="h-3.5 w-3.5" />
                             </Button>
@@ -1689,7 +1750,9 @@ export const SetlistsWorkspace: React.FC = () => {
           <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
           <div className="h-[56px] px-4 flex items-center gap-2 shrink-0">
             <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
-            <span className="text-xs font-semibold truncate">Agregar al culto</span>
+            <span className="text-xs font-semibold truncate">
+              {t("setlistsExtra.addToServiceTitle")}
+            </span>
           </div>
           <div className="px-4 pt-2.5 pb-2 shrink-0">
             <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1">
@@ -1703,7 +1766,7 @@ export const SetlistsWorkspace: React.FC = () => {
                 }`}
               >
                 <Music className="h-3 w-3" />
-                Canciones
+                {t("setlistsExtra.tabSongs")}
               </button>
               <button
                 type="button"
@@ -1715,7 +1778,7 @@ export const SetlistsWorkspace: React.FC = () => {
                 }`}
               >
                 <BookOpen className="h-3 w-3" />
-                Biblia
+                {t("bible.title")}
               </button>
               <button
                 type="button"
@@ -1727,7 +1790,7 @@ export const SetlistsWorkspace: React.FC = () => {
                 }`}
               >
                 <Bell className="h-3 w-3" />
-                Alertas
+                {t("alerts.alertsTab")}
               </button>
             </div>
           </div>
@@ -1741,7 +1804,7 @@ export const SetlistsWorkspace: React.FC = () => {
                   groupClassName="rounded-full"
                   value={songQuery}
                   onChange={(e) => setSongQuery(e.target.value)}
-                  placeholder="Buscar canción, fuente, tono..."
+                  placeholder={t("setlistsExtra.searchSongsPlaceholder")}
                 />
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
@@ -1749,8 +1812,8 @@ export const SetlistsWorkspace: React.FC = () => {
                   <EmptyState
                     compact
                     icon={<SearchX className="h-5 w-5" />}
-                    title="Sin canciones"
-                    description="No hay canciones que coincidan con tu búsqueda."
+                    title={t("setlistsExtra.noSongsTitle")}
+                    description={t("setlistsExtra.noSongsDesc")}
                   />
                 ) : (
                   filteredSongs.map((song) => (
@@ -1782,15 +1845,15 @@ export const SetlistsWorkspace: React.FC = () => {
                             } else {
                               addToQuickQueue(song);
                               notifySuccess(
-                                "Agregada a la cola rápida",
-                                `"${song.title}" se añadió a la cola rápida temporal.`
+                                t("setlistsExtra.addedToQuickQueueTitle"),
+                                t("setlistsExtra.addedToQuickQueueDesc", { title: song.title })
                               );
                             }
                           }}
                           title={
                             selected
-                              ? "Agregar canción al culto"
-                              : "Agregar canción a la cola rápida temporal"
+                              ? t("setlistsExtra.addSongToService")
+                              : t("setlistsExtra.addSongToQuickQueue")
                           }
                         >
                           <Plus className="h-3.5 w-3.5" />
@@ -1810,13 +1873,15 @@ export const SetlistsWorkspace: React.FC = () => {
                 <EmptyState
                   compact
                   icon={<BookOpen className="h-5 w-5" />}
-                  title="Sin Biblias disponibles"
-                  description="Activa o importa una versión de Biblia en Configuración."
+                  title={t("setlistsExtra.noBiblesTitle")}
+                  description={t("setlistsExtra.noBiblesDesc")}
                 />
               ) : (
                 <>
                   <div className="space-y-1">
-                    <Label className="block text-[11px]">Versión de Biblia</Label>
+                    <Label className="block text-[11px]">
+                      {t("setlistsExtra.bibleVersionLabel")}
+                    </Label>
                     <select
                       className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                       value={selectedBibleCode}
@@ -1831,7 +1896,7 @@ export const SetlistsWorkspace: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="block text-[11px]">Libro</Label>
+                    <Label className="block text-[11px]">{t("setlistsExtra.bookLabel")}</Label>
                     <select
                       className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                       value={selectedBookIndex}
@@ -1850,7 +1915,9 @@ export const SetlistsWorkspace: React.FC = () => {
 
                   <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Capítulo</Label>
+                      <Label className="block text-[11px]">
+                        {t("setlistsExtra.chapterLabel")}
+                      </Label>
                       <select
                         className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                         value={selectedChapter}
@@ -1868,7 +1935,9 @@ export const SetlistsWorkspace: React.FC = () => {
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Desde v.</Label>
+                      <Label className="block text-[11px]">
+                        {t("setlistsExtra.fromVerseLabel")}
+                      </Label>
                       <Input
                         type="number"
                         min={1}
@@ -1880,14 +1949,16 @@ export const SetlistsWorkspace: React.FC = () => {
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Hasta v.</Label>
+                      <Label className="block text-[11px]">
+                        {t("setlistsExtra.toVerseLabel")}
+                      </Label>
                       <Input
                         type="number"
                         min={1}
                         max={chapterVerses.length || 176}
                         value={verseEnd}
                         onChange={(e) => setVerseEnd(e.target.value)}
-                        placeholder={verseStart || "Fin"}
+                        placeholder={verseStart || t("setlistsExtra.endVersePlaceholder")}
                       />
                     </div>
                   </div>
@@ -1895,7 +1966,10 @@ export const SetlistsWorkspace: React.FC = () => {
                   {chapterVerses.length > 0 && (
                     <div className="rounded-md border border-border/70 bg-muted/25 p-2.5 text-[11px] text-muted-foreground space-y-1 max-h-40 overflow-y-auto">
                       <div className="font-semibold text-foreground">
-                        Vista previa ({chapterVerses.length} versículos en cap. {selectedChapter})
+                        {t("setlistsExtra.biblePreviewTitle", {
+                          count: chapterVerses.length,
+                          chapter: selectedChapter,
+                        })}
                       </div>
                       {chapterVerses
                         .filter((v) => {
@@ -1925,7 +1999,7 @@ export const SetlistsWorkspace: React.FC = () => {
                       onClick={() => void handleAddBibleReading()}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Agregar lectura al culto
+                      {t("setlistsExtra.addBibleReadingBtn")}
                     </Button>
                   )}
                 </>
@@ -1942,7 +2016,7 @@ export const SetlistsWorkspace: React.FC = () => {
                   groupClassName="rounded-full"
                   value={alertQuery}
                   onChange={(e) => setAlertQuery(e.target.value)}
-                  placeholder="Buscar alerta..."
+                  placeholder={t("setlistsExtra.searchAlertsPlaceholder")}
                 />
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
@@ -1950,8 +2024,8 @@ export const SetlistsWorkspace: React.FC = () => {
                   <EmptyState
                     compact
                     icon={<Bell className="h-5 w-5" />}
-                    title="Sin alertas"
-                    description="No se encontraron alertas guardadas."
+                    title={t("setlistsExtra.noAlertsTitle")}
+                    description={t("setlistsExtra.noAlertsDesc")}
                   />
                 ) : (
                   filteredAlerts.map((alert) => (
@@ -1971,7 +2045,7 @@ export const SetlistsWorkspace: React.FC = () => {
                           variant="ghost"
                           className="h-7 w-7 shrink-0 text-primary hover:bg-primary/15 hover:text-primary"
                           onClick={() => void handleAddAlert(alert)}
-                          title="Agregar alerta al culto"
+                          title={t("setlistsExtra.addAlertToService")}
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </Button>
@@ -1998,25 +2072,32 @@ export const SetlistsWorkspace: React.FC = () => {
             {selected.name}
           </h1>
           <div style={{ fontSize: 12, color: "#4b5563", marginBottom: 16, paddingBottom: 10, borderBottom: "1px solid #d1d5db" }}>
-            Fecha: {formatDateEs(selected.serviceDate)} &nbsp;•&nbsp; {selected.items.length}{" "}
-            {selected.items.length === 1 ? "elemento" : "elementos"}
+            {t("setlistsExtra.printDatePrefix", { date: formatDate(selected.serviceDate) })}{" "}
+            &nbsp;•&nbsp;{" "}
+            {selected.items.length === 1
+              ? t("setlistsExtra.printElementOne")
+              : t("setlistsExtra.printElementMany", { count: selected.items.length })}
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
                 <th style={{ textAlign: "left", fontSize: 11, textTransform: "uppercase", color: "#6b7280", padding: "8px 6px", borderBottom: "1px solid #d1d5db", width: 32 }}>#</th>
-                <th style={{ textAlign: "left", fontSize: 11, textTransform: "uppercase", color: "#6b7280", padding: "8px 6px", borderBottom: "1px solid #d1d5db" }}>Elemento</th>
-                <th style={{ textAlign: "right", fontSize: 11, textTransform: "uppercase", color: "#6b7280", padding: "8px 6px", borderBottom: "1px solid #d1d5db", width: 120 }}>Tono</th>
+                <th style={{ textAlign: "left", fontSize: 11, textTransform: "uppercase", color: "#6b7280", padding: "8px 6px", borderBottom: "1px solid #d1d5db" }}>
+                  {t("setlistsExtra.printColItem")}
+                </th>
+                <th style={{ textAlign: "right", fontSize: 11, textTransform: "uppercase", color: "#6b7280", padding: "8px 6px", borderBottom: "1px solid #d1d5db", width: 120 }}>
+                  {t("setlistsExtra.printColKey")}
+                </th>
               </tr>
             </thead>
             <tbody>
               {selected.items.map((item, idx) => {
                 const kindLabel =
                   item.itemType === "bible"
-                    ? "Biblia"
+                    ? t("bible.title")
                     : item.itemType === "alert"
-                      ? "Alerta"
-                      : "Canción";
+                      ? t("setlistsExtra.kindAlert")
+                      : t("setlistsExtra.kindSong");
                 const transposed =
                   item.toneName && item.transposeSemitones !== 0
                     ? `${item.toneName} → ${transposeChord(item.toneName, item.transposeSemitones)} (${item.transposeSemitones > 0 ? `+${item.transposeSemitones}` : item.transposeSemitones} st)`
@@ -2045,7 +2126,7 @@ export const SetlistsWorkspace: React.FC = () => {
                       )}
                       {item.notes && (
                         <div style={{ fontSize: 11.5, color: "#92400e", background: "#fef3c7", padding: "2px 6px", borderRadius: 4, display: "inline-block", marginTop: 4 }}>
-                          Nota: {item.notes}
+                          {t("setlistsExtra.printNotePrefix", { note: item.notes })}
                         </div>
                       )}
                     </td>
@@ -2065,27 +2146,27 @@ export const SetlistsWorkspace: React.FC = () => {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {formEditingUuid ? "Editar lista de culto" : "Nueva lista de culto"}
+              {formEditingUuid
+                ? t("setlistsExtra.editModalTitle")
+                : t("setlistsExtra.createModalTitle")}
             </DialogTitle>
-            <DialogDescription>
-              Define el nombre y la fecha de la reunión para organizar su orden.
-            </DialogDescription>
+            <DialogDescription>{t("setlistsExtra.formModalDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmitForm} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="block">Nombre del culto *</Label>
+              <Label className="block">{t("setlistsExtra.formNameLabel")}</Label>
               <Input
                 leftIcon={<ListMusic />}
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
-                placeholder="Ej. Culto Domingo AM, Reunión de Oración..."
+                placeholder={t("setlistsExtra.formNamePlaceholder")}
                 required
                 autoFocus
               />
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="block">Fecha (opcional)</Label>
+                <Label className="block">{t("setlistsExtra.formDateLabel")}</Label>
                 {formDate && (
                   <button
                     type="button"
@@ -2093,7 +2174,7 @@ export const SetlistsWorkspace: React.FC = () => {
                     className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive"
                   >
                     <X className="h-3 w-3" />
-                    Quitar fecha
+                    {t("setlistsExtra.removeDate")}
                   </button>
                 )}
               </div>
@@ -2113,7 +2194,7 @@ export const SetlistsWorkspace: React.FC = () => {
                     variant="outline"
                     className="h-8 w-8 shrink-0"
                     onClick={() => setFormDate("")}
-                    title="Borrar fecha"
+                    title={t("setlistsExtra.clearDate")}
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>
@@ -2122,11 +2203,15 @@ export const SetlistsWorkspace: React.FC = () => {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFormModalOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={formSaving}>
                 <Save className="h-4 w-4" />
-                {formSaving ? "Guardando..." : formEditingUuid ? "Guardar cambios" : "Crear lista"}
+                {formSaving
+                  ? t("common.saving")
+                  : formEditingUuid
+                    ? t("setlistsExtra.saveChanges")
+                    : t("setlistsExtra.createListBtn")}
               </Button>
             </DialogFooter>
           </form>
@@ -2137,14 +2222,14 @@ export const SetlistsWorkspace: React.FC = () => {
       <Dialog open={dupModalOpen} onOpenChange={setDupModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Duplicar lista de culto</DialogTitle>
+            <DialogTitle>{t("setlistsExtra.duplicateModalTitle")}</DialogTitle>
             <DialogDescription>
-              Se copiarán todos los ítems, tonos y notas de "{dupSource?.name}" en una nueva lista.
+              {t("setlistsExtra.duplicateModalDesc", { name: dupSource?.name ?? "" })}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmitDuplicate} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="block">Nuevo nombre *</Label>
+              <Label className="block">{t("setlistsExtra.duplicateNameLabel")}</Label>
               <Input
                 leftIcon={<CopyPlus />}
                 value={dupName}
@@ -2155,7 +2240,7 @@ export const SetlistsWorkspace: React.FC = () => {
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <Label className="block">Nueva fecha (opcional)</Label>
+                <Label className="block">{t("setlistsExtra.duplicateDateLabel")}</Label>
                 {dupDate && (
                   <button
                     type="button"
@@ -2163,7 +2248,7 @@ export const SetlistsWorkspace: React.FC = () => {
                     className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive"
                   >
                     <X className="h-3 w-3" />
-                    Quitar fecha
+                    {t("setlistsExtra.removeDate")}
                   </button>
                 )}
               </div>
@@ -2183,7 +2268,7 @@ export const SetlistsWorkspace: React.FC = () => {
                     variant="outline"
                     className="h-8 w-8 shrink-0"
                     onClick={() => setDupDate("")}
-                    title="Borrar fecha"
+                    title={t("setlistsExtra.clearDate")}
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>
@@ -2192,11 +2277,11 @@ export const SetlistsWorkspace: React.FC = () => {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDupModalOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={dupSaving}>
                 <CopyPlus className="h-4 w-4" />
-                {dupSaving ? "Duplicando..." : "Duplicar lista"}
+                {dupSaving ? t("setlistsExtra.duplicating") : t("setlistsExtra.duplicateSetlist")}
               </Button>
             </DialogFooter>
           </form>

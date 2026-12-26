@@ -19,6 +19,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { ProjectionCanvas } from "@/features/projector/ProjectionCanvas";
+import { useT } from "@/i18n";
 import { stripChords } from "@/lib/chordpro";
 import { getSavedVisorAmbientGlow } from "@/lib/theme";
 import {
@@ -82,6 +83,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   canRecordTimings = false,
   onToggleRecordTimings,
 }) => {
+  const { t } = useT();
   const inlineVisorRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -177,10 +179,10 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     try {
       await navigator.clipboard.writeText(raw);
       setCopied(true);
-      notifySuccess("Copiado al portapapeles", raw.slice(0, 70) + (raw.length > 70 ? "…" : ""));
+      notifySuccess(t("localVisor.copiedTitle"), raw.slice(0, 70) + (raw.length > 70 ? "…" : ""));
       window.setTimeout(() => setCopied(false), 1800);
     } catch (err) {
-      showErrorDialog("No se pudo copiar al portapapeles", err);
+      showErrorDialog(t("localVisor.copyErrorTitle"), err);
     }
   };
 
@@ -200,8 +202,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
           type="button"
           disabled={!canPrev}
           onClick={onPrev}
-          title="Slide anterior"
-          aria-label="Slide anterior"
+          title={t("localVisor.prevSlide")}
+          aria-label={t("localVisor.prevSlide")}
           className="h-7 w-7 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -211,8 +213,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
           type="button"
           disabled={!canRestart}
           onClick={onRestart}
-          title="Reiniciar al inicio"
-          aria-label="Reiniciar al inicio"
+          title={t("localVisor.restart")}
+          aria-label={t("localVisor.restart")}
           className="h-7 w-7 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -222,8 +224,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
           type="button"
           disabled={!canNext}
           onClick={onNext}
-          title="Slide siguiente"
-          aria-label="Slide siguiente"
+          title={t("localVisor.nextSlide")}
+          aria-label={t("localVisor.nextSlide")}
           className="h-7 w-7 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none"
         >
           <ChevronRight className="h-4 w-4" />
@@ -249,10 +251,16 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
                 onClick={onToggleAutoplay}
                 title={
                   autoplayActive
-                    ? `Pausar modo automático (${formatShortcutKeys(shortcuts.toggle_autoplay).join("+")})`
-                    : `Iniciar modo automático (${formatShortcutKeys(shortcuts.toggle_autoplay).join("+")})`
+                    ? t("localVisor.pauseAutoplayWithShortcut", {
+                        keys: formatShortcutKeys(shortcuts.toggle_autoplay).join("+"),
+                      })
+                    : t("localVisor.startAutoplayWithShortcut", {
+                        keys: formatShortcutKeys(shortcuts.toggle_autoplay).join("+"),
+                      })
                 }
-                aria-label={autoplayActive ? "Pausar modo automático" : "Iniciar modo automático"}
+                aria-label={
+                  autoplayActive ? t("localVisor.pauseAutoplay") : t("localVisor.startAutoplay")
+                }
                 className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
                   autoplayActive
                     ? "bg-primary text-primary-foreground shadow-sm"
@@ -275,10 +283,18 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
                     new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
                   )
                 }
-                title={`${
-                  songAudioState.playing ? "Pausar audio" : "Reproducir audio"
-                }: ${songAudioState.filename} (${formatShortcutKeys(shortcuts.toggle_song_audio).join("+")})`}
-                aria-label={songAudioState.playing ? "Pausar audio de canción" : "Reproducir audio de canción"}
+                title={t("localVisor.audioShortcutTitle", {
+                  action: songAudioState.playing
+                    ? t("localVisor.pauseAudio")
+                    : t("localVisor.playAudio"),
+                  filename: songAudioState.filename,
+                  keys: formatShortcutKeys(shortcuts.toggle_song_audio).join("+"),
+                })}
+                aria-label={
+                  songAudioState.playing
+                    ? t("localVisor.pauseSongAudio")
+                    : t("localVisor.playSongAudio")
+                }
                 className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
                   songAudioState.playing
                     ? "bg-emerald-400 text-slate-950 shadow-sm"
@@ -301,14 +317,20 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
                     new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
                   )
                 }
-                title={`${
-                  songVideoState.playing
-                    ? "Pausar video"
+                title={t("localVisor.videoShortcutTitle", {
+                  action: songVideoState.playing
+                    ? t("localVisor.pauseVideo")
                     : songVideoState.active
-                      ? "Reanudar video"
-                      : "Reproducir video"
-                }: ${songVideoState.label} (${formatShortcutKeys(shortcuts.toggle_song_video).join("+")})`}
-                aria-label={songVideoState.playing ? "Pausar video de canción" : "Reproducir video de canción"}
+                      ? t("localVisor.resumeVideo")
+                      : t("localVisor.playVideo"),
+                  label: songVideoState.label,
+                  keys: formatShortcutKeys(shortcuts.toggle_song_video).join("+"),
+                })}
+                aria-label={
+                  songVideoState.playing
+                    ? t("localVisor.pauseSongVideo")
+                    : t("localVisor.playSongVideo")
+                }
                 className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
                   songVideoState.playing
                     ? "bg-sky-400 text-slate-950 shadow-sm"
@@ -331,13 +353,13 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
                 onClick={onToggleRecordTimings}
                 title={
                   recordingTimings
-                    ? "Detener grabación y guardar tiempos"
-                    : "Grabar tiempos por diapositiva"
+                    ? t("localVisor.stopRecording")
+                    : t("localVisor.startRecording")
                 }
                 aria-label={
                   recordingTimings
-                    ? "Detener grabación y guardar tiempos"
-                    : "Grabar tiempos por diapositiva"
+                    ? t("localVisor.stopRecording")
+                    : t("localVisor.startRecording")
                 }
                 className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
                   recordingTimings
@@ -361,8 +383,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
           type="button"
           disabled={!hasCopyableText}
           onClick={() => void handleCopySlide()}
-          title="Copiar slide al portapapeles"
-          aria-label="Copiar slide al portapapeles"
+          title={t("localVisor.copySlide")}
+          aria-label={t("localVisor.copySlide")}
           className="h-7 w-7 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none"
         >
           {copied ? (
@@ -377,8 +399,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
             type="button"
             disabled={!canFavorite}
             onClick={onToggleFavorite}
-            title={isFavorite ? "Quitar de favoritos" : "Marcar como favorito"}
-            aria-label={isFavorite ? "Quitar de favoritos" : "Marcar como favorito"}
+            title={isFavorite ? t("localVisor.removeFavorite") : t("localVisor.addFavorite")}
+            aria-label={isFavorite ? t("localVisor.removeFavorite") : t("localVisor.addFavorite")}
             className="h-7 w-7 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none"
           >
             {mode === "hymnal" ? (
@@ -402,8 +424,8 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          title={isLarge ? "Salir de pantalla grande (Esc)" : "Agrandar visor local"}
-          aria-label={isLarge ? "Salir de pantalla grande" : "Agrandar visor local"}
+          title={isLarge ? t("localVisor.exitFullscreenEsc") : t("localVisor.expandVisor")}
+          aria-label={isLarge ? t("localVisor.exitFullscreen") : t("localVisor.expandVisor")}
           className="h-7 w-7 rounded-full flex items-center justify-center hover:bg-white/15 active:scale-95 transition"
         >
           {isLarge ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -417,13 +439,13 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
       {recordingTimings && (
         <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-red-600/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-bold text-white shadow-md">
           <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
-          REC TIEMPOS
+          {t("localVisor.recTimingsBadge")}
         </div>
       )}
       {autoplayActive && !recordingTimings && (
         <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-primary/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-semibold text-primary-foreground shadow-md tabular-nums">
           <Play className="h-2.5 w-2.5 fill-current" />
-          AUTO{autoplayRemainingSeconds != null ? ` • ${autoplayRemainingSeconds}s` : ""}
+          {t("localVisor.autoBadge")}{autoplayRemainingSeconds != null ? ` • ${autoplayRemainingSeconds}s` : ""}
         </div>
       )}
     </>
@@ -432,19 +454,19 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   const handleVisorContextMenu = (e: React.MouseEvent) => {
     const items: ContextMenuEntry[] = [
       {
-        label: "Diapositiva anterior",
+        label: t("liveBar.previousSlide"),
         icon: <ChevronLeft />,
         disabled: !canPrev,
         onSelect: onPrev,
       },
       {
-        label: "Diapositiva siguiente",
+        label: t("liveBar.nextSlide"),
         icon: <ChevronRight />,
         disabled: !canNext,
         onSelect: onNext,
       },
       {
-        label: "Reiniciar al inicio",
+        label: t("localVisor.restart"),
         icon: <RotateCcw />,
         disabled: !canRestart,
         onSelect: onRestart,
@@ -454,7 +476,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
       items.push(
         { type: "separator" },
         {
-          label: autoplayActive ? "Pausar modo automático" : "Iniciar modo automático",
+          label: autoplayActive ? t("localVisor.pauseAutoplay") : t("localVisor.startAutoplay"),
           icon: autoplayActive ? <Pause /> : <Play />,
           onSelect: onToggleAutoplay,
         }
@@ -463,7 +485,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     items.push(
       { type: "separator" },
       {
-        label: "Copiar texto actual",
+        label: t("localVisor.copyCurrentText"),
         icon: <Copy />,
         disabled: !hasCopyableText,
         onSelect: () => void handleCopySlide(),
@@ -471,7 +493,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     );
     if (mode !== "alerts") {
       items.push({
-        label: isFavorite ? "Quitar de favoritos" : "Agregar a favoritos",
+        label: isFavorite ? t("localVisor.removeFavorite") : t("localVisor.addToFavorites"),
         icon: mode === "hymnal" ? <Heart /> : <Star />,
         disabled: !canFavorite,
         onSelect: onToggleFavorite,
@@ -480,17 +502,17 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     items.push(
       { type: "separator" },
       {
-        label: expanded ? "Salir de pantalla grande" : "Agrandar visor local",
+        label: expanded ? t("localVisor.exitFullscreen") : t("localVisor.expandVisor"),
         icon: expanded ? <Minimize2 /> : <Maximize2 />,
         onSelect: () => setExpanded((prev) => !prev),
       },
       {
-        label: "Abrir estilos de este visor",
+        label: t("localVisor.openVisorStyles"),
         icon: <Palette />,
         onSelect: () => useAppStore.getState().openStylesFor(mode, "internal"),
       }
     );
-    openContextMenu(e, items, "Visor local");
+    openContextMenu(e, items, t("localVisor.contextTitle"));
   };
 
   return (

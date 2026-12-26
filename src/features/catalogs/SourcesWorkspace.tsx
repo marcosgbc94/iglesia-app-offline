@@ -41,21 +41,17 @@ import { PageContainer } from "@/components/ui/page-container";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
+import { useT } from "@/i18n";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
-import { formatRelativeTimeEs } from "@/lib/utils";
+import { formatRelativeTime } from "@/lib/utils";
 
 interface EditableField extends SongSourceFieldInput {
   tempId: string;
 }
 
-const DATA_TYPE_LABEL: Record<"text" | "number" | "url", string> = {
-  text: "Texto",
-  number: "Número",
-  url: "URL",
-};
-
 export const SourcesWorkspace: React.FC = () => {
+  const { t } = useT();
   const focusSearchShortcut = useShortcutsStore((s) => s.shortcuts.focus_search);
 
   const [sources, setSources] = useState<SongSource[]>([]);
@@ -95,7 +91,7 @@ export const SourcesWorkspace: React.FC = () => {
       const list = await api.listSongSources(true, showTrash);
       setSources(list);
     } catch (err) {
-      showErrorDialog("Error al cargar fuentes", String(err));
+      showErrorDialog(t("sources.loadErrorTitle"), String(err));
     } finally {
       setLoading(false);
     }
@@ -135,7 +131,7 @@ export const SourcesWorkspace: React.FC = () => {
       {
         tempId: crypto.randomUUID(),
         uuid: null,
-        name: "Número",
+        name: t("sources.defaultFieldName"),
         dataType: "number",
         sortOrder: 1,
         searchable: true,
@@ -206,19 +202,22 @@ export const SourcesWorkspace: React.FC = () => {
         })),
       });
       notifySuccess(
-        "Estado actualizado",
-        `"${src.name}" ahora está ${nextActive ? "Activa" : "Inactiva"}.`
+        t("sources.statusUpdatedTitle"),
+        t("sources.statusUpdatedDesc", {
+          name: src.name,
+          status: nextActive ? t("sources.statusActive") : t("sources.statusInactive"),
+        })
       );
       await loadSources();
     } catch (err) {
-      showErrorDialog("No se pudo actualizar el estado", String(err));
+      showErrorDialog(t("sources.statusErrorTitle"), String(err));
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      showErrorDialog("Nombre requerido", "Ingresa un nombre para la fuente de canciones.");
+      showErrorDialog(t("sources.nameRequiredTitle"), t("sources.nameRequiredDesc"));
       return;
     }
     const cleanedFields: SongSourceFieldInput[] = fields
@@ -244,11 +243,11 @@ export const SourcesWorkspace: React.FC = () => {
     setSaving(true);
     try {
       await api.saveSongSource(payload);
-      notifySuccess(editingUuid ? "Fuente actualizada" : "Fuente creada");
+      notifySuccess(editingUuid ? t("sources.updatedSuccess") : t("sources.createdSuccess"));
       setModalOpen(false);
       await loadSources();
     } catch (err) {
-      showErrorDialog("No se pudo guardar la fuente", String(err));
+      showErrorDialog(t("sources.saveErrorTitle"), String(err));
     } finally {
       setSaving(false);
     }
@@ -256,31 +255,31 @@ export const SourcesWorkspace: React.FC = () => {
 
   const handleDelete = async (src: SongSource) => {
     const ok = await confirmAction({
-      title: `¿Eliminar fuente "${src.name}"?`,
+      title: t("sources.deleteConfirmTitle", { name: src.name }),
       description:
         src.songCount > 0
-          ? `Esta fuente está vinculada a ${src.songCount} canción(es). Se enviará a la papelera para conservar sus datos históricos y podrás restaurarla luego.`
-          : "Esta fuente no tiene canciones vinculadas y se eliminará permanentemente.",
-      confirmLabel: "Eliminar",
+          ? t("sources.deleteConfirmWithSongs", { count: src.songCount })
+          : t("sources.deleteConfirmEmpty"),
+      confirmLabel: t("common.delete"),
       variant: "destructive",
     });
     if (!ok) return;
     try {
       await api.deleteSongSource(src.uuid);
-      notifySuccess("Fuente eliminada");
+      notifySuccess(t("sources.deleteSuccess"));
       await loadSources();
     } catch (err) {
-      showErrorDialog("No se pudo eliminar", String(err));
+      showErrorDialog(t("sources.deleteErrorTitle"), String(err));
     }
   };
 
   const handleRestore = async (src: SongSource) => {
     try {
       await api.restoreSongSource(src.uuid);
-      notifySuccess(`Fuente "${src.name}" restaurada`);
+      notifySuccess(t("sources.restoreSuccess", { name: src.name }));
       await loadSources();
     } catch (err) {
-      showErrorDialog("No se pudo restaurar", String(err));
+      showErrorDialog(t("sources.restoreErrorTitle"), String(err));
     }
   };
 
@@ -289,13 +288,13 @@ export const SourcesWorkspace: React.FC = () => {
       <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={<BookMarked className="h-5 w-5" />}
-        title="Fuentes de Canciones"
-        subtitle="Define orígenes físicos (himnarios impresos, carpetas) o virtuales (sitios web, repositorios) con campos personalizables"
+        title={t("sources.pageTitle")}
+        subtitle={t("sources.pageSubtitle")}
         action={
           !showTrash ? (
             <Button variant="outlinePrimary" size="sm" onClick={openCreateModal}>
               <Plus className="h-3.5 w-3.5" />
-              Nueva fuente
+              {t("sources.newSource")}
             </Button>
           ) : undefined
         }
@@ -305,13 +304,13 @@ export const SourcesWorkspace: React.FC = () => {
         <CardHeader>
           <div className="flex items-center gap-2.5 min-w-0">
             <BookMarked className="h-4 w-4 text-primary shrink-0" />
-            <h1 className="text-sm font-bold truncate">Fuentes registradas</h1>
+            <h1 className="text-sm font-bold truncate">{t("sources.listTitle")}</h1>
             <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
               {filteredSources.length}
             </span>
             {showTrash && (
               <span className="inline-flex items-center rounded-full bg-destructive/15 text-destructive px-2 py-0.5 text-[11px] font-semibold">
-                Papelera
+                {t("sources.trashBadge")}
               </span>
             )}
           </div>
@@ -330,14 +329,18 @@ export const SourcesWorkspace: React.FC = () => {
               groupClassName="w-64 rounded-full"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar fuente o campo..."
+              placeholder={t("sources.searchPlaceholder")}
             />
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
                   type="button"
                   onClick={() => setShowTrash((v) => !v)}
-                  aria-label={showTrash ? "Volver a fuentes activas" : "Ver fuentes eliminadas"}
+                  aria-label={
+                    showTrash
+                      ? t("sources.backToActiveAria")
+                      : t("sources.viewDeletedAria")
+                  }
                   className={`h-8 w-8 rounded-full flex items-center justify-center transition-all duration-150 ${
                     showTrash
                       ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
@@ -348,7 +351,9 @@ export const SourcesWorkspace: React.FC = () => {
                 </button>
               </TooltipTrigger>
               <TooltipContent>
-                {showTrash ? "Volver a fuentes vigentes" : "Ver fuentes en papelera"}
+                {showTrash
+                  ? t("sources.backToActiveTooltip")
+                  : t("sources.viewTrashTooltip")}
               </TooltipContent>
             </Tooltip>
           </div>
@@ -359,12 +364,12 @@ export const SourcesWorkspace: React.FC = () => {
           <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* Table Header */}
             <div className="surface-table-header grid grid-cols-[minmax(180px,1.2fr)_100px_minmax(220px,1.6fr)_90px_110px_84px] items-center gap-2">
-              <div>Fuente</div>
-              <div>Tipo</div>
-              <div>Campos</div>
-              <div className="text-center">Canciones</div>
-              <div className="text-center">Estado</div>
-              <div className="text-right">Acciones</div>
+              <div>{t("sources.colSource")}</div>
+              <div>{t("sources.colType")}</div>
+              <div>{t("sources.colFields")}</div>
+              <div className="text-center">{t("sources.colSongs")}</div>
+              <div className="text-center">{t("sources.colStatus")}</div>
+              <div className="text-right">{t("sources.colActions")}</div>
             </div>
 
             {/* Table Body */}
@@ -382,27 +387,27 @@ export const SourcesWorkspace: React.FC = () => {
               icon={query ? <SearchX className="h-6 w-6" /> : <BookMarked className="h-6 w-6" />}
               title={
                 query
-                  ? "Sin coincidencias en tu búsqueda"
+                  ? t("sources.emptySearchTitle")
                   : showTrash
-                    ? "La papelera de fuentes está vacía"
-                    : "Aún no hay fuentes configuradas"
+                    ? t("sources.emptyTrashTitle")
+                    : t("sources.emptyListTitle")
               }
               description={
                 query
-                  ? `No encontramos resultados para "${query.trim()}". Intenta con otro término.`
+                  ? t("sources.emptySearchDesc", { query: query.trim() })
                   : showTrash
-                    ? "Las fuentes eliminadas con canciones asociadas aparecerán aquí."
-                    : "Crea una fuente física o virtual para clasificar el origen de tus canciones."
+                    ? t("sources.emptyTrashDesc")
+                    : t("sources.emptyListDesc")
               }
               action={
                 query ? (
                   <Button size="sm" variant="outline" onClick={() => setQuery("")}>
-                    Limpiar búsqueda
+                    {t("sources.clearSearch")}
                   </Button>
                 ) : !showTrash ? (
                   <Button variant="outlinePrimary" size="sm" onClick={openCreateModal}>
                     <Plus className="h-3.5 w-3.5" />
-                    Crear primera fuente
+                    {t("sources.createFirstSource")}
                   </Button>
                 ) : undefined
               }
@@ -415,25 +420,27 @@ export const SourcesWorkspace: React.FC = () => {
                   const items: ContextMenuEntry[] = showTrash
                     ? [
                         {
-                          label: "Restaurar fuente",
+                          label: t("sources.ctxRestore"),
                           icon: <RotateCcw />,
                           onSelect: () => void handleRestore(src),
                         },
                       ]
                     : [
                         {
-                          label: "Editar fuente",
+                          label: t("sources.ctxEdit"),
                           icon: <SquarePen />,
                           onSelect: () => openEditModal(src),
                         },
                         {
-                          label: src.active ? "Desactivar fuente" : "Activar fuente",
+                          label: src.active
+                            ? t("sources.ctxDeactivate")
+                            : t("sources.ctxActivate"),
                           icon: <History />,
                           onSelect: () => void handleToggleActive(src, !src.active),
                         },
                         { type: "separator" },
                         {
-                          label: "Eliminar fuente",
+                          label: t("sources.ctxDelete"),
                           icon: <Trash2 />,
                           destructive: true,
                           onSelect: () => void handleDelete(src),
@@ -453,7 +460,9 @@ export const SourcesWorkspace: React.FC = () => {
                     </div>
                   ) : (
                     <div className="mt-0.5 text-[11px] text-muted-foreground">
-                      Actualizado {formatRelativeTimeEs(src.updatedAt)}
+                      {t("sources.updatedRelative", {
+                        relative: formatRelativeTime(src.updatedAt),
+                      })}
                     </div>
                   )}
                 </div>
@@ -472,14 +481,18 @@ export const SourcesWorkspace: React.FC = () => {
                     ) : (
                       <BookOpen className="h-3 w-3" />
                     )}
-                    {src.kind === "virtual" ? "Virtual" : "Física"}
+                    {src.kind === "virtual"
+                      ? t("sources.kindVirtual")
+                      : t("sources.kindPhysical")}
                   </span>
                 </div>
 
                 {/* Campos */}
                 <div className="flex flex-wrap gap-1.5 min-w-0">
                   {src.fields.length === 0 ? (
-                    <span className="text-xs text-muted-foreground italic">Sin campos</span>
+                    <span className="text-xs text-muted-foreground italic">
+                      {t("sources.noFields")}
+                    </span>
                   ) : (
                     src.fields.map((f) => (
                       <span
@@ -499,7 +512,7 @@ export const SourcesWorkspace: React.FC = () => {
                             <TooltipTrigger asChild>
                               <Search className="h-3 w-3 text-primary" />
                             </TooltipTrigger>
-                            <TooltipContent>Buscable y visible en listado</TooltipContent>
+                            <TooltipContent>{t("sources.searchableTooltip")}</TooltipContent>
                           </Tooltip>
                         )}
                         {f.showInList && (
@@ -507,7 +520,7 @@ export const SourcesWorkspace: React.FC = () => {
                             <TooltipTrigger asChild>
                               <Eye className="h-3 w-3 text-emerald-500" />
                             </TooltipTrigger>
-                            <TooltipContent>Visible en portada de proyección</TooltipContent>
+                            <TooltipContent>{t("sources.showInCoverTooltip")}</TooltipContent>
                           </Tooltip>
                         )}
                       </span>
@@ -525,15 +538,18 @@ export const SourcesWorkspace: React.FC = () => {
                 {/* Estado */}
                 <div className="flex items-center justify-center gap-2">
                   {showTrash ? (
-                    <span className="text-[11px] font-medium text-destructive">Eliminada</span>
+                    <span className="text-[11px] font-medium text-destructive">
+                      {t("sources.statusRemoved")}
+                    </span>
                   ) : (
                     <>
                       <Switch
                         checked={src.active}
                         onCheckedChange={(v) => void handleToggleActive(src, v)}
+                        aria-label={src.name}
                       />
                       <span className="text-[11px] text-muted-foreground">
-                        {src.active ? "Activa" : "Inactiva"}
+                        {src.active ? t("sources.statusActive") : t("sources.statusInactive")}
                       </span>
                     </>
                   )}
@@ -548,12 +564,13 @@ export const SourcesWorkspace: React.FC = () => {
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 text-emerald-600"
+                          aria-label={t("sources.ctxRestore")}
                           onClick={() => void handleRestore(src)}
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Restaurar fuente</TooltipContent>
+                      <TooltipContent>{t("sources.ctxRestore")}</TooltipContent>
                     </Tooltip>
                   ) : (
                     <>
@@ -563,12 +580,13 @@ export const SourcesWorkspace: React.FC = () => {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7"
+                            aria-label={t("sources.ctxEdit")}
                             onClick={() => openEditModal(src)}
                           >
                             <SquarePen className="h-3.5 w-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Editar fuente</TooltipContent>
+                        <TooltipContent>{t("sources.ctxEdit")}</TooltipContent>
                       </Tooltip>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -576,12 +594,13 @@ export const SourcesWorkspace: React.FC = () => {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-destructive hover:text-destructive"
+                            aria-label={t("sources.ctxDelete")}
                             onClick={() => void handleDelete(src)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Eliminar fuente</TooltipContent>
+                        <TooltipContent>{t("sources.ctxDelete")}</TooltipContent>
                       </Tooltip>
                     </>
                   )}
@@ -612,27 +631,25 @@ export const SourcesWorkspace: React.FC = () => {
         <DialogContent className="max-w-2xl max-h-[88vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>
-              {editingUuid ? "Editar fuente de canciones" : "Nueva fuente de canciones"}
+              {editingUuid ? t("sources.modalEditTitle") : t("sources.modalCreateTitle")}
             </DialogTitle>
-            <DialogDescription>
-              Configura el tipo de origen y los campos que cada canción podrá registrar para esta fuente.
-            </DialogDescription>
+            <DialogDescription>{t("sources.modalDesc")}</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSave} className="flex-1 overflow-y-auto space-y-4 pr-1">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div className="space-y-1.5">
-                <Label className="block">Nombre de la fuente *</Label>
+                <Label className="block">{t("sources.sourceNameLabel")}</Label>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej. Himnario Impreso, CCLI SongSelect, Sonidos.com..."
+                  placeholder={t("sources.sourceNamePlaceholder")}
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="block">Tipo de fuente</Label>
+                <Label className="block">{t("sources.sourceKindLabel")}</Label>
                 <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-0.5 border border-border/60 h-8">
                   <button
                     type="button"
@@ -644,7 +661,7 @@ export const SourcesWorkspace: React.FC = () => {
                     }`}
                   >
                     <BookOpen className="h-3.5 w-3.5" />
-                    Física
+                    {t("sources.kindPhysical")}
                   </button>
                   <button
                     type="button"
@@ -656,7 +673,7 @@ export const SourcesWorkspace: React.FC = () => {
                     }`}
                   >
                     <Globe className="h-3.5 w-3.5" />
-                    Virtual
+                    {t("sources.kindVirtual")}
                   </button>
                 </div>
               </div>
@@ -664,11 +681,11 @@ export const SourcesWorkspace: React.FC = () => {
 
             {kind === "virtual" && (
               <div className="space-y-1.5">
-                <Label>URL base del sitio (opcional)</Label>
+                <Label>{t("sources.baseUrlLabel")}</Label>
                 <Input
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="https://ejemplo.com"
+                  placeholder={t("sources.baseUrlPlaceholder")}
                   leftIcon={<Link2 className="h-4 w-4" />}
                 />
               </div>
@@ -676,32 +693,34 @@ export const SourcesWorkspace: React.FC = () => {
 
             <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
               <div>
-                <div className="text-xs font-medium">Fuente activa</div>
+                <div className="text-xs font-medium">{t("sources.activeToggleTitle")}</div>
                 <div className="text-[11px] text-muted-foreground">
-                  Si se desactiva, no aparecerá al asignar fuentes en canciones nuevas.
+                  {t("sources.activeToggleDesc")}
                 </div>
               </div>
-              <Switch checked={active} onCheckedChange={setActive} />
+              <Switch
+                checked={active}
+                onCheckedChange={setActive}
+                aria-label={t("sources.activeToggleTitle")}
+              />
             </div>
 
             {/* Dynamic Fields */}
             <div className="space-y-2.5 pt-1">
               <div className="flex items-center justify-between">
                 <div>
-                  <Label className="text-sm">Campos de referencia</Label>
-                  <p className="text-[11px] text-muted-foreground">
-                    Controla qué campos se buscan y muestran en el listado, y cuáles aparecen en la portada de proyección.
-                  </p>
+                  <Label className="text-sm">{t("sources.fieldsTitle")}</Label>
+                  <p className="text-[11px] text-muted-foreground">{t("sources.fieldsDesc")}</p>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={addField}>
                   <Plus className="h-3.5 w-3.5" />
-                  Agregar campo
+                  {t("sources.addField")}
                 </Button>
               </div>
 
               {fields.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                  Sin campos. Haz clic en "Agregar campo" para definir Página, Número, URL específica, etc.
+                  {t("sources.emptyFieldsHint")}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -714,7 +733,7 @@ export const SourcesWorkspace: React.FC = () => {
                         <Input
                           value={field.name}
                           onChange={(e) => updateField(field.tempId, { name: e.target.value })}
-                          placeholder={`Nombre del campo ${index + 1} (ej. Página, URL canción)`}
+                          placeholder={t("sources.fieldNamePlaceholder", { index: index + 1 })}
                         />
                         <select
                           className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs"
@@ -725,9 +744,9 @@ export const SourcesWorkspace: React.FC = () => {
                             })
                           }
                         >
-                          <option value="text">{DATA_TYPE_LABEL.text}</option>
-                          <option value="number">{DATA_TYPE_LABEL.number}</option>
-                          <option value="url">{DATA_TYPE_LABEL.url}</option>
+                          <option value="text">{t("sources.dataTypeText")}</option>
+                          <option value="number">{t("sources.dataTypeNumber")}</option>
+                          <option value="url">{t("sources.dataTypeUrl")}</option>
                         </select>
                         <Button
                           type="button"
@@ -735,7 +754,8 @@ export const SourcesWorkspace: React.FC = () => {
                           variant="ghost"
                           className="h-8 w-8 text-destructive hover:text-destructive"
                           onClick={() => removeField(field.tempId)}
-                          title="Quitar campo"
+                          title={t("sources.removeFieldTitle")}
+                          aria-label={t("sources.removeFieldTitle")}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -749,7 +769,7 @@ export const SourcesWorkspace: React.FC = () => {
                           />
                           <span className="flex items-center gap-1 text-muted-foreground">
                             <Search className="h-3 w-3 text-primary" />
-                            Buscar y mostrar en listado
+                            {t("sources.fieldSearchable")}
                           </span>
                         </label>
                         <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
@@ -759,7 +779,7 @@ export const SourcesWorkspace: React.FC = () => {
                           />
                           <span className="flex items-center gap-1 text-muted-foreground">
                             <Eye className="h-3 w-3 text-emerald-500" />
-                            Mostrar en portada
+                            {t("sources.fieldShowInCover")}
                           </span>
                         </label>
                       </div>
@@ -771,11 +791,11 @@ export const SourcesWorkspace: React.FC = () => {
 
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={saving}>
                 <Save className="h-4 w-4" />
-                {saving ? "Guardando..." : "Guardar fuente"}
+                {saving ? t("common.saving") : t("sources.saveSource")}
               </Button>
             </DialogFooter>
           </form>

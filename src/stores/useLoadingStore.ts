@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { tCurrent } from "@/i18n";
 
 interface LoadingState {
   open: boolean;
@@ -10,7 +11,7 @@ interface LoadingState {
 
 export const useLoadingStore = create<LoadingState>((set) => ({
   open: false,
-  title: "Cargando...",
+  title: tCurrent("common.loading"),
   description: undefined,
   show: (title, description) => set({ open: true, title, description }),
   hide: () => set({ open: false, description: undefined }),

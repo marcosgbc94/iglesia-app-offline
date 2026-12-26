@@ -40,6 +40,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { toIntlLocale, useT } from "@/i18n";
 import {
   detectDoubleNewlineSplit,
   enforceMaxCharsOnEdit,
@@ -180,7 +181,37 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   onSaved,
   onCancel,
 }) => {
+  const { t, locale } = useT();
   const activeUser = useAppStore((s) => s.activeUser);
+
+  const formatPresetLabel = (preset: string): string => {
+    switch (preset) {
+      case "Estrofa 1":
+        return t("songEditor.preset_verse1");
+      case "Estrofa 2":
+        return t("songEditor.preset_verse2");
+      case "Estrofa 3":
+        return t("songEditor.preset_verse3");
+      case "Estrofa 4":
+        return t("songEditor.preset_verse4");
+      case "Coro":
+        return t("songEditor.preset_chorus");
+      case "Pre-Coro":
+        return t("songEditor.preset_preChorus");
+      case "Puente":
+        return t("songEditor.preset_bridge");
+      case "Intro":
+        return t("songEditor.preset_intro");
+      case "Outro":
+        return t("songEditor.preset_outro");
+      case "Instrumental":
+        return t("songEditor.preset_instrumental");
+      case "Final":
+        return t("songEditor.preset_final");
+      default:
+        return preset;
+    }
+  };
   const isAdmin = activeUser?.role === "Administrator";
   const [webSearchOpen, setWebSearchOpen] = useState(false);
   const preferences = useProjectionStore((s) => s.preferences);
@@ -523,8 +554,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
             id: activeSlide.tempId,
             kind: "lyric",
             section: activeSlide.section,
-            title: isMix ? activeSlide.mixTitle || title || "Mix" : title || "Nueva canción",
-            text: cleanText || "Escribe aquí la letra de esta diapositiva...",
+            title: isMix
+              ? activeSlide.mixTitle || title || t("songEditor.mixFallback")
+              : title || t("hymnal.newSong"),
+            text: cleanText || t("songEditor.previewEmptySlideText"),
             chordText: activeSlide.text,
             tone: activeSlide.tone || selectedToneName,
             durationSeconds: activeSlide.durationSeconds,
@@ -534,7 +567,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       slideIndex: safeActiveIdx,
       totalSlides: slides.length,
       transposeSemitones: 0,
-      songTitle: title || "Nueva canción",
+      songTitle: title || t("hymnal.newSong"),
       songTone: selectedToneName,
       preferences,
       maxCharsPerLine,
@@ -551,6 +584,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     preferences,
     maxCharsPerLine,
     maxLinesPerSlide,
+    t,
   ]);
 
   // --- Slide operations ---
@@ -757,8 +791,8 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     setActiveSlideIdx(newActiveIdx);
     if (split.afterSlides.length > 1) {
       notifySuccess(
-        "Diapositivas generadas",
-        `Se crearon ${split.afterSlides.length} diapositivas automáticamente.`
+        t("songEditor.autoSplitTitle"),
+        t("songEditor.autoSplitDesc", { count: split.afterSlides.length })
       );
     }
     window.requestAnimationFrame(() => {
@@ -817,7 +851,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     try {
       const fullSong = await api.getSong(songSummary.uuid);
       if (fullSong.slides.length === 0) {
-        showErrorDialog("Canción sin diapositivas", `"${fullSong.title}" no tiene letra registrada.`);
+        showErrorDialog(
+          t("songEditor.mixNoSlidesTitle"),
+          t("songEditor.mixNoSlidesDesc", { title: fullSong.title })
+        );
         return;
       }
       // Clone slides as independent copies with no original UUID so edits NEVER touch the source song
@@ -850,11 +887,11 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       }
       setMixImportOpen(false);
       notifySuccess(
-        "Canción añadida al Mix",
-        `"${fullSong.title}" (${cloned.length} slides) copiada como bloque editable independiente.`
+        t("songEditor.mixAddedTitle"),
+        t("songEditor.mixAddedDesc", { title: fullSong.title, count: cloned.length })
       );
     } catch (err) {
-      showErrorDialog("No se pudo importar canción al Mix", String(err));
+      showErrorDialog(t("songEditor.mixImportError"), String(err));
     } finally {
       setImportingMixSong(false);
     }
@@ -892,7 +929,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
     setMixNewSongTone("");
     setMixNewSongLyrics("");
     setMixNewSongOpen(false);
-    notifySuccess("Bloque agregado al Mix", `"${cleanTitle}" (${parsed.length} slide${parsed.length === 1 ? "" : "s"}).`);
+    notifySuccess(
+      t("songEditor.mixBlockAddedTitle"),
+      parsed.length === 1
+        ? t("songEditor.mixBlockAddedOne", { title: cleanTitle })
+        : t("songEditor.mixBlockAddedMany", { title: cleanTitle, count: parsed.length })
+    );
   };
 
   // --- Authors Helpers ---
@@ -927,9 +969,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       handleAddAuthor(created.name);
       setNewAuthorName("");
       setAuthorModalOpen(false);
-      notifySuccess("Autor creado", `"${created.name}" agregado y vinculado a la canción.`);
+      notifySuccess(
+        t("songEditor.authorCreatedTitle"),
+        t("songEditor.authorCreatedDesc", { name: created.name })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo crear el autor", String(err));
+      showErrorDialog(t("songEditor.authorCreateError"), String(err));
     } finally {
       setCreatingAuthor(false);
     }
@@ -955,9 +1000,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       setNewTagName("");
       setTagQuery("");
       setTagModalOpen(false);
-      notifySuccess("Etiqueta creada", `"#${created.name}" agregada y vinculada a la canción.`);
+      notifySuccess(
+        t("songEditor.tagCreatedTitle"),
+        t("songEditor.tagCreatedDesc", { name: created.name })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo crear la etiqueta", String(err));
+      showErrorDialog(t("songEditor.tagCreateError"), String(err));
     } finally {
       setCreatingTag(false);
     }
@@ -1042,7 +1090,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           JSON.stringify({
             title,
             slides,
-            savedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            savedAt: new Date().toLocaleTimeString(toIntlLocale(locale), {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
           })
         );
       } catch {
@@ -1050,7 +1101,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       }
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [isDirty, draftStorageKey, title, slides]);
+  }, [isDirty, draftStorageKey, title, slides, locale]);
 
   // Duplicate song title detection
   useEffect(() => {
@@ -1116,25 +1167,38 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   // --- Save Song ---
   const handleSave = async (options?: { skipConfirm?: boolean; afterSave?: () => void }) => {
     if (!title.trim()) {
-      showErrorDialog("Título requerido", "Ingresa el título de la canción antes de guardar.");
+      showErrorDialog(
+        t("songEditor.titleRequiredTitle"),
+        t("songEditor.titleRequiredDesc")
+      );
       return false;
     }
     const nonEmptySlides = slides.filter((s) => s.text.trim().length > 0);
     if (nonEmptySlides.length === 0) {
       showErrorDialog(
-        "Letra requerida",
-        "Agrega texto al menos en una diapositiva antes de guardar."
+        t("songEditor.lyricsRequiredTitle"),
+        t("songEditor.lyricsRequiredDesc")
       );
       return false;
     }
 
     if (!options?.skipConfirm) {
       const ok = await confirmAction({
-        title: initialSong ? "¿Guardar cambios de la canción?" : "¿Crear nueva canción?",
+        title: initialSong
+          ? t("songEditor.confirmUpdateTitle")
+          : t("songEditor.confirmCreateTitle"),
         description: initialSong
-          ? `Se actualizará "${title.trim()}" con ${nonEmptySlides.length} diapositivas.`
-          : `Se agregará "${title.trim()}" con ${nonEmptySlides.length} diapositivas al himnario local.`,
-        confirmLabel: initialSong ? "Guardar cambios" : "Crear canción",
+          ? t("songEditor.confirmUpdateDesc", {
+              title: title.trim(),
+              count: nonEmptySlides.length,
+            })
+          : t("songEditor.confirmCreateDesc", {
+              title: title.trim(),
+              count: nonEmptySlides.length,
+            }),
+        confirmLabel: initialSong
+          ? t("songEditor.saveChangesBtn")
+          : t("songEditor.createSongBtn"),
       });
       if (!ok) return false;
     }
@@ -1170,7 +1234,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
 
       const parsedYear = year.trim() ? Number(year.trim()) : null;
       if (parsedYear !== null && (!Number.isInteger(parsedYear) || parsedYear < 1000 || parsedYear > 2100)) {
-        showErrorDialog("Año inválido", "Ingresa un año válido entre 1000 y 2100, o déjalo vacío.");
+        showErrorDialog(t("songEditor.invalidYearTitle"), t("songEditor.invalidYearDesc"));
         setSaving(false);
         return false;
       }
@@ -1211,14 +1275,17 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       await onCatalogsChanged();
       clearSavedDraft();
       notifySuccess(
-        initialSong ? "Canción actualizada" : "Canción creada",
-        `"${saved.title}" guardada con ${saved.slides.length} diapositivas.`
+        initialSong ? t("songEditor.songUpdatedTitle") : t("songEditor.songCreatedTitle"),
+        t("songEditor.songSavedDesc", {
+          title: saved.title,
+          count: saved.slides.length,
+        })
       );
       onSaved(saved);
       options?.afterSave?.();
       return true;
     } catch (err) {
-      showErrorDialog("Error al guardar canción", String(err));
+      showErrorDialog(t("songEditor.saveError"), String(err));
       return false;
     } finally {
       setSaving(false);
@@ -1230,34 +1297,36 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       {/* STANDARD PAGE HEADER */}
       <PageHeader
         icon={isMix ? <Layers className="h-5 w-5" /> : <Music className="h-5 w-5" />}
-        title={initialSong ? "Editar Canción" : "Nueva Canción"}
-        subtitle={`${title.trim() || "Sin título"} • ${slides.length} ${slides.length === 1 ? "diapositiva" : "diapositivas"}${isMix ? " • Mix" : ""}`}
+        title={initialSong ? t("songEditor.editSongTitle") : t("songEditor.newSongTitle")}
+        subtitle={`${title.trim() || t("songEditor.untitled")} • ${slides.length} ${
+          slides.length === 1 ? t("songEditor.slideSingular") : t("songEditor.slidePlural")
+        }${isMix ? ` • ${t("songEditor.mixFallback")}` : ""}`}
         action={
           <div className="flex items-center gap-1.5 shrink-0">
             {isAdmin && webLyricsSearchEnabled && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <RoundIconButton
-                    aria-label="Buscar letra en la web"
+                    aria-label={t("hymnal.webSearch")}
                     onClick={() => setWebSearchOpen(true)}
                   >
                     <Globe className="h-4 w-4" />
                   </RoundIconButton>
                 </TooltipTrigger>
-                <TooltipContent>Buscar letra en la web</TooltipContent>
+                <TooltipContent>{t("hymnal.webSearch")}</TooltipContent>
               </Tooltip>
             )}
             {initialSong && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <RoundIconButton
-                    aria-label="Historial de versiones"
+                    aria-label={t("songEditor.versionHistoryAria")}
                     onClick={() => setHistoryOpen(true)}
                   >
                     <History className="h-4 w-4" />
                   </RoundIconButton>
                 </TooltipTrigger>
-                <TooltipContent>Historial de cambios</TooltipContent>
+                <TooltipContent>{t("songEditor.versionHistoryTooltip")}</TooltipContent>
               </Tooltip>
             )}
             <Tooltip>
@@ -1265,7 +1334,11 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 <RoundIconButton
                   active={showLivePreview}
                   tone="primary"
-                  aria-label={showLivePreview ? "Ocultar vista previa" : "Ver vista previa"}
+                  aria-label={
+                    showLivePreview
+                      ? t("songEditor.hidePreview")
+                      : t("songEditor.showPreview")
+                  }
                   onClick={() => setShowLivePreview((v) => !v)}
                 >
                   {showLivePreview ? (
@@ -1276,7 +1349,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 </RoundIconButton>
               </TooltipTrigger>
               <TooltipContent>
-                {showLivePreview ? "Ocultar vista previa" : "Ver vista previa"}
+                {showLivePreview ? t("songEditor.hidePreview") : t("songEditor.showPreview")}
               </TooltipContent>
             </Tooltip>
             <div className="h-5 w-px bg-border/80 mx-0.5 shrink-0" />
@@ -1288,18 +1361,18 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
               onClick={() => void handleSave()}
             >
               <Save className="h-3.5 w-3.5" />
-              {saving ? "Guardando..." : "Guardar canción"}
+              {saving ? t("common.saving") : t("songEditor.saveSongBtn")}
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <RoundIconButton
-                  aria-label="Volver al visor"
+                  aria-label={t("songEditor.backToVisor")}
                   onClick={() => requestLeave(onCancel)}
                 >
                   <X className="h-4 w-4" />
                 </RoundIconButton>
               </TooltipTrigger>
-              <TooltipContent>Volver al visor</TooltipContent>
+              <TooltipContent>{t("songEditor.backToVisor")}</TooltipContent>
             </Tooltip>
           </div>
         }
@@ -1312,7 +1385,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           <CardHeader className="flex-col items-stretch gap-2 py-2.5 shrink-0">
             <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <CardTitle className="text-xs truncate">Diapositivas</CardTitle>
+                <CardTitle className="text-xs truncate">{t("songEditor.slidesTitle")}</CardTitle>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
                   {slides.length}
                 </span>
@@ -1325,7 +1398,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 onClick={() => handleAddBlankSlide(safeActiveIdx)}
               >
                 <Plus className="h-3 w-3" />
-                Slide
+                {t("songEditor.addSlideBtn")}
               </Button>
             </div>
 
@@ -1342,7 +1415,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   }}
                 >
                   <Search className="h-3 w-3 shrink-0" />
-                  <span className="truncate">+ Existente</span>
+                  <span className="truncate">{t("songEditor.mixAddExisting")}</span>
                 </Button>
                 <Button
                   type="button"
@@ -1352,7 +1425,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   onClick={() => setMixNewSongOpen(true)}
                 >
                   <Sparkles className="h-3 w-3 shrink-0" />
-                  <span className="truncate">+ Nueva</span>
+                  <span className="truncate">{t("songEditor.mixAddNew")}</span>
                 </Button>
               </div>
             )}
@@ -1387,17 +1460,17 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                         e,
                         [
                           {
-                            label: "Duplicar diapositiva",
+                            label: t("songEditor.duplicateSlide"),
                             icon: <Copy />,
                             onSelect: () => handleDuplicateSlide(idx),
                           },
                           {
-                            label: "Nueva diapositiva debajo",
+                            label: t("songEditor.addSlideBelow"),
                             icon: <Plus />,
                             onSelect: () => handleAddBlankSlide(idx),
                           },
                           {
-                            label: `Ajustar líneas (${maxCharsPerLine} car.)`,
+                            label: t("songEditor.wrapLinesMenu", { max: maxCharsPerLine }),
                             icon: <WrapText />,
                             onSelect: () => {
                               const wrapped = wrapTextToMaxCharsLive(slide.text, maxCharsPerLine);
@@ -1408,7 +1481,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           },
                           { type: "separator" },
                           {
-                            label: "Mover arriba",
+                            label: t("songEditor.moveUp"),
                             icon: <ArrowUp />,
                             disabled: idx === 0,
                             onSelect: () => {
@@ -1422,7 +1495,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                             },
                           },
                           {
-                            label: "Mover abajo",
+                            label: t("songEditor.moveDown"),
                             icon: <ArrowDown />,
                             disabled: idx === slides.length - 1,
                             onSelect: () => {
@@ -1437,13 +1510,13 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           },
                           { type: "separator" },
                           {
-                            label: "Eliminar diapositiva",
+                            label: t("songEditor.deleteSlide"),
                             icon: <Trash2 />,
                             destructive: true,
                             onSelect: () => handleRemoveSlide(idx),
                           },
                         ],
-                        `${idx + 1}. ${slide.section || "Estrofa"}`
+                        `${idx + 1}. ${slide.section || t("songEditor.defaultSection")}`
                       )
                     }
                     className={`group rounded-xl border p-2 cursor-pointer transition-all ${
@@ -1473,7 +1546,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                             setDropInsertIdx(idx);
                           }}
                           className="text-muted-foreground/60 hover:text-foreground cursor-grab active:cursor-grabbing touch-none shrink-0"
-                          title="Arrastrar para reordenar"
+                          title={t("songEditor.dragToReorder")}
                         >
                           <GripVertical className="h-3.5 w-3.5" />
                         </button>
@@ -1481,7 +1554,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           {idx + 1}.
                         </span>
                         <span className="text-[10.5px] font-semibold truncate">
-                          {slide.section || "Estrofa"}
+                          {slide.section || t("songEditor.defaultSection")}
                         </span>
                       </div>
                       <div
@@ -1492,7 +1565,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           type="button"
                           onClick={() => handleDuplicateSlide(idx)}
                           className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
-                          title="Duplicar diapositiva"
+                          title={t("songEditor.duplicateSlide")}
                         >
                           <Copy className="h-3 w-3" />
                         </button>
@@ -1500,7 +1573,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           type="button"
                           onClick={() => handleRemoveSlide(idx)}
                           className="p-0.5 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive"
-                          title="Eliminar diapositiva"
+                          title={t("songEditor.deleteSlide")}
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -1516,7 +1589,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                       {stripChords(slide.text).trim() ? (
                         <span>{renderAccentedText(slide.text, hymnalStyle.accentColor)}</span>
                       ) : (
-                        <span className="opacity-45 italic">Diapositiva vacía</span>
+                        <span className="opacity-45 italic">
+                          {t("songEditor.emptySlideBadge")}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -1540,7 +1615,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           {recoverableDraft && (
             <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs shrink-0">
               <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
-                Borrador autoguardado disponible
+                {t("songEditor.autosavedDraft")}
                 {recoverableDraft.savedAt ? ` (${recoverableDraft.savedAt})` : ""}
               </span>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -1554,10 +1629,13 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                     setSlides(recoverableDraft.slides);
                     setActiveSlideIdx(0);
                     setRecoverableDraft(null);
-                    notifySuccess("Borrador restaurado", "Se recuperaron los cambios autoguardados.");
+                    notifySuccess(
+                      t("songEditor.draftRestoredTitle"),
+                      t("songEditor.draftRestoredDesc")
+                    );
                   }}
                 >
-                  Restaurar
+                  {t("songEditor.restoreDraftBtn")}
                 </Button>
                 <Button
                   type="button"
@@ -1566,7 +1644,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   className="h-6 px-2 text-[11px] text-muted-foreground"
                   onClick={clearSavedDraft}
                 >
-                  Descartar
+                  {t("songEditor.discardDraftBtn")}
                 </Button>
               </div>
             </div>
@@ -1584,8 +1662,8 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
               <div
                 role="separator"
                 aria-orientation="horizontal"
-                aria-label="Redimensionar vista previa de diapositiva"
-                title="Arrastra hacia arriba o abajo para ajustar el tamaño (doble clic para restablecer)"
+                aria-label={t("songEditor.resizePreviewAria")}
+                title={t("songEditor.resizePreviewTitle")}
                 onDoubleClick={() => {
                   setPreviewHeight(248);
                   try {
@@ -1640,18 +1718,20 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
               {/* Slide Metadata Bar */}
               <div className="flex flex-wrap items-end gap-2.5">
                 <div className="w-40 space-y-1">
-                  <Label className="block text-[11px]">Sección</Label>
+                  <Label className="block text-[11px]">{t("songEditor.sectionLabel")}</Label>
                   <div className="flex gap-1">
                     <Input
                       value={activeSlide.section}
                       onChange={(e) => updateActiveSlide({ section: e.target.value })}
-                      placeholder="Estrofa 1"
+                      placeholder={t("songEditor.preset_verse1")}
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="block text-[11px]">Atajos de sección</Label>
+                  <Label className="block text-[11px]">
+                    {t("songEditor.sectionPresetsLabel")}
+                  </Label>
                   <select
                     className="h-8 rounded-md border border-input bg-background px-2 text-xs"
                     value={SECTION_PRESETS.includes(activeSlide.section) ? activeSlide.section : ""}
@@ -1659,17 +1739,17 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                       if (e.target.value) updateActiveSlide({ section: e.target.value });
                     }}
                   >
-                    <option value="">Personalizado...</option>
+                    <option value="">{t("songEditor.customPreset")}</option>
                     {SECTION_PRESETS.map((p) => (
                       <option key={p} value={p}>
-                        {p}
+                        {formatPresetLabel(p)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="w-24 space-y-1">
-                  <Label className="block text-[11px]">Segundos</Label>
+                  <Label className="block text-[11px]">{t("songEditor.secondsLabel")}</Label>
                   <Input
                     type="number"
                     min={0}
@@ -1681,29 +1761,29 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                         durationSeconds: e.target.value ? Number(e.target.value) : null,
                       })
                     }
-                    placeholder="Auto"
+                    placeholder={t("songEditor.secondsPlaceholder")}
                   />
                 </div>
 
                 {isMix && (
                   <>
                     <div className="flex-1 min-w-[140px] space-y-1">
-                      <Label className="block text-[11px]">Canción en el Mix</Label>
+                      <Label className="block text-[11px]">{t("songEditor.mixSongLabel")}</Label>
                       <Input
                         leftIcon={<Music className="h-3.5 w-3.5" />}
                         value={activeSlide.mixTitle ?? ""}
                         onChange={(e) => updateActiveSlide({ mixTitle: e.target.value })}
-                        placeholder="Nombre de esta parte del mix"
+                        placeholder={t("songEditor.mixSongPlaceholder")}
                       />
                     </div>
                     <div className="w-24 space-y-1">
-                      <Label className="block text-[11px]">Tono Mix</Label>
+                      <Label className="block text-[11px]">{t("songEditor.mixToneLabel")}</Label>
                       <select
                         className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                         value={activeSlide.tone ?? ""}
                         onChange={(e) => updateActiveSlide({ tone: e.target.value || null })}
                       >
-                        <option value="">Base</option>
+                        <option value="">{t("songEditor.mixToneBase")}</option>
                         {tones.map((t) => (
                           <option key={t.id} value={t.name}>
                             {t.name}
@@ -1718,26 +1798,26 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <RoundIconButton
-                        aria-label="Duplicar diapositiva"
+                        aria-label={t("songEditor.duplicateSlide")}
                         onClick={() => handleDuplicateSlide(safeActiveIdx)}
                       >
                         <Copy className="h-3.5 w-3.5" />
                       </RoundIconButton>
                     </TooltipTrigger>
-                    <TooltipContent>Duplicar diapositiva</TooltipContent>
+                    <TooltipContent>{t("songEditor.duplicateSlide")}</TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <RoundIconButton
                         tone="destructive"
-                        aria-label="Eliminar diapositiva"
+                        aria-label={t("songEditor.deleteSlide")}
                         className="text-destructive hover:text-destructive hover:bg-destructive/15"
                         onClick={() => handleRemoveSlide(safeActiveIdx)}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </RoundIconButton>
                     </TooltipTrigger>
-                    <TooltipContent>Eliminar diapositiva</TooltipContent>
+                    <TooltipContent>{t("songEditor.deleteSlide")}</TooltipContent>
                   </Tooltip>
                 </div>
               </div>
@@ -1755,14 +1835,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7 font-mono text-xs font-bold"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleAddSlash}
-                          aria-label="Agregar slash"
+                          aria-label={t("songEditor.addSlashAria")}
                         >
                           <span className="leading-none">+&#47;</span>
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        Agregar slash (sin selección inserta /; con selección envuelve en /texto/ acumulable)
-                      </TooltipContent>
+                      <TooltipContent>{t("songEditor.addSlashTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <Tooltip>
@@ -1774,14 +1852,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7 font-mono text-xs font-bold"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleRemoveSlash}
-                          aria-label="Quitar slash"
+                          aria-label={t("songEditor.removeSlashAria")}
                         >
                           <span className="leading-none">-&#47;</span>
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        Quitar slash de a uno (en selección quita ambos extremos)
-                      </TooltipContent>
+                      <TooltipContent>{t("songEditor.removeSlashTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <span className="h-4 w-px bg-border mx-0.5" />
@@ -1795,14 +1871,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleAddTitleBrackets}
-                          aria-label="Convertir en título"
+                          aria-label={t("songEditor.addBracketsAria")}
                         >
                           <Heading className="h-3.5 w-3.5" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        Convertir selección en [título] (sin selección inserta [CORO] + salto de línea)
-                      </TooltipContent>
+                      <TooltipContent>{t("songEditor.addBracketsTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <Tooltip>
@@ -1814,12 +1888,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleRemoveTitleBrackets}
-                          aria-label="Quitar título"
+                          aria-label={t("songEditor.removeBracketsAria")}
                         >
                           <RemoveFormatting className="h-3.5 w-3.5" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Quitar corchetes de título</TooltipContent>
+                      <TooltipContent>{t("songEditor.removeBracketsTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <span className="h-4 w-px bg-border mx-0.5" />
@@ -1833,12 +1907,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleTransformCase("lower")}
-                          aria-label="Transformar a minúscula"
+                          aria-label={t("songEditor.lowercaseAria")}
                         >
                           <CaseLower className="h-4 w-4" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Transformar a minúsculas</TooltipContent>
+                      <TooltipContent>{t("songEditor.lowercaseTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <Tooltip>
@@ -1850,12 +1924,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => handleTransformCase("upper")}
-                          aria-label="Transformar a mayúscula"
+                          aria-label={t("songEditor.uppercaseAria")}
                         >
                           <CaseUpper className="h-4 w-4" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Transformar a MAYÚSCULAS</TooltipContent>
+                      <TooltipContent>{t("songEditor.uppercaseTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <span className="h-4 w-px bg-border mx-0.5" />
@@ -1869,13 +1943,13 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           className="h-7 w-7"
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleWrapActiveSlide}
-                          aria-label="Ajustar líneas al máximo de caracteres"
+                          aria-label={t("songEditor.wrapAria")}
                         >
                           <WrapText className="h-3.5 w-3.5" />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
-                        Ajustar líneas al límite del sistema ({maxCharsPerLine} car./línea)
+                        {t("songEditor.wrapTooltip", { max: maxCharsPerLine })}
                       </TooltipContent>
                     </Tooltip>
 
@@ -1891,12 +1965,12 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           disabled={!canUndo}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleUndoSlides}
-                          aria-label="Deshacer"
+                          aria-label={t("songEditor.undoAria")}
                         >
                           <Undo2 className="h-3.5 w-3.5" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Deshacer (Cmd/Ctrl+Z)</TooltipContent>
+                      <TooltipContent>{t("songEditor.undoTooltip")}</TooltipContent>
                     </Tooltip>
 
                     <Tooltip>
@@ -1909,23 +1983,26 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           disabled={!canRedo}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={handleRedoSlides}
-                          aria-label="Rehacer"
+                          aria-label={t("songEditor.redoAria")}
                         >
                           <Redo2 className="h-3.5 w-3.5" />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>Rehacer (Cmd/Ctrl+Shift+Z)</TooltipContent>
+                      <TooltipContent>{t("songEditor.redoTooltip")}</TooltipContent>
                     </Tooltip>
                   </div>
 
                   {(() => {
                     const maxLen = getMaxLineLength(activeSlide.text);
                     const exceeds = maxLen > maxCharsPerLine;
+                    const lineCount = activeSlide.text.split("\n").filter((l) => l.trim()).length;
                     return (
                       <span className="text-[11px] text-muted-foreground tabular-nums flex items-center gap-1.5">
                         <span>
-                          Slide {safeActiveIdx + 1} •{" "}
-                          {activeSlide.text.split("\n").filter((l) => l.trim()).length} líneas
+                          {t("songEditor.slideLineStats", {
+                            num: safeActiveIdx + 1,
+                            lines: lineCount,
+                          })}
                         </span>
                         <span
                           className={
@@ -1933,9 +2010,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                               ? "rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500"
                               : "rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
                           }
-                          title={`Parámetro del sistema: máximo ${maxCharsPerLine} caracteres por línea`}
+                          title={t("songEditor.maxCharsSystemTitle", { max: maxCharsPerLine })}
                         >
-                          Máx. {maxLen}/{maxCharsPerLine} car.
+                          {t("songEditor.maxCharsBadge", { len: maxLen, max: maxCharsPerLine })}
                         </span>
                       </span>
                     );
@@ -1945,16 +2022,18 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   ref={textareaRef}
                   value={activeSlide.text}
                   onChange={(e) => handleSlideTextChange(e.target.value)}
-                  placeholder={
-                    "Escribe aquí la letra de esta diapositiva...\n\nTip: presiona Enter dos veces o pega una letra completa con líneas en blanco para generar todas las diapositivas automáticamente."
-                  }
+                  placeholder={t("songEditor.textareaPlaceholder")}
                   className="flex-1 min-h-[160px] font-mono text-sm leading-relaxed resize-none"
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  <span className="font-semibold text-foreground">Salto de línea doble:</span>{" "}
-                  crea automáticamente una nueva diapositiva (también al copiar y pegar letras completas con{" "}
-                  <code className="font-mono text-[10px]">Estrofa 1:</code>,{" "}
-                  <code className="font-mono text-[10px]">Coro:</code>, etc.).
+                  <span className="font-semibold text-foreground">
+                    {t("songEditor.doubleNewlineBold")}
+                  </span>{" "}
+                  {t("songEditor.doubleNewlinePart1")}
+                  <code className="font-mono text-[10px]">Estrofa 1:</code>
+                  {t("songEditor.doubleNewlinePart2")}
+                  <code className="font-mono text-[10px]">Coro:</code>
+                  {t("songEditor.doubleNewlinePart3")}
                 </p>
               </div>
             </div>
@@ -1974,7 +2053,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                General
+                {t("songEditor.tabGeneral")}
               </button>
               <button
                 type="button"
@@ -1985,7 +2064,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Fuentes y Licencia
+                {t("songEditor.tabSourcesLicense")}
               </button>
             </div>
           </CardHeader>
@@ -2003,26 +2082,28 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2">
                       <Music className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span>Datos principales</span>
+                      <span>{t("songEditor.secBasic")}</span>
                       <span className="text-[10px] font-normal text-primary">*</span>
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="space-y-3">
                     {/* Title (code is auto-generated silently by the backend) */}
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Título *</Label>
+                      <Label className="block text-[11px]">{t("songEditor.titleLabel")}</Label>
                       <Input
                         leftIcon={<Music />}
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        placeholder="Nombre de la canción"
+                        placeholder={t("songEditor.titlePlaceholder")}
                       />
                       {duplicateMatch && (
                         <div className="flex items-center justify-between gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-1 text-[10.5px] text-amber-600 dark:text-amber-400">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <AlertTriangle className="h-3 w-3 shrink-0" />
                             <span className="truncate">
-                              Ya existe: «{duplicateMatch.title}»
+                              {t("songEditor.duplicateWarning", {
+                                title: duplicateMatch.title,
+                              })}
                             </span>
                           </div>
                           {linkedVersionSongUuid !== duplicateMatch.uuid &&
@@ -2033,7 +2114,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                 onClick={() => setLinkedVersionSongUuid(duplicateMatch.uuid)}
                                 className="shrink-0 underline font-semibold hover:text-amber-500"
                               >
-                                Vincular versión
+                                {t("songEditor.linkVersionBtn")}
                               </button>
                             )}
                         </div>
@@ -2043,13 +2124,13 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                     {/* Type, Language, Tone */}
                     <div className="grid grid-cols-3 gap-2">
                       <div className="space-y-1">
-                        <Label className="block text-[11px]">Tipo</Label>
+                        <Label className="block text-[11px]">{t("songEditor.typeLabel")}</Label>
                         <select
                           className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                           value={songTypeUuid}
                           onChange={(e) => setSongTypeUuid(e.target.value)}
                         >
-                          <option value="">Sin tipo</option>
+                          <option value="">{t("songEditor.noType")}</option>
                           {songTypes.map((t) => (
                             <option key={t.uuid} value={t.uuid}>
                               {t.name}
@@ -2058,13 +2139,15 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <Label className="block text-[11px]">Idioma</Label>
+                        <Label className="block text-[11px]">
+                          {t("songEditor.languageLabel")}
+                        </Label>
                         <select
                           className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                           value={languageUuid}
                           onChange={(e) => setLanguageUuid(e.target.value)}
                         >
-                          <option value="">Sin idioma</option>
+                          <option value="">{t("songEditor.noLanguage")}</option>
                           {languages.map((l) => (
                             <option key={l.uuid} value={l.uuid}>
                               {l.name}
@@ -2073,13 +2156,13 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <Label className="block text-[11px]">Tono</Label>
+                        <Label className="block text-[11px]">{t("songEditor.toneLabel")}</Label>
                         <select
                           className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                           value={toneId}
                           onChange={(e) => setToneId(e.target.value)}
                         >
-                          <option value="">Sin tono</option>
+                          <option value="">{t("songEditor.noTone")}</option>
                           {tones.map((t) => (
                             <option key={t.id} value={t.id}>
                               {t.name}
@@ -2096,7 +2179,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <Disc3 className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Detalles musicales</span>
+                      <span className="truncate">{t("songEditor.secDetails")}</span>
                       {(() => {
                         const count =
                           (altTitle.trim() ? 1 : 0) +
@@ -2114,24 +2197,26 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionContent className="space-y-3">
                     <div className="space-y-1">
                       <Label className="block text-[11px]">
-                        Segundo título{" "}
-                        <span className="text-muted-foreground font-normal">(buscable)</span>
+                        {t("songEditor.altTitleLabel")}{" "}
+                        <span className="text-muted-foreground font-normal">
+                          {t("songEditor.searchableHint")}
+                        </span>
                       </Label>
                       <Input
                         value={altTitle}
                         onChange={(e) => setAltTitle(e.target.value)}
-                        placeholder="Otro nombre por el que se conoce esta canción"
+                        placeholder={t("songEditor.altTitlePlaceholder")}
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Estilo / Género musical</Label>
+                      <Label className="block text-[11px]">{t("songEditor.genreLabel")}</Label>
                       <select
                         className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                         value={musicGenreUuid}
                         onChange={(e) => setMusicGenreUuid(e.target.value)}
                       >
-                        <option value="">Sin género</option>
+                        <option value="">{t("songEditor.noGenre")}</option>
                         {musicGenres.map((g) => (
                           <option key={g.uuid} value={g.uuid}>
                             {g.name}
@@ -2142,22 +2227,22 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
 
                     <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-2">
                       <div className="space-y-1">
-                        <Label className="block text-[11px]">Año</Label>
+                        <Label className="block text-[11px]">{t("songEditor.yearLabel")}</Label>
                         <Input
                           type="number"
                           min={1000}
                           max={2100}
                           value={year}
                           onChange={(e) => setYear(e.target.value)}
-                          placeholder="Ej. 1998"
+                          placeholder={t("songEditor.yearPlaceholder")}
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="block text-[11px]">Álbum</Label>
+                        <Label className="block text-[11px]">{t("songEditor.albumLabel")}</Label>
                         <Input
                           value={album}
                           onChange={(e) => setAlbum(e.target.value)}
-                          placeholder="Nombre del álbum"
+                          placeholder={t("songEditor.albumPlaceholder")}
                         />
                       </div>
                     </div>
@@ -2169,10 +2254,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <GitBranch className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Versión / Variante</span>
+                      <span className="truncate">{t("songEditor.secVersion")}</span>
                       {(versionLabel.trim() || versionGroupUuid || linkedVersionSongUuid) && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium truncate max-w-[110px]">
-                          {versionLabel.trim() || "Vinculada"}
+                          {versionLabel.trim() || t("songEditor.linkedBadge")}
                         </span>
                       )}
                     </span>
@@ -2180,7 +2265,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionContent className="space-y-2.5">
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <Label className="block text-[11px]">Nombre de versión</Label>
+                        <Label className="block text-[11px]">
+                          {t("songEditor.versionNameLabel")}
+                        </Label>
                         {versionGroupUuid && (
                           <button
                             type="button"
@@ -2190,18 +2277,20 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                             }}
                             className="text-[10px] text-destructive hover:underline"
                           >
-                            Desvincular grupo
+                            {t("songEditor.unlinkGroup")}
                           </button>
                         )}
                       </div>
                       <Input
                         value={versionLabel}
                         onChange={(e) => setVersionLabel(e.target.value)}
-                        placeholder="Ej. Acústica, En Vivo, Tradicional"
+                        placeholder={t("songEditor.versionNamePlaceholder")}
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Vincular con otra canción</Label>
+                      <Label className="block text-[11px]">
+                        {t("songEditor.linkOtherSongLabel")}
+                      </Label>
                       <select
                         className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                         value={linkedVersionSongUuid}
@@ -2209,8 +2298,8 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                       >
                         <option value="">
                           {versionGroupUuid
-                            ? "Ya vinculada a un grupo (cambiar...)"
-                            : "Sin vincular"}
+                            ? t("songEditor.alreadyLinkedGroup")
+                            : t("songEditor.unlinkedOption")}
                         </option>
                         {allSongs
                           .filter((s) => s.uuid !== initialSong?.uuid)
@@ -2231,7 +2320,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <Mic2 className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Autores y Etiquetas</span>
+                      <span className="truncate">{t("songEditor.secClassification")}</span>
                       {(selectedAuthors.length > 0 || selectedTagUuids.length > 0) && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium tabular-nums">
                           {selectedAuthors.length + selectedTagUuids.length}
@@ -2245,7 +2334,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <Label className="flex items-center gap-1.5 text-[11px]">
                           <Mic2 className="h-3 w-3 text-primary" />
-                          Autores / Intérpretes
+                          {t("songEditor.authorsLabel")}
                         </Label>
                         <Button
                           type="button"
@@ -2258,7 +2347,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           }}
                         >
                           <Plus className="h-3 w-3" />
-                          Nuevo autor
+                          {t("songEditor.newAuthorBtn")}
                         </Button>
                       </div>
 
@@ -2294,7 +2383,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                             setAuthorQuery(e.target.value);
                             setAuthorDropdownOpen(true);
                           }}
-                          placeholder="Buscar autor existente..."
+                          placeholder={t("songEditor.searchAuthorPlaceholder")}
                         />
                         {authorDropdownOpen &&
                           (filteredAuthorSuggestions.length > 0 || authorQuery.trim().length > 0) && (
@@ -2308,7 +2397,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                   className="w-full px-3 py-1.5 text-left text-xs hover:bg-accent flex items-center justify-between"
                                 >
                                   <span>{a.name}</span>
-                                  <span className="text-[10px] text-muted-foreground">Existente</span>
+                                  <span className="text-[10px] text-muted-foreground">
+                                    {t("songEditor.existingAuthorBadge")}
+                                  </span>
                                 </button>
                               ))}
                               {authorQuery.trim() &&
@@ -2326,7 +2417,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                     className="w-full px-3 py-1.5 text-left text-xs text-primary font-semibold hover:bg-primary/10 flex items-center gap-1.5 border-t border-border/50"
                                   >
                                     <Plus className="h-3.5 w-3.5" />
-                                    Crear autor "{authorQuery.trim()}"...
+                                    {t("songEditor.createAuthorOption", {
+                                      name: authorQuery.trim(),
+                                    })}
                                   </button>
                                 )}
                             </div>
@@ -2339,7 +2432,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <Label className="flex items-center gap-1.5 text-[11px]">
                           <Tags className="h-3 w-3 text-primary" />
-                          Etiquetas (Tags)
+                          {t("songEditor.tagsLabel")}
                         </Label>
                         <Button
                           type="button"
@@ -2353,7 +2446,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           }}
                         >
                           <Plus className="h-3 w-3" />
-                          Nueva etiqueta
+                          {t("songEditor.newTagBtn")}
                         </Button>
                       </div>
 
@@ -2361,7 +2454,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                         leftIcon={<Search className="h-3.5 w-3.5" />}
                         value={tagQuery}
                         onChange={(e) => setTagQuery(e.target.value)}
-                        placeholder="Filtrar etiquetas existentes..."
+                        placeholder={t("songEditor.filterTagsPlaceholder")}
                       />
 
                       <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto py-0.5">
@@ -2402,10 +2495,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <SlidersHorizontal className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Estado de publicación</span>
+                      <span className="truncate">{t("songEditor.secStatus")}</span>
                       {isDraft && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
-                          Borrador
+                          {t("songEditor.draftBadge")}
                         </span>
                       )}
                     </span>
@@ -2413,9 +2506,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionContent className="space-y-2.5">
                     <label className="flex items-center justify-between w-full text-xs cursor-pointer">
                       <div>
-                        <div className="font-medium">Guardar como Borrador</div>
+                        <div className="font-medium">{t("songEditor.saveAsDraft")}</div>
                         <div className="text-[10.5px] text-muted-foreground">
-                          Oculta la canción de la búsqueda principal hasta terminarla
+                          {t("songEditor.saveAsDraftDesc")}
                         </div>
                       </div>
                       <Switch checked={isDraft} onCheckedChange={setIsDraft} />
@@ -2430,7 +2523,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <BookMarked className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Fuentes de la canción</span>
+                      <span className="truncate">{t("songEditor.secSources")}</span>
                       {sources.length > 0 && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium tabular-nums">
                           {sources.length}
@@ -2446,12 +2539,16 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                           value={sourceToAddUuid}
                           onChange={(e) => setSourceToAddUuid(e.target.value)}
                         >
-                          <option value="">Agregar fuente...</option>
+                          <option value="">{t("songEditor.addSourcePlaceholder")}</option>
                           {availableSources
                             .filter((s) => !sources.some((es) => es.sourceUuid === s.uuid))
                             .map((s) => (
                               <option key={s.uuid} value={s.uuid}>
-                                {s.name} ({s.kind === "virtual" ? "Virtual" : "Física"})
+                                {s.name} (
+                                {s.kind === "virtual"
+                                  ? t("songEditor.sourceKindVirtual")
+                                  : t("songEditor.sourceKindPhysical")}
+                                )
                               </option>
                             ))}
                         </select>
@@ -2481,7 +2578,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
 
                     {sources.length === 0 ? (
                       <p className="text-[11px] text-muted-foreground">
-                        Sin fuentes vinculadas.
+                        {t("songEditor.noSources")}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -2505,7 +2602,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                   </span>
                                   {link.isPrimary && (
                                     <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[9.5px] font-semibold">
-                                      Principal
+                                      {t("songEditor.primaryBadge")}
                                     </span>
                                   )}
                                 </div>
@@ -2516,7 +2613,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                       size="icon"
                                       variant="ghost"
                                       className="h-6 w-6"
-                                      title="Hacer principal"
+                                      title={t("songEditor.makePrimaryTitle")}
                                       onClick={() =>
                                         setSources((prev) =>
                                           prev.map((item) => ({
@@ -2534,7 +2631,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                     size="icon"
                                     variant="ghost"
                                     className="h-6 w-6 text-destructive hover:text-destructive"
-                                    title="Quitar fuente"
+                                    title={t("songEditor.removeSourceTitle")}
                                     onClick={() =>
                                       setSources((prev) => {
                                         const rem = prev.filter(
@@ -2585,7 +2682,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                                     placeholder={
                                       field.dataType === "url"
                                         ? "https://..."
-                                        : `Valor de ${field.name}`
+                                        : t("songEditor.sourceFieldPlaceholder", {
+                                            field: field.name,
+                                          })
                                     }
                                   />
                                 </div>
@@ -2603,38 +2702,42 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Licencia y CCLI</span>
+                      <span className="truncate">{t("songEditor.secLicense")}</span>
                       {(publicDomain || copyright.trim() || ccliSong.trim()) && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium truncate max-w-[110px]">
                           {publicDomain
-                            ? "Dominio Público"
+                            ? t("common.publicDomain")
                             : ccliSong.trim()
                               ? `CCLI #${ccliSong.trim()}`
-                              : "Copyright"}
+                              : t("songEditor.copyrightBadge")}
                         </span>
                       )}
                     </span>
                   </AccordionTrigger>
                   <AccordionContent className="space-y-2.5">
                     <label className="flex items-center justify-between text-xs cursor-pointer">
-                      <span className="font-medium">Dominio Público</span>
+                      <span className="font-medium">{t("common.publicDomain")}</span>
                       <Switch checked={publicDomain} onCheckedChange={setPublicDomain} />
                     </label>
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">Copyright / Licencia</Label>
+                      <Label className="block text-[11px]">
+                        {t("songEditor.copyrightLabel")}
+                      </Label>
                       <Input
                         value={copyright}
                         onChange={(e) => setCopyright(e.target.value)}
-                        placeholder="Ej. © 2020 Integrity Music"
+                        placeholder={t("songEditor.copyrightPlaceholder")}
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="block text-[11px]">CCLI Canción</Label>
+                      <Label className="block text-[11px]">
+                        {t("songEditor.ccliSongLabel")}
+                      </Label>
                       <Input
                         leftIcon={<Hash />}
                         value={ccliSong}
                         onChange={(e) => setCcliSong(e.target.value)}
-                        placeholder="Número CCLI"
+                        placeholder={t("songEditor.ccliSongPlaceholder")}
                       />
                     </div>
                   </AccordionContent>
@@ -2645,10 +2748,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <AccordionTrigger>
                     <span className="flex items-center gap-2 min-w-0">
                       <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="truncate">Observaciones</span>
+                      <span className="truncate">{t("songEditor.secNotes")}</span>
                       {notes.trim() && (
                         <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
-                          Con notas
+                          {t("songEditor.hasNotesBadge")}
                         </span>
                       )}
                     </span>
@@ -2657,7 +2760,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                     <Textarea
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Notas internas para músicos u operadores..."
+                      placeholder={t("songEditor.notesPlaceholder")}
                       className="min-h-[84px] text-xs"
                     />
                   </AccordionContent>
@@ -2674,31 +2777,29 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Mic2 className="h-4 w-4 text-primary" />
-              Nuevo autor o intérprete
+              {t("songEditor.authorModalTitle")}
             </DialogTitle>
-            <DialogDescription>
-              Se guardará en el catálogo de autores y quedará vinculado a esta canción.
-            </DialogDescription>
+            <DialogDescription>{t("songEditor.authorModalDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateAuthorModal} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="block">Nombre *</Label>
+              <Label className="block">{t("songEditor.nameRequiredLabel")}</Label>
               <Input
                 leftIcon={<Mic2 />}
                 value={newAuthorName}
                 onChange={(e) => setNewAuthorName(e.target.value)}
-                placeholder="Ej. Marcos Witt, Hillsong, John Newton..."
+                placeholder={t("songEditor.authorNamePlaceholder")}
                 required
                 autoFocus
               />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setAuthorModalOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={creatingAuthor || !newAuthorName.trim()}>
                 <Plus className="h-4 w-4" />
-                {creatingAuthor ? "Guardando..." : "Crear y vincular"}
+                {creatingAuthor ? t("common.saving") : t("songEditor.createAndLink")}
               </Button>
             </DialogFooter>
           </form>
@@ -2711,26 +2812,24 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Tags className="h-4 w-4 text-primary" />
-              Nueva etiqueta
+              {t("songEditor.tagModalTitle")}
             </DialogTitle>
-            <DialogDescription>
-              Se guardará en el catálogo de etiquetas y quedará vinculada a esta canción.
-            </DialogDescription>
+            <DialogDescription>{t("songEditor.tagModalDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateTagModal} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="block">Nombre *</Label>
+              <Label className="block">{t("songEditor.nameRequiredLabel")}</Label>
               <Input
                 leftIcon={<Tags />}
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
-                placeholder="Ej. Santa Cena, Adoración, Navidad..."
+                placeholder={t("songEditor.tagNamePlaceholder")}
                 required
                 autoFocus
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="block">Color</Label>
+              <Label className="block">{t("songEditor.colorLabel")}</Label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -2757,11 +2856,11 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setTagModalOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={creatingTag || !newTagName.trim()}>
                 <Plus className="h-4 w-4" />
-                {creatingTag ? "Guardando..." : "Crear y vincular"}
+                {creatingTag ? t("common.saving") : t("songEditor.createAndLink")}
               </Button>
             </DialogFooter>
           </form>
@@ -2772,22 +2871,20 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       <Dialog open={mixImportOpen} onOpenChange={setMixImportOpen}>
         <DialogContent className="max-w-lg max-h-[80vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>Agregar canción existente al Mix</DialogTitle>
-            <DialogDescription>
-              Sus diapositivas se copiarán dentro de este Mix para que puedas editarlas sin modificar la canción original.
-            </DialogDescription>
+            <DialogTitle>{t("songEditor.mixImportTitle")}</DialogTitle>
+            <DialogDescription>{t("songEditor.mixImportDesc")}</DialogDescription>
           </DialogHeader>
           <Input
             leftIcon={<Search />}
             value={mixSearchQuery}
             onChange={(e) => setMixSearchQuery(e.target.value)}
-            placeholder="Buscar canción por título, letra, fuente..."
+            placeholder={t("songEditor.mixSearchPlaceholder")}
             autoFocus
           />
           <div className="flex-1 min-h-0 overflow-y-auto divide-y border rounded-lg max-h-80">
             {mixSearchResults.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted-foreground">
-                No se encontraron canciones.
+                {t("songEditor.mixNoResults")}
               </div>
             ) : (
               mixSearchResults.map((song) => (
@@ -2798,9 +2895,14 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold truncate">{song.title}</div>
                     <div className="text-[10.5px] text-muted-foreground truncate">
-                      {[song.sourceSubtitle, song.toneName ? `Tono: ${song.toneName}` : null]
+                      {[
+                        song.sourceSubtitle,
+                        song.toneName
+                          ? t("common.keyPrefix", { tone: song.toneName })
+                          : null,
+                      ]
                         .filter(Boolean)
-                        .join(" • ") || "Sin subtítulo"}
+                        .join(" • ") || t("songEditor.mixNoSubtitle")}
                     </div>
                   </div>
                   <Button
@@ -2812,7 +2914,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                     onClick={() => void handleImportSongIntoMix(song)}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Agregar
+                    {t("common.add")}
                   </Button>
                 </div>
               ))
@@ -2825,32 +2927,30 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
       <Dialog open={mixNewSongOpen} onOpenChange={setMixNewSongOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Nueva canción dentro del Mix</DialogTitle>
-            <DialogDescription>
-              Agrega una canción nueva directamente a este Mix. Puedes pegar la letra con saltos dobles para crear sus diapositivas de una vez.
-            </DialogDescription>
+            <DialogTitle>{t("songEditor.mixNewTitle")}</DialogTitle>
+            <DialogDescription>{t("songEditor.mixNewDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleAddNewSongBlockToMix} className="space-y-3">
             <div className="grid grid-cols-[1fr_110px] gap-2.5">
               <div className="space-y-1">
-                <Label className="block">Nombre de la canción *</Label>
+                <Label className="block">{t("songEditor.mixNewNameLabel")}</Label>
                 <Input
                   leftIcon={<Music />}
                   value={mixNewSongTitle}
                   onChange={(e) => setMixNewSongTitle(e.target.value)}
-                  placeholder="Ej. Alabaré, Santo Santo..."
+                  placeholder={t("songEditor.mixNewNamePlaceholder")}
                   required
                   autoFocus
                 />
               </div>
               <div className="space-y-1">
-                <Label className="block">Tono</Label>
+                <Label className="block">{t("songEditor.toneLabel")}</Label>
                 <select
                   className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                   value={mixNewSongTone}
                   onChange={(e) => setMixNewSongTone(e.target.value)}
                 >
-                  <option value="">Base</option>
+                  <option value="">{t("songEditor.mixToneBase")}</option>
                   {tones.map((t) => (
                     <option key={t.id} value={t.name}>
                       {t.name}
@@ -2860,21 +2960,21 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
               </div>
             </div>
             <div className="space-y-1">
-              <Label className="block">Letra (opcional, doble salto crea slides)</Label>
+              <Label className="block">{t("songEditor.mixNewLyricsLabel")}</Label>
               <Textarea
                 value={mixNewSongLyrics}
                 onChange={(e) => setMixNewSongLyrics(e.target.value)}
-                placeholder={"Estrofa 1:\nEscribe o pega la letra aquí...\n\nCoro:\n..."}
+                placeholder={t("songEditor.mixNewLyricsPlaceholder")}
                 className="min-h-[140px] font-mono text-xs"
               />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setMixNewSongOpen(false)}>
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button type="submit">
                 <Plus className="h-4 w-4" />
-                Agregar al Mix
+                {t("songEditor.mixAddBtn")}
               </Button>
             </DialogFooter>
           </form>
@@ -2892,12 +2992,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {isDirty ? "¿Guardar cambios antes de salir?" : "¿Cerrar el editor de canción?"}
+              {isDirty ? t("songEditor.leaveDirtyTitle") : t("songEditor.leaveCleanTitle")}
             </DialogTitle>
             <DialogDescription>
-              {isDirty
-                ? "Tienes cambios sin guardar en el formulario. Puedes guardarlos antes de salir o descartarlos."
-                : "Estás en el formulario de edición/creación de canción. Confirma si deseas cerrarlo."}
+              {isDirty ? t("songEditor.leaveDirtyDesc") : t("songEditor.leaveCleanDesc")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-2">
@@ -2909,7 +3007,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 pendingLeaveActionRef.current = null;
               }}
             >
-              Seguir editando
+              {t("songEditor.keepEditing")}
             </Button>
             <Button
               type="button"
@@ -2922,7 +3020,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 action?.();
               }}
             >
-              {isDirty ? "Salir sin guardar" : "Confirmar salida"}
+              {isDirty ? t("songEditor.leaveWithoutSaving") : t("songEditor.confirmLeave")}
             </Button>
             {isDirty && (
               <Button
@@ -2936,7 +3034,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 }}
               >
                 <Save className="h-4 w-4" />
-                {saving ? "Guardando..." : "Guardar y salir"}
+                {saving ? t("common.saving") : t("songEditor.saveAndLeave")}
               </Button>
             )}
           </DialogFooter>
@@ -2964,10 +3062,16 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
             }
             setSlides(payload.slides);
             notifySuccess(
-              "Letra importada al editor",
-              `Se cargaron ${payload.slides.length} diapositivas desde ${payload.sourceName}${
-                payload.appliedTimings ? " con tiempos LRC" : ""
-              }.`
+              t("songEditor.webImportTitle"),
+              payload.appliedTimings
+                ? t("songEditor.webImportLrcDesc", {
+                    count: payload.slides.length,
+                    source: payload.sourceName,
+                  })
+                : t("songEditor.webImportDesc", {
+                    count: payload.slides.length,
+                    source: payload.sourceName,
+                  })
             );
           }}
         />

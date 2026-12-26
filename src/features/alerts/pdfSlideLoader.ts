@@ -1,4 +1,5 @@
 import * as pdfjsLib from "pdfjs-dist";
+import { tCurrent } from "@/i18n";
 import type { EphemeralMediaItem } from "@/features/alerts/mediaChannelUtils";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -23,7 +24,8 @@ export async function renderPdfBytesToSlides(
   const totalPages = pdf.numPages;
   const count = Math.min(totalPages, MAX_PDF_PAGES);
   const items: EphemeralMediaItem[] = [];
-  const baseName = fileName.replace(/\.pdf$/i, "").trim() || "Presentación";
+  const baseName =
+    fileName.replace(/\.pdf$/i, "").trim() || tCurrent("mediaChannel.presentationFallback");
 
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");

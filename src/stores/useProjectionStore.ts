@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api } from "@/lib/tauriApi";
 import { getSavedSlideTransition, saveSlideTransition } from "@/lib/theme";
+import { getActiveCustomLocaleTree, getCurrentLocale, useI18nStore } from "@/i18n";
 import type {
   AudioOutputInfo,
   LiveCountdown,
@@ -484,6 +485,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       screensaverLogo: state.screensaverLogo,
       nextSetlistItem: nextItem,
       slideTransition: state.slideTransition,
+      locale: getCurrentLocale(),
+      customLocaleTree: getActiveCustomLocaleTree(),
       preferences: state.preferences,
     };
   },
@@ -529,6 +532,8 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
   const setlistPlayback = useProjectionStore((s) => s.setlistPlayback);
   const slideTransition = useProjectionStore((s) => s.slideTransition);
   const preferences = useProjectionStore((s) => s.preferences);
+  const locale = useI18nStore((s) => s.locale);
+  useI18nStore((s) => s.customLocales);
 
   return {
     source,
@@ -549,6 +554,8 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
     screensaverLogo,
     nextSetlistItem: computeNextSetlistItem(setlistPlayback),
     slideTransition,
+    locale,
+    customLocaleTree: getActiveCustomLocaleTree(),
     preferences,
   };
 }

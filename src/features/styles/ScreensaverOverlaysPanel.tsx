@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { useT } from "@/i18n";
 import {
   AlignCenter,
   AlignLeft,
@@ -58,39 +59,38 @@ type SubTab = "text" | "style" | "position";
 
 interface PositionPreset {
   id: string;
-  label: string;
   x: number;
   y: number;
 }
 
 const TITLE_POS_PRESETS: PositionPreset[] = [
-  { id: "top", label: "Arriba", x: 50, y: 15 },
-  { id: "center", label: "Centro", x: 50, y: 50 },
-  { id: "bottom", label: "Abajo", x: 50, y: 85 },
-  { id: "top-left", label: "Superior izquierda", x: 10, y: 12 },
-  { id: "top-right", label: "Superior derecha", x: 90, y: 12 },
-  { id: "bottom-left", label: "Inferior izquierda", x: 10, y: 88 },
-  { id: "bottom-right", label: "Inferior derecha", x: 90, y: 88 },
+  { id: "top", x: 50, y: 15 },
+  { id: "center", x: 50, y: 50 },
+  { id: "bottom", x: 50, y: 85 },
+  { id: "top-left", x: 10, y: 12 },
+  { id: "top-right", x: 90, y: 12 },
+  { id: "bottom-left", x: 10, y: 88 },
+  { id: "bottom-right", x: 90, y: 88 },
 ];
 
 const SUBTITLE_POS_PRESETS: PositionPreset[] = [
-  { id: "top", label: "Arriba", x: 50, y: 24 },
-  { id: "center", label: "Centro", x: 50, y: 64 },
-  { id: "bottom", label: "Abajo", x: 50, y: 88 },
-  { id: "top-left", label: "Superior izquierda", x: 10, y: 20 },
-  { id: "top-right", label: "Superior derecha", x: 90, y: 20 },
-  { id: "bottom-left", label: "Inferior izquierda", x: 10, y: 90 },
-  { id: "bottom-right", label: "Inferior derecha", x: 90, y: 90 },
+  { id: "top", x: 50, y: 24 },
+  { id: "center", x: 50, y: 64 },
+  { id: "bottom", x: 50, y: 88 },
+  { id: "top-left", x: 10, y: 20 },
+  { id: "top-right", x: 90, y: 20 },
+  { id: "bottom-left", x: 10, y: 90 },
+  { id: "bottom-right", x: 90, y: 90 },
 ];
 
 const IMAGE_POS_PRESETS: PositionPreset[] = [
-  { id: "top", label: "Arriba", x: 50, y: 25 },
-  { id: "center", label: "Centro", x: 50, y: 50 },
-  { id: "bottom", label: "Abajo", x: 50, y: 82 },
-  { id: "top-left", label: "Superior izquierda", x: 10, y: 12 },
-  { id: "top-right", label: "Superior derecha", x: 90, y: 12 },
-  { id: "bottom-left", label: "Inferior izquierda", x: 10, y: 88 },
-  { id: "bottom-right", label: "Inferior derecha", x: 90, y: 88 },
+  { id: "top", x: 50, y: 25 },
+  { id: "center", x: 50, y: 50 },
+  { id: "bottom", x: 50, y: 82 },
+  { id: "top-left", x: 10, y: 12 },
+  { id: "top-right", x: 90, y: 12 },
+  { id: "bottom-left", x: 10, y: 88 },
+  { id: "bottom-right", x: 90, y: 88 },
 ];
 
 interface ResettableSliderFieldProps {
@@ -116,6 +116,7 @@ const ResettableSliderField: React.FC<ResettableSliderFieldProps> = ({
   onChange,
   onReset,
 }) => {
+  const { t } = useT();
   const isModified = Math.abs(value - defaultValue) > 0.001;
   return (
     <div className="space-y-1">
@@ -128,7 +129,7 @@ const ResettableSliderField: React.FC<ResettableSliderFieldProps> = ({
           {isModified && (
             <button
               type="button"
-              title={`Restablecer ${label.toLowerCase()}`}
+              title={t("screensaverOverlays.resetFieldTitle", { field: label.toLowerCase() })}
               onClick={onReset}
               className="h-4 w-4 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
             >
@@ -165,11 +166,32 @@ const PositionPickerBlock: React.FC<PositionPickerBlockProps> = ({
   defaultY,
   onChangePos,
 }) => {
+  const { t } = useT();
   const activePreset = presets.find((p) => p.x === posX && p.y === posY)?.id ?? "custom";
+  const getPresetLabel = (id: string) => {
+    switch (id) {
+      case "top":
+        return t("screensaverOverlays.pos_top");
+      case "center":
+        return t("screensaverOverlays.pos_center");
+      case "bottom":
+        return t("screensaverOverlays.pos_bottom");
+      case "top-left":
+        return t("screensaverOverlays.pos_top-left");
+      case "top-right":
+        return t("screensaverOverlays.pos_top-right");
+      case "bottom-left":
+        return t("screensaverOverlays.pos_bottom-left");
+      case "bottom-right":
+        return t("screensaverOverlays.pos_bottom-right");
+      default:
+        return id;
+    }
+  };
   return (
     <div className="space-y-2.5">
       <div className="space-y-1">
-        <Label className="text-[11px]">Posición en pantalla</Label>
+        <Label className="text-[11px]">{t("screensaverOverlays.screenPosition")}</Label>
         <Select
           value={activePreset}
           onValueChange={(val) => {
@@ -183,12 +205,12 @@ const PositionPickerBlock: React.FC<PositionPickerBlockProps> = ({
           <SelectContent>
             {presets.map((p) => (
               <SelectItem key={p.id} value={p.id} className="text-xs">
-                {p.label}
+                {getPresetLabel(p.id)}
               </SelectItem>
             ))}
             {activePreset === "custom" && (
               <SelectItem value="custom" className="text-xs">
-                Personalizado ({posX}%, {posY}%)
+                {t("screensaverOverlays.customPosition", { x: posX, y: posY })}
               </SelectItem>
             )}
           </SelectContent>
@@ -197,7 +219,7 @@ const PositionPickerBlock: React.FC<PositionPickerBlockProps> = ({
 
       <div className="grid grid-cols-2 gap-3">
         <ResettableSliderField
-          label="Horizontal (X)"
+          label={t("screensaverOverlays.horizontalX")}
           value={posX}
           defaultValue={defaultX}
           displayValue={`${posX}%`}
@@ -208,7 +230,7 @@ const PositionPickerBlock: React.FC<PositionPickerBlockProps> = ({
           onReset={() => onChangePos(defaultX, posY, true)}
         />
         <ResettableSliderField
-          label="Vertical (Y)"
+          label={t("screensaverOverlays.verticalY")}
           value={posY}
           defaultValue={defaultY}
           displayValue={`${posY}%`}
@@ -232,13 +254,14 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
   currentStyle,
   updateCurrentStyle,
 }) => {
+  const { t } = useT();
   const [titleTab, setTitleTab] = useState<SubTab>("text");
   const [subTab, setSubTab] = useState<SubTab>("text");
 
   const handlePickFloatingImage = async () => {
     const selected = await openFileDialog({
       multiple: false,
-      filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "gif", "svg"] }],
+      filters: [{ name: t("screensaverOverlays.imagesFilter"), extensions: ["png", "jpg", "jpeg", "webp", "gif", "svg"] }],
     });
     if (typeof selected === "string" && selected) {
       updateCurrentStyle(
@@ -255,22 +278,22 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
     <div className="grid grid-cols-3 gap-1 rounded-lg border bg-background/80 p-0.5">
       {(
         [
-          { id: "text", label: "Texto" },
-          { id: "style", label: "Estilo" },
-          { id: "position", label: "Posición" },
+          { id: "text", label: t("screensaverOverlays.tabText") },
+          { id: "style", label: t("screensaverOverlays.tabStyle") },
+          { id: "position", label: t("screensaverOverlays.tabPosition") },
         ] as const
-      ).map((t) => (
+      ).map((tab) => (
         <button
-          key={t.id}
+          key={tab.id}
           type="button"
-          onClick={() => onChange(t.id)}
+          onClick={() => onChange(tab.id)}
           className={`h-7 rounded-md text-[11px] font-medium transition-colors ${
-            active === t.id
+            active === tab.id
               ? "bg-primary text-primary-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          {t.label}
+          {tab.label}
         </button>
       ))}
     </div>
@@ -282,10 +305,10 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
       <AccordionItem value="screensaver_text">
         <AccordionTrigger>
           <Type className="h-3.5 w-3.5 text-primary" />
-          <span>Título permanente del Salvapantallas</span>
+          <span>{t("screensaverOverlays.titleSection")}</span>
           {currentStyle.screensaverTextEnabled && (
             <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
-              Activo
+              {t("common.active")}
             </span>
           )}
         </AccordionTrigger>
@@ -293,9 +316,9 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
           {/* Master enable switch */}
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/70 px-3 py-2">
             <div className="min-w-0">
-              <div className="text-xs font-medium">Mostrar título en Visor Externo</div>
+              <div className="text-xs font-medium">{t("screensaverOverlays.showTitleExternal")}</div>
               <p className="text-[10.5px] text-muted-foreground">
-                Texto fijo sobre el salvapantallas del proyector.
+                {t("screensaverOverlays.showTitleExternalDesc")}
               </p>
             </div>
             <Switch
@@ -311,19 +334,19 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
           {titleTab === "text" && (
             <div className="space-y-3">
               <div className="space-y-1">
-                <Label className="text-[11px]">Contenido</Label>
+                <Label className="text-[11px]">{t("screensaverOverlays.contentLabel")}</Label>
                 <textarea
                   rows={2}
                   maxLength={500}
                   value={currentStyle.screensaverText}
                   onChange={(e) => updateCurrentStyle({ screensaverText: e.target.value })}
-                  placeholder="Ej. Bienvenidos a nuestra Iglesia"
+                  placeholder={t("screensaverOverlays.titlePlaceholder")}
                   className="w-full rounded-lg border border-input bg-background px-2.5 py-2 text-xs leading-relaxed outline-none focus:ring-1 focus:ring-ring resize-y"
                 />
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[11px]">Fuente</Label>
+                <Label className="text-[11px]">{t("screensaverOverlays.fontLabel")}</Label>
                 <Select
                   value={currentStyle.screensaverTextFontFamily || "Montserrat"}
                   onValueChange={(val) =>
@@ -336,7 +359,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   <SelectContent>
                     {PROJECTION_FONTS.map((f) => (
                       <SelectItem key={f} value={f}>
-                        {f}
+                        {f === "Sistema" ? t("screensaverOverlays.fontSystem") : f}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -345,7 +368,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
               <div className="grid grid-cols-2 gap-3">
                 <ResettableSliderField
-                  label="Tamaño"
+                  label={t("screensaverOverlays.sizeLabel")}
                   value={currentStyle.screensaverTextFontSize}
                   defaultValue={48}
                   displayValue={`${currentStyle.screensaverTextFontSize}px`}
@@ -356,7 +379,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   onReset={() => updateCurrentStyle({ screensaverTextFontSize: 48 }, true)}
                 />
                 <ResettableSliderField
-                  label="Interlineado"
+                  label={t("screensaverOverlays.lineHeightLabel")}
                   value={currentStyle.screensaverTextLineHeight ?? 1.25}
                   defaultValue={1.25}
                   displayValue={`${(currentStyle.screensaverTextLineHeight ?? 1.25).toFixed(2)}×`}
@@ -372,7 +395,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
               <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/50 px-3 py-1.5">
                 <span className="text-[11px] text-muted-foreground">
-                  Ocultar con cronómetro o reloj
+                  {t("screensaverOverlays.hideOnCountdown")}
                 </span>
                 <Switch
                   checked={currentStyle.screensaverTextHideOnCountdown}
@@ -389,9 +412,11 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
               {/* Color / Gradient */}
               <div className="rounded-xl border border-border/70 bg-background/60 p-2.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium">Color de letra</span>
+                  <span className="text-[11px] font-medium">
+                    {t("screensaverOverlays.textColorLabel")}
+                  </span>
                   <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-muted-foreground">
-                    <span>Degradado</span>
+                    <span>{t("screensaverOverlays.gradientLabel")}</span>
                     <Switch
                       checked={Boolean(currentStyle.screensaverTextGradientEnabled)}
                       onCheckedChange={(checked) =>
@@ -411,10 +436,12 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                       size="sm"
                       value={currentStyle.screensaverTextColor}
                       onChange={(val) => updateCurrentStyle({ screensaverTextColor: val })}
-                      title="Color principal"
+                      title={t("screensaverOverlays.primaryColorTitle")}
                     />
                     <span className="text-[11px] font-medium">
-                      {currentStyle.screensaverTextGradientEnabled ? "Color 1" : "Color"}
+                      {currentStyle.screensaverTextGradientEnabled
+                        ? t("screensaverOverlays.color1")
+                        : t("screensaverOverlays.colorLabel")}
                     </span>
                   </label>
                   {currentStyle.screensaverTextGradientEnabled && (
@@ -425,16 +452,18 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                         onChange={(val) =>
                           updateCurrentStyle({ screensaverTextGradientEndColor: val })
                         }
-                        title="Color 2"
+                        title={t("screensaverOverlays.color2")}
                       />
-                      <span className="text-[11px] font-medium">Color 2</span>
+                      <span className="text-[11px] font-medium">
+                        {t("screensaverOverlays.color2")}
+                      </span>
                     </label>
                   )}
                 </div>
 
                 {currentStyle.screensaverTextGradientEnabled && (
                   <ResettableSliderField
-                    label="Ángulo degradado"
+                    label={t("screensaverOverlays.gradientAngle")}
                     value={currentStyle.screensaverTextGradientAngle ?? 90}
                     defaultValue={90}
                     displayValue={`${currentStyle.screensaverTextGradientAngle ?? 90}°`}
@@ -452,9 +481,9 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                 <div className="grid grid-cols-3 gap-1 rounded-lg border bg-background p-0.5">
                   {(
                     [
-                      { id: "left", label: "Izquierda", icon: AlignLeft },
-                      { id: "center", label: "Centro", icon: AlignCenter },
-                      { id: "right", label: "Derecha", icon: AlignRight },
+                      { id: "left", label: t("screensaverOverlays.alignLeft"), icon: AlignLeft },
+                      { id: "center", label: t("screensaverOverlays.alignCenter"), icon: AlignCenter },
+                      { id: "right", label: t("screensaverOverlays.alignRight"), icon: AlignRight },
                     ] as const
                   ).map((opt) => {
                     const Icon = opt.icon;
@@ -479,7 +508,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1 cursor-pointer text-[11px]">
-                    <span>Negrita</span>
+                    <span>{t("screensaverOverlays.bold")}</span>
                     <Switch
                       checked={currentStyle.screensaverTextBold}
                       onCheckedChange={(checked) =>
@@ -489,7 +518,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   </label>
                   <div className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1.5 text-[11px]">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span>Sombra</span>
+                      <span>{t("screensaverOverlays.shadow")}</span>
                       {currentStyle.screensaverTextShadow && (
                         <RoundColorPicker
                           size="sm"
@@ -497,7 +526,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                           onChange={(val) =>
                             updateCurrentStyle({ screensaverTextShadowColor: val })
                           }
-                          title="Color de sombra"
+                          title={t("screensaverOverlays.shadowColorTitle")}
                         />
                       )}
                     </div>
@@ -510,7 +539,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   </div>
                   <div className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1.5 text-[11px]">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span>Borde</span>
+                      <span>{t("screensaverOverlays.stroke")}</span>
                       {currentStyle.screensaverTextStrokeEnabled && (
                         <RoundColorPicker
                           size="sm"
@@ -518,7 +547,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                           onChange={(val) =>
                             updateCurrentStyle({ screensaverTextStrokeColor: val })
                           }
-                          title="Color de borde"
+                          title={t("screensaverOverlays.strokeColorTitle")}
                         />
                       )}
                     </div>
@@ -530,7 +559,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                     />
                   </div>
                   <label className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1 cursor-pointer text-[11px]">
-                    <span>Fondo widget</span>
+                    <span>{t("screensaverOverlays.widgetBg")}</span>
                     <Switch
                       checked={currentStyle.screensaverTextBgEnabled}
                       onCheckedChange={(checked) =>
@@ -542,7 +571,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
                 {currentStyle.screensaverTextStrokeEnabled && (
                   <ResettableSliderField
-                    label="Grosor del borde"
+                    label={t("screensaverOverlays.strokeWidth")}
                     value={currentStyle.screensaverTextStrokeWidth ?? 2}
                     defaultValue={2}
                     displayValue={`${currentStyle.screensaverTextStrokeWidth ?? 2}px`}
@@ -558,7 +587,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
               {/* Curvature + Rotation (Title ONLY has rotation) */}
               <div className="grid grid-cols-2 gap-3 pt-1 border-t border-border/60">
                 <ResettableSliderField
-                  label="Curvatura"
+                  label={t("screensaverOverlays.curvature")}
                   value={currentStyle.screensaverTextCurve ?? 0}
                   defaultValue={0}
                   displayValue={`${currentStyle.screensaverTextCurve ?? 0}`}
@@ -569,7 +598,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   onReset={() => updateCurrentStyle({ screensaverTextCurve: 0 }, true)}
                 />
                 <ResettableSliderField
-                  label="Girar título"
+                  label={t("screensaverOverlays.rotateTitle")}
                   value={currentStyle.screensaverTextRotation ?? 0}
                   defaultValue={0}
                   displayValue={`${currentStyle.screensaverTextRotation ?? 0}°`}
@@ -629,7 +658,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                     )
                   }
                 >
-                  <RotateCcw className="h-3 w-3" /> Restablecer estilo del título
+                  <RotateCcw className="h-3 w-3" /> {t("screensaverOverlays.resetTitleStyle")}
                 </Button>
               </div>
             </div>
@@ -641,10 +670,10 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
       <AccordionItem value="screensaver_subtitle">
         <AccordionTrigger>
           <Type className="h-3.5 w-3.5 text-primary" />
-          <span>Subtítulo permanente del Salvapantallas</span>
+          <span>{t("screensaverOverlays.subtitleSection")}</span>
           {currentStyle.screensaverSubtitleEnabled && (
             <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
-              Activo
+              {t("common.active")}
             </span>
           )}
         </AccordionTrigger>
@@ -652,9 +681,11 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
           {/* Master enable switch */}
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/70 px-3 py-2">
             <div className="min-w-0">
-              <div className="text-xs font-medium">Mostrar subtítulo en Visor Externo</div>
+              <div className="text-xs font-medium">
+                {t("screensaverOverlays.showSubtitleExternal")}
+              </div>
               <p className="text-[10.5px] text-muted-foreground">
-                Texto secundario fijo en el salvapantallas del proyector.
+                {t("screensaverOverlays.showSubtitleExternalDesc")}
               </p>
             </div>
             <Switch
@@ -670,19 +701,19 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
           {subTab === "text" && (
             <div className="space-y-3">
               <div className="space-y-1">
-                <Label className="text-[11px]">Contenido</Label>
+                <Label className="text-[11px]">{t("screensaverOverlays.contentLabel")}</Label>
                 <textarea
                   rows={2}
                   maxLength={500}
                   value={currentStyle.screensaverSubtitle}
                   onChange={(e) => updateCurrentStyle({ screensaverSubtitle: e.target.value })}
-                  placeholder="Ej. Culto Dominical · 11:00 hrs"
+                  placeholder={t("screensaverOverlays.subtitlePlaceholder")}
                   className="w-full rounded-lg border border-input bg-background px-2.5 py-2 text-xs leading-relaxed outline-none focus:ring-1 focus:ring-ring resize-y"
                 />
               </div>
 
               <div className="space-y-1">
-                <Label className="text-[11px]">Fuente</Label>
+                <Label className="text-[11px]">{t("screensaverOverlays.fontLabel")}</Label>
                 <Select
                   value={currentStyle.screensaverSubtitleFontFamily || "Montserrat"}
                   onValueChange={(val) =>
@@ -695,7 +726,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   <SelectContent>
                     {PROJECTION_FONTS.map((f) => (
                       <SelectItem key={f} value={f}>
-                        {f}
+                        {f === "Sistema" ? t("screensaverOverlays.fontSystem") : f}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -704,7 +735,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
               <div className="grid grid-cols-2 gap-3">
                 <ResettableSliderField
-                  label="Tamaño"
+                  label={t("screensaverOverlays.sizeLabel")}
                   value={currentStyle.screensaverSubtitleFontSize}
                   defaultValue={30}
                   displayValue={`${currentStyle.screensaverSubtitleFontSize}px`}
@@ -715,7 +746,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   onReset={() => updateCurrentStyle({ screensaverSubtitleFontSize: 30 }, true)}
                 />
                 <ResettableSliderField
-                  label="Interlineado"
+                  label={t("screensaverOverlays.lineHeightLabel")}
                   value={currentStyle.screensaverSubtitleLineHeight ?? 1.3}
                   defaultValue={1.3}
                   displayValue={`${(currentStyle.screensaverSubtitleLineHeight ?? 1.3).toFixed(2)}×`}
@@ -731,7 +762,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
               <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/50 px-3 py-1.5">
                 <span className="text-[11px] text-muted-foreground">
-                  Ocultar con cronómetro o reloj
+                  {t("screensaverOverlays.hideOnCountdown")}
                 </span>
                 <Switch
                   checked={currentStyle.screensaverSubtitleHideOnCountdown}
@@ -748,9 +779,11 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
               {/* Color / Gradient */}
               <div className="rounded-xl border border-border/70 bg-background/60 p-2.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium">Color de letra</span>
+                  <span className="text-[11px] font-medium">
+                    {t("screensaverOverlays.textColorLabel")}
+                  </span>
                   <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-muted-foreground">
-                    <span>Degradado</span>
+                    <span>{t("screensaverOverlays.gradientLabel")}</span>
                     <Switch
                       checked={Boolean(currentStyle.screensaverSubtitleGradientEnabled)}
                       onCheckedChange={(checked) =>
@@ -770,10 +803,12 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                       size="sm"
                       value={currentStyle.screensaverSubtitleColor}
                       onChange={(val) => updateCurrentStyle({ screensaverSubtitleColor: val })}
-                      title="Color principal"
+                      title={t("screensaverOverlays.primaryColorTitle")}
                     />
                     <span className="text-[11px] font-medium">
-                      {currentStyle.screensaverSubtitleGradientEnabled ? "Color 1" : "Color"}
+                      {currentStyle.screensaverSubtitleGradientEnabled
+                        ? t("screensaverOverlays.color1")
+                        : t("screensaverOverlays.colorLabel")}
                     </span>
                   </label>
                   {currentStyle.screensaverSubtitleGradientEnabled && (
@@ -784,16 +819,18 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                         onChange={(val) =>
                           updateCurrentStyle({ screensaverSubtitleGradientEndColor: val })
                         }
-                        title="Color 2"
+                        title={t("screensaverOverlays.color2")}
                       />
-                      <span className="text-[11px] font-medium">Color 2</span>
+                      <span className="text-[11px] font-medium">
+                        {t("screensaverOverlays.color2")}
+                      </span>
                     </label>
                   )}
                 </div>
 
                 {currentStyle.screensaverSubtitleGradientEnabled && (
                   <ResettableSliderField
-                    label="Ángulo degradado"
+                    label={t("screensaverOverlays.gradientAngle")}
                     value={currentStyle.screensaverSubtitleGradientAngle ?? 90}
                     defaultValue={90}
                     displayValue={`${currentStyle.screensaverSubtitleGradientAngle ?? 90}°`}
@@ -815,9 +852,9 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                 <div className="grid grid-cols-3 gap-1 rounded-lg border bg-background p-0.5">
                   {(
                     [
-                      { id: "left", label: "Izquierda", icon: AlignLeft },
-                      { id: "center", label: "Centro", icon: AlignCenter },
-                      { id: "right", label: "Derecha", icon: AlignRight },
+                      { id: "left", label: t("screensaverOverlays.alignLeft"), icon: AlignLeft },
+                      { id: "center", label: t("screensaverOverlays.alignCenter"), icon: AlignCenter },
+                      { id: "right", label: t("screensaverOverlays.alignRight"), icon: AlignRight },
                     ] as const
                   ).map((opt) => {
                     const Icon = opt.icon;
@@ -844,7 +881,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1 cursor-pointer text-[11px]">
-                    <span>Negrita</span>
+                    <span>{t("screensaverOverlays.bold")}</span>
                     <Switch
                       checked={currentStyle.screensaverSubtitleBold}
                       onCheckedChange={(checked) =>
@@ -854,7 +891,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   </label>
                   <div className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1.5 text-[11px]">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span>Sombra</span>
+                      <span>{t("screensaverOverlays.shadow")}</span>
                       {currentStyle.screensaverSubtitleShadow && (
                         <RoundColorPicker
                           size="sm"
@@ -862,7 +899,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                           onChange={(val) =>
                             updateCurrentStyle({ screensaverSubtitleShadowColor: val })
                           }
-                          title="Color de sombra"
+                          title={t("screensaverOverlays.shadowColorTitle")}
                         />
                       )}
                     </div>
@@ -875,7 +912,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   </div>
                   <div className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1.5 text-[11px]">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span>Borde</span>
+                      <span>{t("screensaverOverlays.stroke")}</span>
                       {currentStyle.screensaverSubtitleStrokeEnabled && (
                         <RoundColorPicker
                           size="sm"
@@ -883,7 +920,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                           onChange={(val) =>
                             updateCurrentStyle({ screensaverSubtitleStrokeColor: val })
                           }
-                          title="Color de borde"
+                          title={t("screensaverOverlays.strokeColorTitle")}
                         />
                       )}
                     </div>
@@ -895,7 +932,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                     />
                   </div>
                   <label className="rounded-lg border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-1 cursor-pointer text-[11px]">
-                    <span>Fondo widget</span>
+                    <span>{t("screensaverOverlays.widgetBg")}</span>
                     <Switch
                       checked={currentStyle.screensaverSubtitleBgEnabled}
                       onCheckedChange={(checked) =>
@@ -907,7 +944,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
                 {currentStyle.screensaverSubtitleStrokeEnabled && (
                   <ResettableSliderField
-                    label="Grosor del borde"
+                    label={t("screensaverOverlays.strokeWidth")}
                     value={currentStyle.screensaverSubtitleStrokeWidth ?? 2}
                     defaultValue={2}
                     displayValue={`${currentStyle.screensaverSubtitleStrokeWidth ?? 2}px`}
@@ -927,7 +964,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
               {/* Curvature (no rotation on subtitle) */}
               <div className="pt-1 border-t border-border/60">
                 <ResettableSliderField
-                  label="Curvatura"
+                  label={t("screensaverOverlays.curvature")}
                   value={currentStyle.screensaverSubtitleCurve ?? 0}
                   defaultValue={0}
                   displayValue={`${currentStyle.screensaverSubtitleCurve ?? 0}`}
@@ -989,7 +1026,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                     )
                   }
                 >
-                  <RotateCcw className="h-3 w-3" /> Restablecer estilo del subtítulo
+                  <RotateCcw className="h-3 w-3" /> {t("screensaverOverlays.resetSubtitleStyle")}
                 </Button>
               </div>
             </div>
@@ -1001,19 +1038,19 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
       <AccordionItem value="screensaver_image">
         <AccordionTrigger>
           <ImageIcon className="h-3.5 w-3.5 text-primary" />
-          <span>Imagen flotante del Salvapantallas</span>
+          <span>{t("screensaverOverlays.imageSection")}</span>
           {currentStyle.screensaverImageEnabled && currentStyle.screensaverImagePath && (
             <span className="rounded-full bg-primary/15 text-primary px-1.5 py-0 text-[10px] font-medium">
-              Activa
+              {t("screensaverOverlays.activeFem")}
             </span>
           )}
         </AccordionTrigger>
         <AccordionContent className="space-y-3">
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/70 px-3 py-2">
             <div className="min-w-0">
-              <div className="text-xs font-medium">Mostrar imagen en Visor Externo</div>
+              <div className="text-xs font-medium">{t("screensaverOverlays.showImageExternal")}</div>
               <p className="text-[10.5px] text-muted-foreground">
-                Imagen pequeña ubicable libremente (ej. insignia, evento o gráfico PNG).
+                {t("screensaverOverlays.showImageExternalDesc")}
               </p>
             </div>
             <Switch
@@ -1033,7 +1070,9 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
               onClick={() => void handlePickFloatingImage()}
             >
               <FolderOpen className="h-3 w-3" />
-              {currentStyle.screensaverImagePath ? "Cambiar imagen" : "Subir imagen"}
+              {currentStyle.screensaverImagePath
+                ? t("screensaverOverlays.changeImage")
+                : t("screensaverOverlays.uploadImage")}
             </Button>
             {currentStyle.screensaverImagePath && (
               <>
@@ -1045,7 +1084,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   size="icon"
                   variant="ghost"
                   className="h-6 w-6 shrink-0"
-                  title="Quitar imagen"
+                  title={t("screensaverOverlays.removeImageTitle")}
                   onClick={() =>
                     updateCurrentStyle(
                       { screensaverImageEnabled: false, screensaverImagePath: null },
@@ -1061,7 +1100,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
           <div className="grid grid-cols-2 gap-3">
             <ResettableSliderField
-              label="Tamaño"
+              label={t("screensaverOverlays.sizeLabel")}
               value={currentStyle.screensaverImageSize ?? 22}
               defaultValue={22}
               displayValue={`${currentStyle.screensaverImageSize ?? 22}%`}
@@ -1072,7 +1111,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
               onReset={() => updateCurrentStyle({ screensaverImageSize: 22 }, true)}
             />
             <ResettableSliderField
-              label="Opacidad"
+              label={t("screensaverOverlays.opacityLabel")}
               value={currentStyle.screensaverImageOpacity ?? 100}
               defaultValue={100}
               displayValue={`${currentStyle.screensaverImageOpacity ?? 100}%`}
@@ -1098,7 +1137,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
 
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/50 px-3 py-1.5">
               <span className="text-[11px] text-muted-foreground">
-                Ocultar con cronómetro o reloj
+                {t("screensaverOverlays.hideOnCountdown")}
               </span>
               <Switch
                 checked={Boolean(currentStyle.screensaverImageHideOnCountdown)}
@@ -1127,7 +1166,7 @@ export const ScreensaverOverlaysPanel: React.FC<ScreensaverOverlaysPanelProps> =
                   )
                 }
               >
-                <RotateCcw className="h-3 w-3" /> Restablecer imagen
+                <RotateCcw className="h-3 w-3" /> {t("screensaverOverlays.resetImageStyle")}
               </Button>
             </div>
           </div>

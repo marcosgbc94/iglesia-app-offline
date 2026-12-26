@@ -1,8 +1,9 @@
 import type { LiveBarStyleId } from "@/types/models";
+import type { TranslationKey } from "@/i18n";
 
 export interface LiveBarStyle {
   id: LiveBarStyleId;
-  label: string;
+  labelKey: TranslationKey;
   category: "classic" | "gradient";
   swatchClass: string;
   barClass: string;
@@ -13,7 +14,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   // Clásicos (colores sólidos, sin degradado)
   {
     id: "blue_glass",
-    label: "Cielo Profundo",
+    labelKey: "theme.liveBar_blue_glass",
     category: "classic",
     swatchClass: "bg-blue-600",
     barClass:
@@ -23,7 +24,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "dark_glass",
-    label: "Obsidiana",
+    labelKey: "theme.liveBar_dark_glass",
     category: "classic",
     swatchClass: "bg-slate-900",
     barClass:
@@ -33,7 +34,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "violet_glass",
-    label: "Adoración",
+    labelKey: "theme.liveBar_violet_glass",
     category: "classic",
     swatchClass: "bg-violet-600",
     barClass:
@@ -43,7 +44,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "emerald_glass",
-    label: "Bosque Vivo",
+    labelKey: "theme.liveBar_emerald_glass",
     category: "classic",
     swatchClass: "bg-emerald-600",
     barClass:
@@ -53,7 +54,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "amber_glass",
-    label: "Luz Dorada",
+    labelKey: "theme.liveBar_amber_glass",
     category: "classic",
     swatchClass: "bg-amber-600",
     barClass:
@@ -63,7 +64,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "accent_glass",
-    label: "Énfasis Activo",
+    labelKey: "theme.liveBar_accent_glass",
     category: "classic",
     swatchClass: "bg-primary",
     barClass:
@@ -75,7 +76,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   // Degradados (CSS puro, sin carga extra de GPU/CPU)
   {
     id: "aurora_gradient",
-    label: "Aurora Boreal",
+    labelKey: "theme.liveBar_aurora_gradient",
     category: "gradient",
     swatchClass: "bg-gradient-to-r from-indigo-600 via-purple-600 to-teal-500",
     barClass:
@@ -85,7 +86,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "sunset_gradient",
-    label: "Atardecer",
+    labelKey: "theme.liveBar_sunset_gradient",
     category: "gradient",
     swatchClass: "bg-gradient-to-r from-rose-600 via-orange-500 to-amber-500",
     barClass:
@@ -95,7 +96,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "ocean_gradient",
-    label: "Océano Vivo",
+    labelKey: "theme.liveBar_ocean_gradient",
     category: "gradient",
     swatchClass: "bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-700",
     barClass:
@@ -105,7 +106,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "royal_gradient",
-    label: "Púrpura Real",
+    labelKey: "theme.liveBar_royal_gradient",
     category: "gradient",
     swatchClass: "bg-gradient-to-r from-fuchsia-700 via-violet-700 to-slate-900",
     barClass:
@@ -115,7 +116,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "dawn_gradient",
-    label: "Alba Serena",
+    labelKey: "theme.liveBar_dawn_gradient",
     category: "gradient",
     swatchClass: "bg-gradient-to-r from-sky-500 via-indigo-500 to-fuchsia-600",
     barClass:
@@ -125,7 +126,7 @@ export const LIVE_BAR_STYLES: LiveBarStyle[] = [
   },
   {
     id: "crimson_night_gradient",
-    label: "Noche Carmesí",
+    labelKey: "theme.liveBar_crimson_night_gradient",
     category: "gradient",
     swatchClass: "bg-gradient-to-r from-slate-900 via-rose-800 to-red-600",
     barClass:
@@ -147,14 +148,14 @@ export type SlideTransitionId = "fade" | "slide-up" | "zoom" | "blur" | "none";
 
 export const SLIDE_TRANSITION_OPTIONS: {
   id: SlideTransitionId;
-  label: string;
-  description: string;
+  labelKey: TranslationKey;
+  descriptionKey: TranslationKey;
 }[] = [
-  { id: "fade", label: "Fundido suave", description: "Aparición gradual limpia (predeterminado)" },
-  { id: "slide-up", label: "Deslizar arriba", description: "Desplazamiento vertical sutil" },
-  { id: "zoom", label: "Zoom suave", description: "Acercamiento ligero al cambiar" },
-  { id: "blur", label: "Desenfoque", description: "Transición etérea con desenfoque" },
-  { id: "none", label: "Instantáneo", description: "Sin animación (máximo rendimiento)" },
+  { id: "fade", labelKey: "theme.transition_fade_label", descriptionKey: "theme.transition_fade_desc" },
+  { id: "slide-up", labelKey: "theme.transition_slide_up_label", descriptionKey: "theme.transition_slide_up_desc" },
+  { id: "zoom", labelKey: "theme.transition_zoom_label", descriptionKey: "theme.transition_zoom_desc" },
+  { id: "blur", labelKey: "theme.transition_blur_label", descriptionKey: "theme.transition_blur_desc" },
+  { id: "none", labelKey: "theme.transition_none_label", descriptionKey: "theme.transition_none_desc" },
 ];
 
 export function getSavedSlideTransition(): SlideTransitionId {
@@ -301,7 +302,7 @@ export type AccentPaletteId =
 
 export interface AccentPalette {
   id: AccentPaletteId;
-  label: string;
+  labelKey: TranslationKey;
   category: "solid" | "gradient";
   swatchHex: string;
   gradientCss?: string;
@@ -321,7 +322,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   // Sólidos
   {
     id: "blue",
-    label: "Santuario",
+    labelKey: "theme.accent_blue",
     category: "solid",
     swatchHex: "#0070d2",
     lightPrimary: "208 100% 41%",
@@ -331,7 +332,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "indigo",
-    label: "Noche Real",
+    labelKey: "theme.accent_indigo",
     category: "solid",
     swatchHex: "#4f46e5",
     lightPrimary: "239 84% 60%",
@@ -341,7 +342,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "violet",
-    label: "Adoración",
+    labelKey: "theme.accent_violet",
     category: "solid",
     swatchHex: "#7c3aed",
     lightPrimary: "262 83% 58%",
@@ -351,7 +352,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "cyan",
-    label: "Aguas Claras",
+    labelKey: "theme.accent_cyan",
     category: "solid",
     swatchHex: "#0891b2",
     lightPrimary: "192 91% 36%",
@@ -361,7 +362,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "emerald",
-    label: "Bosque Vivo",
+    labelKey: "theme.accent_emerald",
     category: "solid",
     swatchHex: "#10b981",
     lightPrimary: "160 84% 39%",
@@ -371,7 +372,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "amber",
-    label: "Oro Fino",
+    labelKey: "theme.accent_amber",
     category: "solid",
     swatchHex: "#f59e0b",
     lightPrimary: "38 92% 48%",
@@ -381,7 +382,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "rose",
-    label: "Carmesí",
+    labelKey: "theme.accent_rose",
     category: "solid",
     swatchHex: "#e11d48",
     lightPrimary: "347 77% 50%",
@@ -391,7 +392,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "slate",
-    label: "Grafito",
+    labelKey: "theme.accent_slate",
     category: "solid",
     swatchHex: "#475569",
     lightPrimary: "215 19% 35%",
@@ -403,7 +404,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   // Degradados (enfoque híbrido: degradado en superficies rellenas + color sólido base en texto/bordes)
   {
     id: "grad_aurora",
-    label: "Aurora Boreal",
+    labelKey: "theme.accent_grad_aurora",
     category: "gradient",
     swatchHex: "#7c3aed",
     gradientCss: "linear-gradient(135deg, #4f46e5 0%, #9333ea 52%, #0d9488 100%)",
@@ -416,7 +417,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "grad_sunset",
-    label: "Atardecer",
+    labelKey: "theme.accent_grad_sunset",
     category: "gradient",
     swatchHex: "#ea580c",
     gradientCss: "linear-gradient(135deg, #e11d48 0%, #f97316 55%, #f59e0b 100%)",
@@ -429,7 +430,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "grad_ocean",
-    label: "Océano Vivo",
+    labelKey: "theme.accent_grad_ocean",
     category: "gradient",
     swatchHex: "#2563eb",
     gradientCss: "linear-gradient(135deg, #06b6d4 0%, #2563eb 52%, #4338ca 100%)",
@@ -442,7 +443,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "grad_royal",
-    label: "Púrpura Real",
+    labelKey: "theme.accent_grad_royal",
     category: "gradient",
     swatchHex: "#7e22ce",
     gradientCss: "linear-gradient(135deg, #a21caf 0%, #6d28d9 58%, #312e81 100%)",
@@ -455,7 +456,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "grad_dawn",
-    label: "Alba Serena",
+    labelKey: "theme.accent_grad_dawn",
     category: "gradient",
     swatchHex: "#6366f1",
     gradientCss: "linear-gradient(135deg, #0ea5e9 0%, #6366f1 52%, #c026d3 100%)",
@@ -468,7 +469,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
   {
     id: "grad_crimson",
-    label: "Noche Carmesí",
+    labelKey: "theme.accent_grad_crimson",
     category: "gradient",
     swatchHex: "#be123c",
     gradientCss: "linear-gradient(135deg, #881337 0%, #e11d48 55%, #dc2626 100%)",

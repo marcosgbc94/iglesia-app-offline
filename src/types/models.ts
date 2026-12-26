@@ -1,3 +1,5 @@
+import type { TranslationTree } from "@/i18n";
+
 export type UserRole = "Administrator" | "Editor" | "Viewer";
 
 export interface ChurchConfig {
@@ -691,6 +693,39 @@ export interface AutoBackupStatus {
   ranNow?: boolean;
 }
 
+export interface ContentPackageExportOptions {
+  includeAlerts: boolean;
+  includeSetlists: boolean;
+}
+
+export interface ContentPackageExportResult {
+  bytes: number;
+  songs: number;
+  authors: number;
+  tags: number;
+  songTypes: number;
+  musicGenres: number;
+  languages: number;
+  sources: number;
+  alerts: number;
+  setlists: number;
+}
+
+export interface ContentPackageImportResult {
+  songsImported: number;
+  songsSkipped: number;
+  authorsImported: number;
+  tagsImported: number;
+  songTypesImported: number;
+  musicGenresImported: number;
+  languagesImported: number;
+  sourcesImported: number;
+  alertsImported: number;
+  alertsSkipped: number;
+  setlistsImported: number;
+  setlistsSkipped: number;
+}
+
 export interface LiveNextSetlistItem {
   title: string;
   tone?: string | null;
@@ -731,6 +766,8 @@ export interface LiveProjectionPayload {
   screensaverLogo?: LiveScreensaverLogo | null;
   nextSetlistItem?: LiveNextSetlistItem | null;
   slideTransition?: SlideTransitionStyle;
+  locale?: string;
+  customLocaleTree?: TranslationTree | null;
   preferences: ProjectorPreferences;
 }
 

@@ -18,6 +18,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { formatMediaTime } from "@/lib/mediaUrl";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { formatShortcutKeys, useShortcutsStore } from "@/stores/useShortcutsStore";
@@ -40,6 +41,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
   canEdit,
   onSongUpdated,
 }) => {
+  const { t } = useT();
   const {
     projectorOpen,
     playMediaOnAllVisors,
@@ -103,7 +105,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
           </button>
         </TooltipTrigger>
         <TooltipContent>
-          Salida de audio actual: {audioOutputInfo.name} (clic para actualizar)
+          {t("songMedia.audioOutputTooltip", { name: audioOutputInfo.name })}
         </TooltipContent>
       </Tooltip>
     );
@@ -226,7 +228,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
           void el
             .play()
             .then(() => setAudioPlaying(true))
-            .catch((err) => showErrorDialog("No se pudo reproducir el audio", String(err)));
+            .catch((err) => showErrorDialog(t("songMedia.playAudioError"), String(err)));
         } else {
           el.pause();
           setAudioPlaying(false);
@@ -333,9 +335,9 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
   const visorTargetHint = projectorOpen
     ? playMediaOnAllVisors
-      ? "Todos los visores"
-      : "Solo visores externos"
-    : "Visor interno";
+      ? t("songMedia.targetAllVisors")
+      : t("songMedia.targetExternalOnly")
+    : t("songMedia.targetInternalVisor");
 
   const toggleAudioPlay = () => {
     const el = audioRef.current;
@@ -348,7 +350,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       void el
         .play()
         .then(() => setAudioPlaying(true))
-        .catch((err) => showErrorDialog("No se pudo reproducir el audio", String(err)));
+        .catch((err) => showErrorDialog(t("songMedia.playAudioError"), String(err)));
     }
   };
 
@@ -382,9 +384,12 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
   const handleRemoveLocalMedia = async (mediaType: "audio" | "video", filename: string) => {
     const ok = await confirmAction({
-      title: `¿Quitar ${mediaType === "audio" ? "audio" : "video"} vinculado?`,
-      description: `Se desvinculará "${filename}" de "${song.title}".`,
-      confirmLabel: "Quitar",
+      title:
+        mediaType === "audio"
+          ? t("songMedia.removeAudioTitle")
+          : t("songMedia.removeVideoTitle"),
+      description: t("songMedia.removeMediaDesc", { filename, title: song.title }),
+      confirmLabel: t("songMedia.removeConfirm"),
       variant: "destructive",
     });
     if (!ok) return;
@@ -398,9 +403,12 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       await api.removeSongMedia(song.uuid, mediaType);
       const updated = await api.getSong(song.uuid);
       onSongUpdated(updated);
-      notifySuccess("Archivo quitado", `"${filename}" fue desvinculado de la canción.`);
+      notifySuccess(
+        t("songMedia.removeMediaSuccessTitle"),
+        t("songMedia.removeMediaSuccessDesc", { filename })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo quitar el archivo", String(err));
+      showErrorDialog(t("songMedia.removeMediaError"), String(err));
     }
   };
 
@@ -449,9 +457,9 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
   const handleRemoveYoutube = async () => {
     const ok = await confirmAction({
-      title: "¿Quitar enlace de YouTube?",
-      description: `Se eliminará la URL de video vinculada a "${song.title}".`,
-      confirmLabel: "Quitar",
+      title: t("songMedia.removeYoutubeTitle"),
+      description: t("songMedia.removeYoutubeDesc", { title: song.title }),
+      confirmLabel: t("songMedia.removeConfirm"),
       variant: "destructive",
     });
     if (!ok) return;
@@ -459,9 +467,12 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       if (isYoutubeOverlayActive) clearMediaOverlay();
       const updated = await api.setSongVideoUrl(song.uuid, null);
       onSongUpdated(updated);
-      notifySuccess("Enlace eliminado", "La URL de YouTube fue desvinculada.");
+      notifySuccess(
+        t("songMedia.removeYoutubeSuccessTitle"),
+        t("songMedia.removeYoutubeSuccessDesc")
+      );
     } catch (err) {
-      showErrorDialog("No se pudo quitar la URL", String(err));
+      showErrorDialog(t("songMedia.removeYoutubeError"), String(err));
     }
   };
 
@@ -493,13 +504,13 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 variant={audioPlaying ? "default" : "outline"}
                 className="h-7 w-7 shrink-0"
                 onClick={toggleAudioPlay}
-                title={`${audioPlaying ? "Pausar audio" : "Reproducir audio de fondo"} (${formatShortcutKeys(shortcuts.toggle_song_audio).join("+")})`}
+                title={`${audioPlaying ? t("songMedia.pauseAudio") : t("songMedia.playAudio")} (${formatShortcutKeys(shortcuts.toggle_song_audio).join("+")})`}
               >
                 {audioPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               </Button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>{audioPlaying ? "Pausar audio" : "Reproducir audio de fondo"}</span>
+              <span>{audioPlaying ? t("songMedia.pauseAudio") : t("songMedia.playAudio")}</span>
               <ShortcutKbd combo={shortcuts.toggle_song_audio} />
             </TooltipContent>
           </Tooltip>
@@ -531,7 +542,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               variant="ghost"
               className="h-7 w-7"
               onClick={toggleAudioMute}
-              title={audioMuted ? "Activar sonido" : "Silenciar audio"}
+              title={audioMuted ? t("songMedia.unmute") : t("songMedia.muteAudio")}
             >
               {audioMuted || audioVolume === 0 ? (
                 <VolumeX className="h-3.5 w-3.5" />
@@ -545,7 +556,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               step={1}
               onValueChange={handleAudioVolumeChange}
               className="w-16"
-              aria-label="Volumen de audio"
+              aria-label={t("songMedia.audioVolumeAria")}
             />
             {canEdit && (
               <Button
@@ -554,7 +565,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 variant="ghost"
                 className="h-7 w-7 text-destructive hover:text-destructive"
                 onClick={() => void handleRemoveLocalMedia("audio", audioMedia.originalFilename)}
-                title="Quitar audio"
+                title={t("songMedia.removeAudioTooltip")}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
@@ -577,8 +588,8 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                   onClick={handleToggleVideoOverlay}
                   title={`${
                     isVideoOverlayActive && mediaOverlay?.playing
-                      ? "Pausar video"
-                      : "Reproducir video en visor"
+                      ? t("songMedia.pauseVideo")
+                      : t("songMedia.playVideo")
                   } (${formatShortcutKeys(shortcuts.toggle_song_video).join("+")})`}
                 >
                   {isVideoOverlayActive && mediaOverlay?.playing ? (
@@ -591,8 +602,8 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               <TooltipContent className="flex items-center gap-2">
                 <span>
                   {isVideoOverlayActive && mediaOverlay?.playing
-                    ? "Pausar video"
-                    : "Reproducir video en visor"}
+                    ? t("songMedia.pauseVideo")
+                    : t("songMedia.playVideo")}
                 </span>
                 <ShortcutKbd combo={shortcuts.toggle_song_video} />
               </TooltipContent>
@@ -603,7 +614,9 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 <span className="truncate">{videoMedia.originalFilename}</span>
               </div>
               <div className="text-[10px] text-muted-foreground truncate flex items-center gap-1.5">
-                <span className="truncate">Video local • {visorTargetHint}</span>
+                <span className="truncate">
+                  {t("songMedia.localVideoMeta", { target: visorTargetHint })}
+                </span>
                 {renderOutputBadge()}
               </div>
             </div>
@@ -624,8 +637,8 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               }}
               title={
                 (isVideoOverlayActive ? mediaOverlay?.muted : videoVolume === 0)
-                  ? "Activar sonido"
-                  : "Silenciar video"
+                  ? t("songMedia.unmute")
+                  : t("songMedia.muteVideo")
               }
             >
               {(isVideoOverlayActive ? mediaOverlay?.muted : videoVolume === 0) ? (
@@ -650,7 +663,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 }
               }}
               className="w-16"
-              aria-label="Volumen de video"
+              aria-label={t("songMedia.videoVolumeAria")}
             />
             {isVideoOverlayActive && mediaOverlay && (
               <>
@@ -666,7 +679,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                       playing: true,
                     })
                   }
-                  title="Reiniciar video"
+                  title={t("songMedia.restartVideo")}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </Button>
@@ -676,7 +689,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                   variant="outline"
                   className="h-7 w-7"
                   onClick={clearMediaOverlay}
-                  title="Detener video y volver a diapositivas"
+                  title={t("songMedia.stopVideo")}
                 >
                   <Square className="h-3 w-3" />
                 </Button>
@@ -689,7 +702,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 variant="ghost"
                 className="h-7 w-7 text-destructive hover:text-destructive"
                 onClick={() => void handleRemoveLocalMedia("video", videoMedia.originalFilename)}
-                title="Quitar video"
+                title={t("songMedia.removeVideoTooltip")}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
@@ -712,8 +725,8 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                   onClick={handleToggleYoutubeOverlay}
                   title={`${
                     isYoutubeOverlayActive && mediaOverlay?.playing
-                      ? "Pausar YouTube"
-                      : "Reproducir YouTube en visor"
+                      ? t("songMedia.pauseYoutube")
+                      : t("songMedia.playYoutube")
                   } (${formatShortcutKeys(shortcuts.toggle_song_video).join("+")})`}
                 >
                   {isYoutubeOverlayActive && mediaOverlay?.playing ? (
@@ -726,8 +739,8 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               <TooltipContent className="flex items-center gap-2">
                 <span>
                   {isYoutubeOverlayActive && mediaOverlay?.playing
-                    ? "Pausar YouTube"
-                    : "Reproducir YouTube en visor"}
+                    ? t("songMedia.pauseYoutube")
+                    : t("songMedia.playYoutube")}
                 </span>
                 <ShortcutKbd combo={shortcuts.toggle_song_video} />
               </TooltipContent>
@@ -738,7 +751,9 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 <span className="truncate">{youtubeUrl}</span>
               </div>
               <div className="text-[10px] text-muted-foreground truncate flex items-center gap-1.5">
-                <span className="truncate">YouTube • {visorTargetHint}</span>
+                <span className="truncate">
+                  {t("songMedia.youtubeMeta", { target: visorTargetHint })}
+                </span>
                 {renderOutputBadge()}
               </div>
             </div>
@@ -759,8 +774,8 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               }}
               title={
                 (isYoutubeOverlayActive ? mediaOverlay?.muted : youtubeVolume === 0)
-                  ? "Activar sonido"
-                  : "Silenciar YouTube"
+                  ? t("songMedia.unmute")
+                  : t("songMedia.muteYoutube")
               }
             >
               {(isYoutubeOverlayActive ? mediaOverlay?.muted : youtubeVolume === 0) ? (
@@ -785,7 +800,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 }
               }}
               className="w-16"
-              aria-label="Volumen de YouTube"
+              aria-label={t("songMedia.youtubeVolumeAria")}
             />
             {isYoutubeOverlayActive && mediaOverlay && (
               <>
@@ -797,7 +812,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                   onClick={() =>
                     updateMediaOverlay({ seekVersion: Date.now(), playing: true })
                   }
-                  title="Recargar / reiniciar YouTube"
+                  title={t("songMedia.reloadYoutube")}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </Button>
@@ -807,7 +822,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                   variant="outline"
                   className="h-7 w-7"
                   onClick={clearMediaOverlay}
-                  title="Cerrar YouTube y volver a diapositivas"
+                  title={t("songMedia.stopYoutube")}
                 >
                   <Square className="h-3 w-3" />
                 </Button>
@@ -820,7 +835,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
                 variant="ghost"
                 className="h-7 w-7 text-destructive hover:text-destructive"
                 onClick={() => void handleRemoveYoutube()}
-                title="Quitar enlace de YouTube"
+                title={t("songMedia.removeYoutubeTooltip")}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>

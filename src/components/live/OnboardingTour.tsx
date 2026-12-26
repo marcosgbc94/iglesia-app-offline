@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 
 const TOUR_STORAGE_PREFIX = "himnario.tour.completed.";
@@ -41,65 +42,6 @@ interface TourStep {
   placement?: "center" | "right" | "bottom" | "top";
 }
 
-const TOUR_STEPS: TourStep[] = [
-  {
-    id: "welcome",
-    title: "¡Bienvenido a Himnario!",
-    description:
-      "Este recorrido rápido de 1 minuto te mostrará las herramientas clave para proyectar canciones, Biblia, alertas y medios 100% offline durante el culto.",
-    tip: "Puedes navegar el tour con las flechas ← →, pulsar Enter para avanzar o Esc para omitirlo.",
-    icon: <Sparkles className="h-4 w-4 text-primary" />,
-    placement: "center",
-  },
-  {
-    id: "sidebar",
-    selector: '[data-tour="sidebar"]',
-    title: "Módulos principales",
-    description:
-      "Aquí cambias entre Inicio, Himnario, Biblia, Alertas y Media, Listas de Culto, Estilos de visores, Estadísticas y Catálogos.",
-    tip: "El punto verde indica qué módulo está proyectando en vivo en este momento.",
-    icon: <LayoutGrid className="h-4 w-4 text-primary" />,
-    placement: "right",
-  },
-  {
-    id: "command-palette",
-    selector: '[data-tour="command-palette"]',
-    title: "Búsqueda y proyección relámpago",
-    description:
-      "Pulsa ⌘K / Ctrl+K o haz clic aquí para buscar canciones, acciones o escribir una cita bíblica corta como «jn 3 16» y pulsar Enter para proyectarla al instante.",
-    icon: <Search className="h-4 w-4 text-primary" />,
-    placement: "bottom",
-  },
-  {
-    id: "live-tools",
-    selector: '[data-tour="live-tools"]',
-    title: "Herramientas en vivo",
-    description:
-      "Envía un Banner inferior (Lower Third) sin cortar el canto, un Mensaje privado al Escenario solo para músicos, o inicia una Cuenta regresiva / Reloj en el salvapantallas.",
-    icon: <Megaphone className="h-4 w-4 text-amber-500" />,
-    placement: "bottom",
-  },
-  {
-    id: "displays",
-    selector: '[data-tour="displays"]',
-    title: "Proyector Externo y Retorno",
-    description:
-      "Abre o cierra en 1 clic la pantalla de proyección para la congregación y el Retorno de Escenario con acordes y siguiente diapositiva.",
-    icon: <Monitor className="h-4 w-4 text-sky-500" />,
-    placement: "bottom",
-  },
-  {
-    id: "live-bar",
-    selector: '[data-tour="live-bar"]',
-    title: "Barra de control en vivo",
-    description:
-      "Controla las diapositivas en emisión, activa pantalla negra, solo fondo o salvapantallas, y ve tu progreso en el borde superior. Pulsa F1 o ? en cualquier momento para ver todos tus atajos.",
-    tip: "Puedes repetir este tour cuando quieras desde tu menú de perfil arriba a la derecha.",
-    icon: <Play className="h-4 w-4 text-emerald-500" />,
-    placement: "top",
-  },
-];
-
 interface Rect {
   top: number;
   left: number;
@@ -118,6 +60,60 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   onFinish,
   userName,
 }) => {
+  const { t } = useT();
+  const tourSteps: TourStep[] = [
+    {
+      id: "welcome",
+      title: t("tour.welcomeTitle"),
+      description: t("tour.welcomeDesc"),
+      tip: t("tour.welcomeTip"),
+      icon: <Sparkles className="h-4 w-4 text-primary" />,
+      placement: "center",
+    },
+    {
+      id: "sidebar",
+      selector: '[data-tour="sidebar"]',
+      title: t("tour.sidebarTitle"),
+      description: t("tour.sidebarDesc"),
+      tip: t("tour.sidebarTip"),
+      icon: <LayoutGrid className="h-4 w-4 text-primary" />,
+      placement: "right",
+    },
+    {
+      id: "command-palette",
+      selector: '[data-tour="command-palette"]',
+      title: t("tour.paletteTitle"),
+      description: t("tour.paletteDesc"),
+      icon: <Search className="h-4 w-4 text-primary" />,
+      placement: "bottom",
+    },
+    {
+      id: "live-tools",
+      selector: '[data-tour="live-tools"]',
+      title: t("tour.liveToolsTitle"),
+      description: t("tour.liveToolsDesc"),
+      icon: <Megaphone className="h-4 w-4 text-amber-500" />,
+      placement: "bottom",
+    },
+    {
+      id: "displays",
+      selector: '[data-tour="displays"]',
+      title: t("tour.displaysTitle"),
+      description: t("tour.displaysDesc"),
+      icon: <Monitor className="h-4 w-4 text-sky-500" />,
+      placement: "bottom",
+    },
+    {
+      id: "live-bar",
+      selector: '[data-tour="live-bar"]',
+      title: t("tour.liveBarTitle"),
+      description: t("tour.liveBarDesc"),
+      tip: t("tour.liveBarTip"),
+      icon: <Play className="h-4 w-4 text-emerald-500" />,
+      placement: "top",
+    },
+  ];
+
   const [stepIdx, setStepIdx] = useState(0);
   const [targetRect, setTargetRect] = useState<Rect | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -128,9 +124,9 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
     }
   }, [open]);
 
-  const step = TOUR_STEPS[stepIdx] ?? TOUR_STEPS[0];
+  const step = tourSteps[stepIdx] ?? tourSteps[0];
   const isFirst = stepIdx === 0;
-  const isLast = stepIdx === TOUR_STEPS.length - 1;
+  const isLast = stepIdx === tourSteps.length - 1;
 
   // Measure target element & keep updated on resize
   useLayoutEffect(() => {
@@ -175,7 +171,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       } else if (e.key === "ArrowRight" || e.key === "Enter") {
         e.preventDefault();
         if (isLast) onFinish();
-        else setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
+        else setStepIdx((i) => Math.min(tourSteps.length - 1, i + 1));
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         setStepIdx((i) => Math.max(0, i - 1));
@@ -183,7 +179,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, isLast, onFinish]);
+  }, [open, isLast, onFinish, tourSteps.length]);
 
   if (!open) return null;
 
@@ -229,7 +225,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   }
 
   const titleText =
-    step.id === "welcome" && userName ? `¡Hola, ${userName}!` : step.title;
+    step.id === "welcome" && userName ? t("tour.welcomeUserTitle", { name: userName }) : step.title;
 
   return (
     <div className="fixed inset-0 z-[90]" aria-live="polite">
@@ -275,7 +271,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
               <div className="text-[10.5px] font-semibold uppercase tracking-wider text-primary flex items-center gap-1">
                 <Compass className="h-3 w-3" />
                 <span>
-                  Paso {stepIdx + 1} de {TOUR_STEPS.length}
+                  {t("tour.stepCounter", { current: stepIdx + 1, total: tourSteps.length })}
                 </span>
               </div>
               <h2
@@ -289,8 +285,8 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
           <button
             type="button"
             onClick={onFinish}
-            aria-label="Cerrar tour"
-            title="Omitir tour (Esc)"
+            aria-label={t("tour.closeAria")}
+            title={t("tour.skipTitle")}
             className="rounded-full p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
           >
             <X className="h-4 w-4" />
@@ -312,7 +308,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
 
         {/* Progress dots */}
         <div className="flex items-center justify-center gap-1.5 pt-0.5" aria-hidden="true">
-          {TOUR_STEPS.map((s, idx) => (
+          {tourSteps.map((s, idx) => (
             <button
               key={s.id}
               type="button"
@@ -337,7 +333,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
             className="text-xs text-muted-foreground"
             onClick={onFinish}
           >
-            Omitir
+            {t("tour.skip")}
           </Button>
           <div className="flex items-center gap-1.5">
             {!isFirst && (
@@ -348,7 +344,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
                 onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-                Anterior
+                {t("tour.previous")}
               </Button>
             )}
             <Button
@@ -356,10 +352,10 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
               size="sm"
               onClick={() => {
                 if (isLast) onFinish();
-                else setStepIdx((i) => Math.min(TOUR_STEPS.length - 1, i + 1));
+                else setStepIdx((i) => Math.min(tourSteps.length - 1, i + 1));
               }}
             >
-              {isLast ? "Finalizar" : "Siguiente"}
+              {isLast ? t("tour.finish") : t("tour.next")}
               {!isLast && <ChevronRight className="h-3.5 w-3.5" />}
             </Button>
           </div>

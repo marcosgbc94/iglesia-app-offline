@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Film, Monitor, Youtube } from "lucide-react";
 import { buildYoutubeEmbedUrl } from "@/lib/mediaUrl";
+import { useT } from "@/i18n";
 import type { LiveMediaOverlay } from "@/types/models";
 import type { VisorTarget } from "@/lib/visorStyles";
 
@@ -22,6 +23,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
   overlay,
   visorTarget,
 }) => {
+  const { t } = useT();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -116,11 +118,11 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
         <div className="space-y-1 max-w-sm">
           <div className="text-sm font-semibold flex items-center justify-center gap-1.5">
             <Monitor className="h-4 w-4 text-emerald-400" />
-            {overlay.playing ? "Reproduciendo en visor externo" : "Pausado en visor externo"}
+            {overlay.playing ? t("ui.mediaPlayingExternal") : t("ui.mediaPausedExternal")}
           </div>
           <p className="text-xs text-white/70 truncate">{overlay.label}</p>
           <p className="text-[11px] text-white/50">
-            Visor interno pausado para ahorrar rendimiento (configurable en Parámetros).
+            {t("ui.mediaInternalPausedHint")}
           </p>
         </div>
       </div>

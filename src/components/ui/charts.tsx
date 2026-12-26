@@ -1,4 +1,5 @@
 import React from "react";
+import { useT } from "@/i18n";
 
 export interface ChartBucket {
   label: string;
@@ -21,7 +22,9 @@ interface DonutChartProps {
   centerLabel?: string;
 }
 
-export const DonutChart: React.FC<DonutChartProps> = ({ data, centerLabel = "Total" }) => {
+export const DonutChart: React.FC<DonutChartProps> = ({ data, centerLabel }) => {
+  const { t } = useT();
+  const resolvedCenterLabel = centerLabel ?? t("common.total");
   const total = data.reduce((acc, d) => acc + d.count, 0);
   const radius = 56;
   const strokeWidth = 16;
@@ -66,7 +69,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({ data, centerLabel = "Tot
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
           <span className="text-xl font-bold tabular-nums leading-none">{total}</span>
-          <span className="text-[10px] text-muted-foreground mt-1">{centerLabel}</span>
+          <span className="text-[10px] text-muted-foreground mt-1">{resolvedCenterLabel}</span>
         </div>
       </div>
 

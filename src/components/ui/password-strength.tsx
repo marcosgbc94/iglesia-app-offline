@@ -1,4 +1,5 @@
 import React from "react";
+import { tCurrent, useT } from "@/i18n";
 
 export interface PasswordStrengthResult {
   score: 0 | 1 | 2 | 3 | 4;
@@ -22,7 +23,7 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   if (password.length < 4 || points <= 1) {
     return {
       score: 1,
-      label: "Débil",
+      label: tCurrent("ui.passwordWeak"),
       barClass: "bg-destructive",
       textClass: "text-destructive",
     };
@@ -30,7 +31,7 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   if (points === 2) {
     return {
       score: 2,
-      label: "Media",
+      label: tCurrent("ui.passwordMedium"),
       barClass: "bg-amber-500",
       textClass: "text-amber-600 dark:text-amber-400",
     };
@@ -38,14 +39,14 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   if (points === 3) {
     return {
       score: 3,
-      label: "Fuerte",
+      label: tCurrent("ui.passwordStrong"),
       barClass: "bg-emerald-500",
       textClass: "text-emerald-600 dark:text-emerald-400",
     };
   }
   return {
     score: 4,
-    label: "Muy fuerte",
+    label: tCurrent("ui.passwordVeryStrong"),
     barClass: "bg-emerald-600",
     textClass: "text-emerald-600 dark:text-emerald-400",
   };
@@ -56,6 +57,7 @@ export function isPasswordWeak(password: string): boolean {
 }
 
 export const PasswordStrengthMeter: React.FC<{ password: string }> = ({ password }) => {
+  const { t } = useT();
   if (!password) return null;
   const result = evaluatePasswordStrength(password);
 
@@ -72,12 +74,12 @@ export const PasswordStrengthMeter: React.FC<{ password: string }> = ({ password
         ))}
       </div>
       <div className="flex items-center justify-between text-[11px]">
-        <span className="text-muted-foreground">Seguridad de la contraseña</span>
+        <span className="text-muted-foreground">{t("ui.passwordStrengthLabel")}</span>
         <span className={`font-semibold ${result.textClass}`}>{result.label}</span>
       </div>
       {result.score <= 1 && (
         <p className="text-[11px] text-destructive">
-          Contraseña demasiado débil. Combina al menos 6 caracteres con mayúsculas, números o símbolos.
+          {t("ui.passwordWeakHint")}
         </p>
       )}
     </div>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -52,6 +53,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     },
     forwardedRef
   ) => {
+    const { t } = useT();
     const innerRef = React.useRef<HTMLInputElement | null>(null);
     const isControlled = value !== undefined;
     const [uncontrolledHasValue, setUncontrolledHasValue] = React.useState(
@@ -141,8 +143,8 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
               tabIndex={-1}
               onMouseDown={(e) => e.preventDefault()}
               onClick={triggerClear}
-              title="Borrar contenido (Supr)"
-              aria-label="Borrar contenido"
+              title={t("common.clearContentTitle")}
+              aria-label={t("common.clearContent")}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground/75 transition-colors hover:bg-muted hover:text-foreground mr-1"
             >
               <X className="h-3.5 w-3.5" />

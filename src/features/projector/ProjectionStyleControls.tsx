@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { ExternalLink, Palette, RotateCcw } from "lucide-react";
+import { useT } from "@/i18n";
 import { api } from "@/lib/tauriApi";
 import {
   BUILTIN_GRADIENT_THEMES,
@@ -48,6 +49,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
   context,
   extraItems,
 }) => {
+  const { t } = useT();
   const { openStylesFor } = useAppStore();
   const {
     preferences,
@@ -88,13 +90,13 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
     }
     if (immediate) {
       void api.savePreferences(next, false).catch((err) => {
-        showErrorDialog("Error al guardar ajustes", err);
+        showErrorDialog(t("projectionControls.saveErrorTitle"), err);
       });
     } else {
       saveTimerRef.current = window.setTimeout(() => {
         const latest = useProjectionStore.getState().preferences;
         void api.savePreferences(latest, false).catch((err) => {
-          showErrorDialog("Error al guardar ajustes", err);
+          showErrorDialog(t("projectionControls.saveErrorTitle"), err);
         });
       }, 220);
     }
@@ -108,16 +110,20 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
 
   const handleResetInternal = async () => {
     const label =
-      context === "hymnal" ? "Himnario" : context === "bible" ? "Biblia" : "Alertas";
+      context === "hymnal"
+        ? t("nav.hymnal")
+        : context === "bible"
+          ? t("nav.bible")
+          : t("nav.alerts");
     const ok = await confirmAction({
-      title: `¿Restablecer Visor Interno de ${label}?`,
-      description: `Solo el Visor Interno de ${label} volverá al tema Noche predeterminado. El Visor Externo y el Retorno de Escenario no se modificarán.`,
-      confirmLabel: "Restablecer",
+      title: t("projectionControls.resetConfirmTitle", { module: label }),
+      description: t("projectionControls.resetConfirmDesc", { module: label }),
+      confirmLabel: t("common.reset"),
     });
     if (!ok) return;
     try {
       await runWithLoading(
-        "Restableciendo Visor Interno...",
+        t("projectionControls.resettingLoading"),
         async () => {
           if (saveTimerRef.current) {
             window.clearTimeout(saveTimerRef.current);
@@ -131,11 +137,11 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
         label
       );
       notifySuccess(
-        "Visor Interno restablecido",
-        `El Visor Interno de ${label} volvió al tema Noche.`
+        t("projectionControls.resetSuccessTitle"),
+        t("projectionControls.resetSuccessDesc", { module: label })
       );
     } catch (err) {
-      showErrorDialog("Error al restablecer estilo", err);
+      showErrorDialog(t("projectionControls.resetErrorTitle"), err);
     }
   };
 
@@ -222,7 +228,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
       <AccordionItem value="quick_style">
         <AccordionTrigger>
           <Palette className="h-3.5 w-3.5 text-primary" />
-          <span>Ajustes Rápidos</span>
+          <span>{t("projectionControls.quickSettings")}</span>
         </AccordionTrigger>
 
         <AccordionContent className="space-y-3">
@@ -230,19 +236,21 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <Select value={activePresetId} onValueChange={handleSelectPreset}>
               <SelectTrigger className="h-7 w-[160px] text-[11px] px-2.5">
-                <SelectValue placeholder="Tema de color" />
+                <SelectValue placeholder={t("projectionControls.colorThemePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 {activePresetId === "custom" && (
                   <>
                     <SelectItem value="custom" className="text-xs font-medium">
-                      Personalizado
+                      {t("projectionControls.customTheme")}
                     </SelectItem>
                     <SelectSeparator />
                   </>
                 )}
                 <SelectGroup>
-                  <SelectLabel className="text-[10px]">Sólidos</SelectLabel>
+                  <SelectLabel className="text-[10px]">
+                    {t("projectionControls.solidsGroup")}
+                  </SelectLabel>
                   {BUILTIN_STYLE_PRESETS.map((preset) => (
                     <SelectItem key={preset.id} value={preset.id} className="text-xs">
                       <span className="inline-flex items-center gap-2">
@@ -250,14 +258,16 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                           className="h-3 w-3 rounded-full border border-black/20 shrink-0"
                           style={{ backgroundColor: preset.backgroundColor }}
                         />
-                        <span>{preset.label}</span>
+                        <span>{t(preset.labelKey)}</span>
                       </span>
                     </SelectItem>
                   ))}
                 </SelectGroup>
                 <SelectSeparator />
                 <SelectGroup>
-                  <SelectLabel className="text-[10px]">Degradados</SelectLabel>
+                  <SelectLabel className="text-[10px]">
+                    {t("projectionControls.gradientsGroup")}
+                  </SelectLabel>
                   {BUILTIN_GRADIENT_THEMES.map((preset) => (
                     <SelectItem key={preset.id} value={preset.id} className="text-xs">
                       <span className="inline-flex items-center gap-2">
@@ -267,7 +277,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                             backgroundImage: `linear-gradient(${preset.gradientAngle}deg, ${preset.backgroundColor}, ${preset.gradientEndColor})`,
                           }}
                         />
-                        <span>{preset.label}</span>
+                        <span>{t(preset.labelKey)}</span>
                       </span>
                     </SelectItem>
                   ))}
@@ -276,7 +286,9 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                   <>
                     <SelectSeparator />
                     <SelectGroup>
-                      <SelectLabel className="text-[10px]">Mis temas</SelectLabel>
+                      <SelectLabel className="text-[10px]">
+                        {t("projectionControls.myThemesGroup")}
+                      </SelectLabel>
                       {allowedCustomThemes.map((style) => {
                         const grad =
                           style.backgroundType === "gradient"
@@ -316,7 +328,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                 size="icon"
                 variant="ghost"
                 className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
-                title="Abrir Administrador de Estilos"
+                title={t("projectionControls.openStylesManager")}
                 onClick={() => openStylesFor(context, "internal")}
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -328,7 +340,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                 className="h-7 px-2.5 text-[11px] shrink-0"
                 onClick={() => void handleResetInternal()}
               >
-                <RotateCcw className="h-3 w-3" /> Restablecer
+                <RotateCcw className="h-3 w-3" /> {t("common.reset")}
               </Button>
             </div>
           </div>
@@ -336,7 +348,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
           {/* Font Size */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <Label className="text-[11px]">Tamaño de letra</Label>
+              <Label className="text-[11px]">{t("projectionControls.fontSize")}</Label>
               <span className="font-mono text-primary font-semibold tabular-nums">
                 {internalStyle.fontSize}px
               </span>
@@ -354,9 +366,11 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div
               className="rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-2 h-8"
-              title="Reduce automáticamente la fuente desde tu tamaño máximo si las líneas no caben en pantalla"
+              title={t("projectionControls.wordWrapTooltip")}
             >
-              <span className="text-[11px] font-medium truncate">Ajuste de línea</span>
+              <span className="text-[11px] font-medium truncate">
+                {t("projectionControls.wordWrap")}
+              </span>
               <Switch
                 checked={internalStyle.wordWrap}
                 onCheckedChange={(v) => updateInternalStyle({ wordWrap: v }, true)}
@@ -365,10 +379,10 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
 
             <div
               className="rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-2 h-8"
-              title={`Fuerza el corte por palabra al superar ${maxCharsPerLine} caracteres por línea (parámetro del sistema)`}
+              title={t("projectionControls.maxCharsTooltip", { max: maxCharsPerLine })}
             >
               <span className="text-[11px] font-medium truncate">
-                Límite ({maxCharsPerLine} car.)
+                {t("projectionControls.maxCharsLabel", { max: maxCharsPerLine })}
               </span>
               <Switch
                 checked={internalStyle.enforceMaxCharsPerLine}
@@ -378,10 +392,10 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
 
             <div
               className="rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center justify-between gap-2 h-8"
-              title={`Divide automáticamente en partes cualquier diapositiva que supere ${maxLinesPerSlide} líneas sin cortar palabras`}
+              title={t("projectionControls.splitSlidesTooltip", { max: maxLinesPerSlide })}
             >
               <span className="text-[11px] font-medium truncate">
-                Dividir (&gt;{maxLinesPerSlide} lín.)
+                {t("projectionControls.splitSlidesLabel", { max: maxLinesPerSlide })}
               </span>
               <Switch
                 checked={internalStyle.splitLongSlides}

@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toIntlLocale, useT } from "@/i18n";
 import { computeAutoFitFontSize, wrapTextByMaxChars } from "@/lib/slides";
 import { stripChords } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
@@ -382,6 +383,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   interactiveScroll = false,
   className = "",
 }) => {
+  const { t, locale } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
@@ -700,7 +702,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
               </div>
             ) : currentSlide.kind === "end" ? (
               <div style={{ ...textStyle, color: style.accentColor }} className="tracking-widest">
-                FIN
+                {t("common.endMarker")}
               </div>
             ) : (
               <div className="w-full max-w-[94%]">
@@ -783,7 +785,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 !isCountdownVisible && (
                   <img
                     src={payload.screensaverLogo.dataUrl}
-                    alt="Logo iglesia"
+                    alt={t("projectionCanvas.churchLogoAlt")}
                     className="relative z-10 max-h-[38%] max-w-[50%] object-contain opacity-60 drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)] projection-slide-fade"
                   />
                 )
@@ -791,7 +793,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 <img
                   key={payload.screensaverLogo.position}
                   src={payload.screensaverLogo.dataUrl}
-                  alt="Logo iglesia"
+                  alt={t("projectionCanvas.churchLogoAlt")}
                   style={
                     payload.screensaverLogo.position === "top-left"
                       ? { top: "2.5%", left: "2.5%", right: "auto", bottom: "auto" }
@@ -821,7 +823,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 return (
                   <img
                     src={imgUrl}
-                    alt="Imagen del salvapantallas"
+                    alt={t("projectionCanvas.screensaverImageAlt")}
                     className="pointer-events-none absolute z-10 object-contain drop-shadow-[0_6px_20px_rgba(0,0,0,0.45)] projection-slide-fade"
                     style={{
                       left: `${posX}%`,
@@ -953,7 +955,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 const nowDate = new Date(countdownNow);
                 const showSecs = Boolean(cd.showSeconds);
                 const use24h = cd.use24Hour !== false;
-                formatted = new Intl.DateTimeFormat("es", {
+                formatted = new Intl.DateTimeFormat(toIntlLocale(locale), {
                   hour: "2-digit",
                   minute: "2-digit",
                   ...(showSecs ? { second: "2-digit" } : {}),
@@ -1009,7 +1011,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                   {payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
                     <img
                       src={payload.screensaverLogo.dataUrl}
-                      alt="Logo iglesia"
+                      alt={t("projectionCanvas.churchLogoAlt")}
                       className="max-h-[22vh] max-w-[32%] object-contain opacity-60 mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
                     />
                   )}
@@ -1022,7 +1024,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                       }}
                       className="font-bold tracking-wide leading-tight"
                     >
-                      {cd.finishMessage?.trim() || "¡Bienvenidos!"}
+                      {cd.finishMessage?.trim() || t("projectionCanvas.defaultFinishMessage")}
                     </div>
                   ) : (
                     <>

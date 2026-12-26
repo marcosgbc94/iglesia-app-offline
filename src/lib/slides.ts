@@ -1,5 +1,6 @@
 import type { BibleVerse, PresentationSlide, Song } from "@/types/models";
 import { stripChords } from "@/lib/chordpro";
+import { tCurrent } from "@/i18n";
 
 /**
  * Builds the canonical slide sequence for a song:
@@ -12,9 +13,9 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
   const creditParts: string[] = [];
   if (authorsText) creditParts.push(authorsText);
   if (song.copyright) creditParts.push(song.copyright);
-  if (song.publicDomain) creditParts.push("Dominio Público");
-  if (song.ccliSong) creditParts.push(`CCLI Canción #${song.ccliSong}`);
-  if (churchCcli) creditParts.push(`CCLI Iglesia #${churchCcli}`);
+  if (song.publicDomain) creditParts.push(tCurrent("common.publicDomain"));
+  if (song.ccliSong) creditParts.push(tCurrent("common.songCcli", { ccli: song.ccliSong }));
+  if (churchCcli) creditParts.push(tCurrent("common.churchCcli", { ccli: churchCcli }));
   const footerCredits = song.isNote ? null : creditParts.join(" • ") || null;
   const licenseRequired =
     !song.isNote &&
@@ -43,7 +44,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
       title: song.title,
       subtitle: [
         coverSourceLabel || null,
-        song.toneName ? `Tono: ${song.toneName}` : null,
+        song.toneName ? tCurrent("common.keyPrefix", { tone: song.toneName }) : null,
         authorsText || null,
       ]
         .filter(Boolean)
@@ -72,12 +73,13 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
   }
 
   if (!song.isNote) {
+    const endLabel = tCurrent("common.endMarker");
     slides.push({
       id: `${song.uuid}-end`,
       kind: "end",
-      section: "FIN",
+      section: endLabel,
       title: song.title,
-      text: "FIN",
+      text: endLabel,
       footerCredits,
       licenseRequired,
     });

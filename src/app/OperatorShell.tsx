@@ -53,6 +53,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { useT } from "@/i18n";
 import { useAppStore, type ActiveNavTab } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
@@ -159,6 +160,7 @@ interface OperatorShellProps {
 }
 
 export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) => {
+  const { t, locale } = useT();
   const {
     activeUser,
     setSession,
@@ -182,20 +184,20 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const nextTab = canGoForward ? navHistory[navHistoryIndex + 1] : null;
 
   const TAB_LABELS: Record<ActiveNavTab, string> = {
-    dashboard: "Inicio",
-    hymnal: "Himnario",
-    bible: "Biblia",
-    alerts: "Alertas",
-    setlists: "Listas de Culto",
-    styles: "Estilos",
-    stats: "Estadísticas",
-    authors: "Autores",
-    tags: "Etiquetas",
-    languages: "Idiomas",
-    songTypes: "Tipos de canción",
-    musicGenres: "Estilos / Géneros",
-    sources: "Fuentes",
-    settings: "Configuración",
+    dashboard: t("nav.dashboard"),
+    hymnal: t("nav.hymnal"),
+    bible: t("nav.bible"),
+    alerts: t("nav.alerts"),
+    setlists: t("nav.setlists"),
+    styles: t("nav.styles"),
+    stats: t("nav.stats"),
+    authors: t("nav.authors"),
+    tags: t("nav.tags"),
+    languages: t("nav.languages"),
+    songTypes: t("nav.songTypes"),
+    musicGenres: t("nav.musicGenres"),
+    sources: t("nav.sources"),
+    settings: t("nav.settings"),
   };
   const {
     source,
@@ -278,6 +280,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     applyAccentPalette(getSavedAccentPalette(activeUser?.uuid), activeUser?.uuid);
     applyCardGradients(getSavedCardGradients(activeUser?.uuid), activeUser?.uuid);
   }, [activeUser?.uuid]);
+
+  // Keep external Projector & Stage windows synchronized when UI language changes
+  useEffect(() => {
+    useProjectionStore.getState().broadcastNow();
+  }, [locale]);
 
   // Auto-launch the accessible welcome tour the first time a user logs in
   useEffect(() => {
@@ -778,11 +785,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     icon: React.ReactNode;
     shortcutId?: ShortcutActionId;
   }[] = [
-    { id: "dashboard", label: "Inicio", icon: <Home className="h-4 w-4 shrink-0" />, shortcutId: "nav_dashboard" },
-    { id: "hymnal", label: "Himnario", icon: <Music className="h-4 w-4 shrink-0" />, shortcutId: "nav_hymnal" },
-    { id: "bible", label: "Biblia", icon: <BookOpen className="h-4 w-4 shrink-0" />, shortcutId: "nav_bible" },
-    { id: "alerts", label: "Alertas y Media", icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
-    { id: "setlists", label: "Listas de Culto", icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
+    { id: "dashboard", label: t("nav.dashboard"), icon: <Home className="h-4 w-4 shrink-0" />, shortcutId: "nav_dashboard" },
+    { id: "hymnal", label: t("nav.hymnal"), icon: <Music className="h-4 w-4 shrink-0" />, shortcutId: "nav_hymnal" },
+    { id: "bible", label: t("nav.bible"), icon: <BookOpen className="h-4 w-4 shrink-0" />, shortcutId: "nav_bible" },
+    { id: "alerts", label: t("nav.alerts"), icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
+    { id: "setlists", label: t("nav.setlists"), icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
   ];
 
   const utilityNavItems: {
@@ -791,18 +798,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     icon: React.ReactNode;
     shortcutId?: ShortcutActionId;
   }[] = [
-    { id: "styles", label: "Estilos", icon: <Palette className="h-4 w-4 shrink-0" />, shortcutId: "nav_styles" },
-    { id: "stats", label: "Estadísticas", icon: <BarChart3 className="h-4 w-4 shrink-0" />, shortcutId: "nav_stats" },
+    { id: "styles", label: t("nav.styles"), icon: <Palette className="h-4 w-4 shrink-0" />, shortcutId: "nav_styles" },
+    { id: "stats", label: t("nav.stats"), icon: <BarChart3 className="h-4 w-4 shrink-0" />, shortcutId: "nav_stats" },
   ];
 
   const catalogNavItems: { id: ActiveNavTab; label: string; icon: React.ReactNode }[] = [
-    { id: "authors", label: "Autores", icon: <Mic2 className="h-4 w-4 shrink-0" /> },
-    { id: "tags", label: "Etiquetas", icon: <Tags className="h-4 w-4 shrink-0" /> },
-    { id: "languages", label: "Idiomas", icon: <Globe className="h-4 w-4 shrink-0" /> },
-    { id: "songTypes", label: "Tipos de canción", icon: <Layers className="h-4 w-4 shrink-0" /> },
-    { id: "musicGenres", label: "Estilos / Géneros", icon: <Disc3 className="h-4 w-4 shrink-0" /> },
+    { id: "authors", label: t("nav.authors"), icon: <Mic2 className="h-4 w-4 shrink-0" /> },
+    { id: "tags", label: t("nav.tags"), icon: <Tags className="h-4 w-4 shrink-0" /> },
+    { id: "languages", label: t("nav.languages"), icon: <Globe className="h-4 w-4 shrink-0" /> },
+    { id: "songTypes", label: t("nav.songTypes"), icon: <Layers className="h-4 w-4 shrink-0" /> },
+    { id: "musicGenres", label: t("nav.musicGenres"), icon: <Disc3 className="h-4 w-4 shrink-0" /> },
     ...(isAdmin
-      ? [{ id: "sources" as ActiveNavTab, label: "Fuentes", icon: <BookMarked className="h-4 w-4 shrink-0" /> }]
+      ? [{ id: "sources" as ActiveNavTab, label: t("nav.sources"), icon: <BookMarked className="h-4 w-4 shrink-0" /> }]
       : []),
   ];
 
@@ -823,16 +830,33 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
   // Screen-reader live region announcement for real-time projection state changes
   const liveScreenReaderAnnouncement = React.useMemo(() => {
-    if (panicMode === "blackout") return "Pantalla en negro activada.";
-    if (panicMode === "clear_text") return "Modo solo fondo activado.";
+    if (panicMode === "blackout") return t("shell.srBlackout");
+    if (panicMode === "clear_text") return t("shell.srClearText");
     if (hasMediaOverlay && mediaOverlay) {
-      return `Proyectando multimedia: ${mediaOverlay.label}.`;
+      return t("shell.srMediaOverlay", { label: mediaOverlay.label });
     }
     if (!isLiveActive || !currentSlide) return "";
-    const titlePart = songTitle || currentSlide.title || "Proyección";
+    const titlePart = songTitle || currentSlide.title || t("shell.srProjectionFallback");
     const sectionPart = currentSlide.section ? `, ${currentSlide.section}` : "";
-    return `Al aire: ${titlePart}${sectionPart}, diapositiva ${slideIndex + 1} de ${slides.length}.`;
-  }, [panicMode, hasMediaOverlay, mediaOverlay?.label, isLiveActive, currentSlide?.id, currentSlide?.title, currentSlide?.section, songTitle, slideIndex, slides.length]);
+    return t("shell.srLiveSlide", {
+      title: titlePart,
+      section: sectionPart,
+      current: slideIndex + 1,
+      total: slides.length,
+    });
+  }, [
+    panicMode,
+    hasMediaOverlay,
+    mediaOverlay?.label,
+    isLiveActive,
+    currentSlide?.id,
+    currentSlide?.title,
+    currentSlide?.section,
+    songTitle,
+    slideIndex,
+    slides.length,
+    locale,
+  ]);
 
   const handleBarPrev = () => {
     if (hasMediaOverlay && mediaOverlay) {
@@ -911,12 +935,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const activeRoleLabel = !activeUser
     ? ""
     : activeUser.isChurchAccount
-      ? "Cuenta común • Visualizador"
+      ? t("shell.roleChurchViewer")
       : activeUser.role === "Administrator"
-        ? "Administrador"
+        ? t("auth.roleAdmin")
         : activeUser.role === "Editor"
-          ? "Editor"
-          : "Visualizador";
+          ? t("auth.roleEditor")
+          : t("auth.roleViewer");
 
   const openAccountModal = () => {
     if (!activeUser) return;
@@ -932,21 +956,21 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     e.preventDefault();
     if (accountPassword && isPasswordWeak(accountPassword)) {
       showErrorDialog(
-        "Contraseña demasiado débil",
-        "Usa al menos 6 caracteres combinando mayúsculas, números o símbolos."
+        t("shell.weakPasswordTitle"),
+        t("shell.weakPasswordDesc")
       );
       return;
     }
     if (accountPassword && accountPassword !== accountPasswordConfirm) {
-      showErrorDialog("Contraseñas no coinciden", "Verifica que ambas contraseñas nuevas sean iguales.");
+      showErrorDialog(t("shell.passwordsMismatchTitle"), t("shell.passwordsMismatchDesc"));
       return;
     }
     const confirmed = await confirmAction({
-      title: "¿Guardar cambios de tu cuenta?",
+      title: t("shell.saveAccountConfirmTitle"),
       description: accountPassword
-        ? "Se actualizará tu nombre visible y tu contraseña de acceso."
-        : "Se actualizará tu nombre visible.",
-      confirmLabel: "Guardar",
+        ? t("shell.saveAccountConfirmDescWithPass")
+        : t("shell.saveAccountConfirmDescNameOnly"),
+      confirmLabel: t("common.save"),
     });
     if (!confirmed) return;
     setAccountError(null);
@@ -959,10 +983,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       );
       setSession(updated);
       setAccountModalOpen(false);
-      notifySuccess("Cuenta actualizada", "Tus datos de perfil fueron guardados.");
+      notifySuccess(t("shell.accountUpdatedTitle"), t("shell.accountUpdatedDesc"));
     } catch (err) {
       setAccountError(String(err));
-      showErrorDialog("Error al actualizar cuenta", err);
+      showErrorDialog(t("shell.accountUpdateErrorTitle"), err);
     } finally {
       setAccountSaving(false);
     }
@@ -979,7 +1003,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
       >
-        Saltar al contenido principal
+        {t("shell.skipToMain")}
       </a>
 
       {/* Polite live region announcing active projection slides & panic modes */}
@@ -996,13 +1020,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <button
             type="button"
             onClick={() => setActiveTab("dashboard")}
-            title="Ir al Inicio"
+            title={t("header.goHome")}
             className="flex items-center min-w-0 pr-3 h-12 cursor-pointer hover:opacity-85 transition-opacity focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <div className="w-14 h-12 flex items-center justify-center shrink-0">
               <img
                 src={screensaverLogo?.dataUrl || "/logo.png"}
-                alt={screensaverLogo?.dataUrl ? "Logo de la iglesia" : "Himnario"}
+                alt={screensaverLogo?.dataUrl ? t("shell.churchLogoAlt") : "Himnario"}
                 className="h-[22px] w-[22px] rounded-sm object-contain"
               />
             </div>
@@ -1019,13 +1043,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <RoundIconButton
                   disabled={!canGoBack}
                   onClick={goBack}
-                  aria-label="Página anterior"
+                  aria-label={t("header.back")}
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </RoundIconButton>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
-                <span>{prevTab ? `Atrás: ${TAB_LABELS[prevTab]}` : "Atrás"}</span>
+                <span>{prevTab ? `${t("header.back")}: ${TAB_LABELS[prevTab]}` : t("header.back")}</span>
                 <ShortcutKbd combo="Alt+ArrowLeft" />
               </TooltipContent>
             </Tooltip>
@@ -1035,13 +1059,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <RoundIconButton
                   disabled={!canGoForward}
                   onClick={goForward}
-                  aria-label="Página siguiente"
+                  aria-label={t("header.forward")}
                 >
                   <ChevronRight className="h-4 w-4" />
                 </RoundIconButton>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
-                <span>{nextTab ? `Adelante: ${TAB_LABELS[nextTab]}` : "Adelante"}</span>
+                <span>{nextTab ? `${t("header.forward")}: ${TAB_LABELS[nextTab]}` : t("header.forward")}</span>
                 <ShortcutKbd combo="Alt+ArrowRight" />
               </TooltipContent>
             </Tooltip>
@@ -1052,7 +1076,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <Tooltip>
             <TooltipTrigger asChild>
               <RoundIconButton
-                aria-label="Cambiar tema (Sistema, Claro, Oscuro)"
+                aria-label={t("header.changeTheme")}
                 onClick={() => {
                   const next: "system" | "light" | "dark" =
                     uiTheme === "system" ? "light" : uiTheme === "light" ? "dark" : "system";
@@ -1073,10 +1097,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </TooltipTrigger>
             <TooltipContent>
               {uiTheme === "system"
-                ? "Tema: Sistema (clic para Claro)"
+                ? t("header.themeSystem")
                 : uiTheme === "light"
-                  ? "Tema: Claro (clic para Oscuro)"
-                  : "Tema: Oscuro (clic para Sistema)"}
+                  ? t("header.themeLight")
+                  : t("header.themeDark")}
             </TooltipContent>
           </Tooltip>
         </div>
@@ -1095,8 +1119,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <input
               type="text"
               value=""
-              aria-label="Búsqueda rápida global"
-              placeholder="Buscar canciones, versículos, alertas..."
+              aria-label={t("header.quickSearch")}
+              placeholder={t("header.searchPlaceholder")}
               onChange={(e) => {
                 const typed = e.target.value;
                 setCommandPaletteSeedQuery(typed);
@@ -1127,7 +1151,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <Tooltip>
                 <TooltipTrigger asChild>
                   <RoundIconButton
-                    aria-label="Banner inferior (Lower Third)"
+                    aria-label={t("header.lowerThird")}
                     active={Boolean(lowerThird?.active) || lowerThirdOpen}
                     tone="amber"
                     onClick={() => {
@@ -1144,8 +1168,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipTrigger>
                 <TooltipContent>
                   {lowerThird?.active
-                    ? "Banner inferior activo (clic para editar/ocultar)"
-                    : "Banner inferior (Lower Third)"}
+                    ? t("header.lowerThirdActive")
+                    : t("header.lowerThird")}
                 </TooltipContent>
               </Tooltip>
             }
@@ -1169,7 +1193,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <Tooltip>
                 <TooltipTrigger asChild>
                   <RoundIconButton
-                    aria-label="Mensaje privado a Escenario"
+                    aria-label={t("header.stageMessage")}
                     active={Boolean(stageMessage?.active) || stageMessageOpen}
                     tone="primary"
                     onClick={() => {
@@ -1186,8 +1210,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipTrigger>
                 <TooltipContent>
                   {stageMessage?.active
-                    ? "Mensaje privado activo en Escenario (clic para editar/quitar)"
-                    : "Mensaje privado a Escenario (solo músicos)"}
+                    ? t("header.stageMessageActive")
+                    : t("header.stageMessage")}
                 </TooltipContent>
               </Tooltip>
             }
@@ -1211,7 +1235,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <Tooltip>
                 <TooltipTrigger asChild>
                   <RoundIconButton
-                    aria-label="Cuenta regresiva"
+                    aria-label={t("header.countdown")}
                     active={Boolean(countdown?.active) || countdownOpen}
                     tone="sky"
                     onClick={() => {
@@ -1228,8 +1252,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipTrigger>
                 <TooltipContent>
                   {countdown?.active
-                    ? "Cuenta regresiva activa (clic para ajustar/detener)"
-                    : "Cuenta regresiva en Salvapantallas"}
+                    ? t("header.countdownActive")
+                    : t("header.countdown")}
                 </TooltipContent>
               </Tooltip>
             }
@@ -1241,7 +1265,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           {/* Cloud Sync Button — ONLY rendered when compiled with feature flag `cloud-sync` */}
           {cloudSyncEnabled && (
             <Button size="sm" variant="outline" className="mr-1 h-8">
-              <Cloud className="h-4 w-4" /> Sincronizar
+              <Cloud className="h-4 w-4" /> {t("shell.syncButton")}
             </Button>
           )}
 
@@ -1251,7 +1275,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <Tooltip>
             <TooltipTrigger asChild>
               <RoundIconButton
-                aria-label="Abrir o cerrar proyector"
+                aria-label={projectorOpen ? t("header.projectorOpen") : t("header.projectorClosed")}
                 active={projectorOpen}
                 tone="primary"
                 onClick={handleToggleProjector}
@@ -1260,7 +1284,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </RoundIconButton>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>{projectorOpen ? "Cerrar Proyector Externo" : "Abrir Proyector Externo"}</span>
+              <span>{projectorOpen ? t("header.projectorOpen") : t("header.projectorClosed")}</span>
               <ShortcutKbd combo={shortcuts.toggle_projector} />
             </TooltipContent>
           </Tooltip>
@@ -1268,7 +1292,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <Tooltip>
             <TooltipTrigger asChild>
               <RoundIconButton
-                aria-label="Abrir o cerrar retorno"
+                aria-label={t("header.stage")}
                 active={stageOpen}
                 tone="primary"
                 onClick={handleToggleStage}
@@ -1277,7 +1301,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </RoundIconButton>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>{stageOpen ? "Cerrar Retorno de Escenario" : "Abrir Retorno de Escenario"}</span>
+              <span>{stageOpen ? t("header.stageOpen") : t("header.stageClosed")}</span>
               <ShortcutKbd combo={shortcuts.toggle_stage} />
             </TooltipContent>
           </Tooltip>
@@ -1319,29 +1343,29 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={openAccountModal}>
                   <UserCog className="h-4 w-4 text-muted-foreground" />
-                  <span>Editar mi cuenta</span>
+                  <span>{t("header.myProfile")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setActiveTab("settings")} className="justify-between">
                   <span className="inline-flex items-center gap-2">
                     <Settings className="h-4 w-4 text-muted-foreground" />
-                    <span>Configuración</span>
+                    <span>{t("nav.settings")}</span>
                   </span>
                   <ShortcutKbd combo={shortcuts.nav_settings} />
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setShortcutsGuideOpen(true)} className="justify-between">
                   <span className="inline-flex items-center gap-2">
                     <Keyboard className="h-4 w-4 text-muted-foreground" />
-                    <span>Guía rápida de atajos</span>
+                    <span>{t("header.shortcutsGuide")}</span>
                   </span>
                   <ShortcutKbd combo="F1" />
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setTourOpen(true)}>
                   <Compass className="h-4 w-4 text-muted-foreground" />
-                  <span>Tour de bienvenida</span>
+                  <span>{t("header.welcomeTour")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setAboutLegalOpen(true)}>
                   <Info className="h-4 w-4 text-muted-foreground" />
-                  <span>Acerca de y legal</span>
+                  <span>{t("header.aboutLegal")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -1355,9 +1379,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       return;
                     }
                     const confirmed = await confirmAction({
-                      title: "¿Cerrar sesión?",
-                      description: "Saldrás de tu cuenta actual y volverás a la pantalla de selección de usuario.",
-                      confirmLabel: "Cerrar sesión",
+                      title: `${t("header.signOut")}?`,
+                      description: t("header.signOutConfirmDesc"),
+                      confirmLabel: t("header.signOut"),
                       variant: "destructive",
                     });
                     if (confirmed) onLockSession();
@@ -1365,16 +1389,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   className="text-destructive focus:text-destructive focus:bg-destructive/10"
                 >
                   <LogOut className="h-4 w-4" />
-                  <span>Cerrar sesión</span>
+                  <span>{t("header.signOut")}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={async () => {
                     const confirmed = await confirmAction({
-                      title: "¿Cerrar la aplicación?",
-                      description:
-                        "Se cerrará Himnario Desktop junto con las ventanas de proyección activas. Si tienes cambios sin guardar, podrías perderlos antes de salir.",
-                      confirmLabel: "Salir de la aplicación",
+                      title: t("header.exitAppConfirmTitle"),
+                      description: t("header.exitAppConfirmDesc"),
+                      confirmLabel: t("header.exitApp"),
                       variant: "destructive",
                     });
                     if (!confirmed) return;
@@ -1387,7 +1410,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   className="text-destructive focus:text-destructive focus:bg-destructive/10"
                 >
                   <Power className="h-4 w-4" />
-                  <span>Salir de la aplicación</span>
+                  <span>{t("header.exitApp")}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1399,14 +1422,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       <div className="relative flex-1 min-h-0 flex overflow-hidden bg-transparent transition-colors duration-200">
         <aside
           data-tour="sidebar"
-          aria-label="Menú lateral de navegación"
+          aria-label={t("shell.sidebarNavAria")}
           className={`${
             sidebarOpen ? "w-48" : "w-14"
           } bg-transparent flex flex-col pt-2.5 ${
             liveBarDock ? "pb-3" : "pb-[74px]"
           } px-2 gap-1.5 shrink-0 transition-[width,background-color,padding] duration-200 overflow-hidden`}
         >
-          <nav aria-label="Módulos principales" className="flex flex-col gap-1.5 overflow-y-auto">
+          <nav aria-label={t("shell.mainModulesAria")} className="flex flex-col gap-1.5 overflow-y-auto">
             {mainNavItems.map((item) => {
               const active = activeTab === item.id;
               const isLiveOnProjector =
@@ -1434,7 +1457,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       {sidebarOpen && <span className="truncate flex-1 text-left">{item.label}</span>}
                       {isLiveOnProjector && (
                         <span
-                          aria-label="Proyectando en visor externo"
+                          aria-label={t("shell.liveOnExternalAria")}
                           className={
                             sidebarOpen
                               ? "h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_7px_rgba(16,185,129,0.9)] animate-pulse shrink-0"
@@ -1449,7 +1472,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     {isLiveOnProjector && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 text-[10px] font-semibold">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        En vivo
+                        {t("header.liveBadge")}
                       </span>
                     )}
                     {item.shortcutId && <ShortcutKbd combo={shortcuts[item.shortcutId]} />}
@@ -1519,14 +1542,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <button
               type="button"
               onClick={toggleSidebar}
-              title={sidebarOpen ? "Contraer menú" : "Expandir menú"}
-              aria-label={sidebarOpen ? "Contraer menú" : "Expandir menú"}
+              title={sidebarOpen ? t("nav.collapseMenu") : t("nav.expandMenu")}
+              aria-label={sidebarOpen ? t("nav.collapseMenu") : t("nav.expandMenu")}
               className={`w-full h-10 rounded-lg flex items-center text-muted-foreground hover:bg-black/[0.08] dark:hover:bg-white/[0.10] hover:text-foreground transition-all duration-200 ease-out ${
                 sidebarOpen ? "px-3 gap-2.5 justify-start" : "justify-center px-0"
               }`}
             >
               <Menu className="h-4 w-4 shrink-0" />
-              {sidebarOpen && <span className="text-xs font-medium truncate">Contraer menú</span>}
+              {sidebarOpen && <span className="text-xs font-medium truncate">{t("nav.collapseMenu")}</span>}
             </button>
           </div>
         </aside>
@@ -1534,7 +1557,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         <main
           id="main-content"
           tabIndex={-1}
-          aria-label="Contenido principal"
+          aria-label={t("shell.mainContentAria")}
           className={`flex-1 h-full overflow-hidden relative flex flex-col bg-shell-gradient transition-all duration-200 focus:outline-none ${
             navSolidBackground
               ? "bg-background rounded-tl-2xl border-t border-l border-border/80 shadow-[inset_0_1px_2px_rgba(0,0,0,0.03)]"
@@ -1558,7 +1581,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     ? breadcrumbSubLabel.label
                     : null;
                 const currentTabLabel =
-                  activeTab === "alerts" ? "Alertas y Media" : TAB_LABELS[activeTab];
+                  activeTab === "alerts" ? t("alerts.title") : TAB_LABELS[activeTab];
 
                 return (
                   <Breadcrumb>
@@ -1567,12 +1590,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         {activeTab === "dashboard" ? (
                           <BreadcrumbPage className="inline-flex items-center gap-1.5">
                             <Home className="h-3.5 w-3.5 text-primary shrink-0" />
-                            <span>Inicio</span>
+                            <span>{t("nav.dashboard")}</span>
                           </BreadcrumbPage>
                         ) : (
                           <BreadcrumbLink onClick={() => setActiveTab("dashboard")}>
                             <Home className="h-3.5 w-3.5 shrink-0" />
-                            <span>Inicio</span>
+                            <span>{t("nav.dashboard")}</span>
                           </BreadcrumbLink>
                         )}
                       </BreadcrumbItem>
@@ -1581,7 +1604,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         <>
                           <BreadcrumbSeparator />
                           <BreadcrumbItem className="hidden sm:inline-flex">
-                            <span className="text-muted-foreground">Catálogos</span>
+                            <span className="text-muted-foreground">{t("nav.catalogs")}</span>
                           </BreadcrumbItem>
                           <BreadcrumbItem className="sm:hidden">
                             <BreadcrumbEllipsis />
@@ -1658,7 +1681,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         {/* BOTTOM LIVE PLAYER BAR (Full-width or Floating Dock) */}
         <footer
           data-tour="live-bar"
-          aria-label="Barra de control de proyección en vivo"
+          aria-label={t("shell.liveBarAria")}
           className={`absolute z-30 flex items-center justify-between gap-4 shrink-0 overflow-hidden transition-all duration-300 ${
             liveBarDock
               ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-3rem),940px)] h-14 px-4 rounded-2xl border border-white/25 shadow-2xl"
@@ -1673,7 +1696,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         {activeProgress && (
           <div
             className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-white/20"
-            title={`Progreso: ${activeProgress.current} / ${activeProgress.total} (${progressPct}%)`}
+            title={t("shell.progressTooltip", {
+              current: activeProgress.current,
+              total: activeProgress.total,
+              pct: progressPct,
+            })}
           >
             <div
               className="h-full bg-white/95 shadow-[0_0_8px_rgba(255,255,255,0.65)] transition-all duration-300 ease-out"
@@ -1690,8 +1717,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             disabled={!isLiveActive && !hasMediaOverlay}
             title={
               isLiveActive || hasMediaOverlay
-                ? "Ir al módulo en emisión"
-                : "Sin emisión activa"
+                ? t("liveBar.jumpToSource")
+                : t("liveBar.noActiveBroadcast")
             }
             className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 transition-colors enabled:hover:bg-white/10 disabled:cursor-default"
           >
@@ -1741,39 +1768,39 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 />
                 <span className="text-xs font-bold truncate">
                   {hasMediaOverlay
-                    ? mediaOverlay?.label || "Video en reproducción"
+                    ? mediaOverlay?.label || t("shell.mediaVideo")
                     : !isLiveActive
-                      ? "Sin emisión activa"
-                      : songTitle || currentSlide?.title || "En vivo"}
+                      ? t("liveBar.noActiveBroadcast")
+                      : songTitle || currentSlide?.title || t("header.liveBadge")}
                 </span>
                 {panicMode !== "normal" && (
                   <span className="rounded-full bg-black/30 border border-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide shrink-0 text-white">
                     {panicMode === "blackout"
-                      ? "Negro"
+                      ? t("liveBar.badgeBlackout")
                       : panicMode === "clear_text"
-                        ? "Solo fondo"
-                        : "En espera"}
+                        ? t("liveBar.badgeClearText")
+                        : t("liveBar.badgeStandby")}
                   </span>
                 )}
               </div>
               <div className="text-[11px] opacity-80 truncate mt-0.5 flex items-center gap-1.5">
                 {hasMediaOverlay ? (
                   <span>
-                    {mediaOverlay?.kind === "youtube" ? "YouTube" : "Video local"} •{" "}
-                    {mediaOverlay?.playing ? "Reproduciendo" : "Pausado"}
-                    {mediaOverlay?.muted ? " (Silenciado)" : ""}
+                    {mediaOverlay?.kind === "youtube" ? "YouTube" : t("shell.mediaVideo")} •{" "}
+                    {mediaOverlay?.playing ? t("shell.mediaPlaying") : t("shell.mediaPaused")}
+                    {mediaOverlay?.muted ? t("shell.mediaMutedSuffix") : ""}
                   </span>
                 ) : !isLiveActive ? (
-                  <span>Selecciona una canción, versículo o alerta para proyectar</span>
+                  <span>{t("liveBar.selectToProject")}</span>
                 ) : (
                   <>
                     <span className="truncate">
                       {currentSlide?.section ||
                         (source === "alert"
-                          ? "Alerta en pantalla"
+                          ? t("shell.slideFallbackAlert")
                           : source === "bible"
-                            ? "Lectura bíblica"
-                            : "Diapositiva")}
+                            ? t("shell.slideFallbackBible")
+                            : t("shell.slideFallbackSlide"))}
                     </span>
                     {slides.length > 0 && (
                       <span className="font-mono font-semibold tabular-nums shrink-0">
@@ -1806,7 +1833,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </button>
               </TooltipTrigger>
               <TooltipContent>
-                Lista de culto: {setlistPlayback.setlistName} (clic para abrir)
+                {t("shell.setlistPillTooltip", { name: setlistPlayback.setlistName })}
               </TooltipContent>
             </Tooltip>
           )}
@@ -1820,14 +1847,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 type="button"
                 onClick={handleBarRestart}
                 disabled={!isLiveActive && !hasMediaOverlay}
-                aria-label={hasMediaOverlay ? "Reiniciar video" : "Volver al inicio"}
+                aria-label={hasMediaOverlay ? t("shell.restartVideo") : t("shell.backToStart")}
                 className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 disabled:opacity-35 transition-all"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
             </TooltipTrigger>
             <TooltipContent>
-              {hasMediaOverlay ? "Reiniciar video" : "Volver a la primera diapositiva"}
+              {hasMediaOverlay ? t("shell.restartVideo") : t("shell.backToFirstSlide")}
             </TooltipContent>
           </Tooltip>
 
@@ -1846,14 +1873,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       activeTab !== "bible" &&
                       activeTab !== "alerts"
                 }
-                aria-label={hasMediaOverlay ? "Retroceder 10 segundos" : "Diapositiva anterior"}
+                aria-label={hasMediaOverlay ? t("shell.rewind10sFull") : t("liveBar.previousSlide")}
                 className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 disabled:opacity-35 transition-all"
               >
                 <SkipBack className="h-4 w-4" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>{hasMediaOverlay ? "Retroceder 10 s" : "Diapositiva anterior"}</span>
+              <span>{hasMediaOverlay ? t("shell.rewind10s") : t("liveBar.previousSlide")}</span>
               {!hasMediaOverlay && <ShortcutKbd combo={shortcuts.prev_slide} />}
             </TooltipContent>
           </Tooltip>
@@ -1869,11 +1896,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   aria-label={
                     hasMediaOverlay
                       ? mediaOverlay?.playing
-                        ? "Pausar video"
-                        : "Reproducir video"
+                        ? t("shell.pauseVideo")
+                        : t("shell.playVideo")
                       : autoplayActive
-                        ? "Pausar Autoplay"
-                        : "Iniciar Autoplay"
+                        ? t("shell.pauseAutoplay")
+                        : t("shell.startAutoplay")
                   }
                   className="h-10 w-10 rounded-full flex items-center justify-center bg-white text-slate-900 hover:scale-105 active:scale-95 disabled:opacity-40 shadow-md transition-all"
                 >
@@ -1888,11 +1915,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <span>
                   {hasMediaOverlay
                     ? mediaOverlay?.playing
-                      ? "Pausar video"
-                      : "Reproducir video"
+                      ? t("shell.pauseVideo")
+                      : t("shell.playVideo")
                     : autoplayActive
-                      ? "Pausar Autoplay"
-                      : "Iniciar Autoplay"}
+                      ? t("shell.pauseAutoplay")
+                      : t("shell.startAutoplay")}
                 </span>
                 {!hasMediaOverlay && <ShortcutKbd combo={shortcuts.toggle_autoplay} />}
               </TooltipContent>
@@ -1912,14 +1939,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       activeTab !== "bible" &&
                       activeTab !== "alerts"
                 }
-                aria-label={hasMediaOverlay ? "Adelantar 10 segundos" : "Diapositiva siguiente"}
+                aria-label={hasMediaOverlay ? t("shell.forward10sFull") : t("liveBar.nextSlide")}
                 className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 disabled:opacity-35 transition-all"
               >
                 <SkipForward className="h-4 w-4" />
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>{hasMediaOverlay ? "Adelantar 10 s" : "Diapositiva siguiente"}</span>
+              <span>{hasMediaOverlay ? t("shell.forward10s") : t("liveBar.nextSlide")}</span>
               {!hasMediaOverlay && <ShortcutKbd combo={shortcuts.next_slide} />}
             </TooltipContent>
           </Tooltip>
@@ -1932,7 +1959,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   <button
                     type="button"
                     onClick={() => updateMediaOverlay({ muted: !mediaOverlay.muted })}
-                    aria-label={mediaOverlay.muted ? "Activar sonido" : "Silenciar video"}
+                    aria-label={mediaOverlay.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
                     aria-pressed={mediaOverlay.muted}
                     className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-black/25 transition-all"
                   >
@@ -1944,7 +1971,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {mediaOverlay.muted ? "Activar sonido" : "Silenciar video"}
+                  {mediaOverlay.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
@@ -1952,13 +1979,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   <button
                     type="button"
                     onClick={clearMediaOverlay}
-                    aria-label="Cerrar video y volver a diapositivas"
+                    aria-label={t("shell.closeVideoAria")}
                     className="h-8 w-8 rounded-full flex items-center justify-center bg-black/15 hover:bg-red-500/80 hover:text-white transition-all"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent>Detener video y volver a diapositivas</TooltipContent>
+                <TooltipContent>{t("shell.stopVideoTooltip")}</TooltipContent>
               </Tooltip>
             </>
           )}
@@ -1969,7 +1996,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <TooltipTrigger asChild>
               <button
                 type="button"
-                aria-label="Negro total"
+                aria-label={t("shell.blackoutAria")}
                 aria-pressed={panicMode === "blackout"}
                 onClick={() => togglePanicMode("blackout")}
                 className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
@@ -1982,7 +2009,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>Negro total (Blackout)</span>
+              <span>{t("shell.blackoutTooltip")}</span>
               <ShortcutKbd combo={shortcuts.toggle_blackout} />
             </TooltipContent>
           </Tooltip>
@@ -1991,7 +2018,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <TooltipTrigger asChild>
               <button
                 type="button"
-                aria-label="Ocultar letra / Solo fondo"
+                aria-label={t("shell.clearTextAria")}
                 aria-pressed={panicMode === "clear_text"}
                 onClick={() => togglePanicMode("clear_text")}
                 className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
@@ -2004,7 +2031,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>Ocultar letra / Solo fondo</span>
+              <span>{t("shell.clearTextTooltip")}</span>
               <ShortcutKbd combo={shortcuts.toggle_clear_text} />
             </TooltipContent>
           </Tooltip>
@@ -2013,7 +2040,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <TooltipTrigger asChild>
               <button
                 type="button"
-                aria-label="Limpiar pantalla / Salvapantallas"
+                aria-label={t("shell.clearScreenAria")}
                 aria-pressed={panicMode === "screensaver"}
                 onClick={clearScreen}
                 className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
@@ -2026,7 +2053,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </button>
             </TooltipTrigger>
             <TooltipContent className="flex items-center gap-2">
-              <span>Limpiar pantalla / Salvapantallas</span>
+              <span>{t("shell.clearScreenTooltip")}</span>
               <ShortcutKbd combo={shortcuts.clear_screen} />
             </TooltipContent>
           </Tooltip>
@@ -2037,14 +2064,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           {songAudioState && (
             <div
               className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 text-white shrink-0"
-              title={`Audio: ${songAudioState.filename} (independiente de letra y video)`}
+              title={t("shell.songAudioTitle", { filename: songAudioState.filename })}
             >
               <Music className="h-3 w-3 opacity-80 ml-0.5 shrink-0" />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label={songAudioState.playing ? "Pausar audio" : "Reproducir audio"}
+                    aria-label={songAudioState.playing ? t("shell.pauseAudio") : t("shell.playAudio")}
                     onClick={() =>
                       window.dispatchEvent(
                         new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
@@ -2065,8 +2092,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipTrigger>
                 <TooltipContent className="flex items-center gap-2">
                   <span>
-                    {songAudioState.playing ? "Pausar audio" : "Reproducir audio"}: {songAudioState.filename}
-                    {audioOutputInfo ? ` • Salida: ${audioOutputInfo.name}` : ""}
+                    {t("shell.songAudioTooltip", {
+                      action: songAudioState.playing ? t("shell.pauseAudio") : t("shell.playAudio"),
+                      filename: songAudioState.filename,
+                      output: audioOutputInfo
+                        ? t("shell.audioOutputSuffix", { name: audioOutputInfo.name })
+                        : "",
+                    })}
                   </span>
                   <ShortcutKbd combo={shortcuts.toggle_song_audio} />
                 </TooltipContent>
@@ -2081,7 +2113,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label={songAudioState.muted ? "Activar sonido de audio" : "Silenciar audio"}
+                    aria-label={songAudioState.muted ? t("shell.unmuteAudio") : t("shell.muteAudio")}
                     onClick={() =>
                       window.dispatchEvent(
                         new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_mute" })
@@ -2097,7 +2129,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   </button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  {songAudioState.muted ? "Activar sonido del audio" : "Silenciar audio"}
+                  {songAudioState.muted ? t("shell.unmuteAudio") : t("shell.muteAudio")}
                 </TooltipContent>
               </Tooltip>
             </div>
@@ -2106,7 +2138,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           {songVideoState && (
             <div
               className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 text-white shrink-0"
-              title={`${songVideoState.kind === "youtube" ? "YouTube" : "Video"}: ${songVideoState.label} (independiente de audio y letra)`}
+              title={t("shell.songVideoTitle", {
+                kind: songVideoState.kind === "youtube" ? "YouTube" : t("shell.mediaVideo"),
+                label: songVideoState.label,
+              })}
             >
               {songVideoState.kind === "youtube" ? (
                 <Youtube className="h-3 w-3 text-red-400 ml-0.5 shrink-0" />
@@ -2119,10 +2154,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     type="button"
                     aria-label={
                       songVideoState.playing
-                        ? "Pausar video"
+                        ? t("shell.pauseVideo")
                         : songVideoState.active
-                          ? "Reanudar video"
-                          : "Reproducir video"
+                          ? t("shell.resumeVideo")
+                          : t("shell.playVideo")
                     }
                     onClick={() =>
                       window.dispatchEvent(
@@ -2144,13 +2179,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipTrigger>
                 <TooltipContent className="flex items-center gap-2">
                   <span>
-                    {songVideoState.playing
-                      ? "Pausar video"
-                      : songVideoState.active
-                        ? "Reanudar video"
-                        : "Reproducir video"}
-                    : {songVideoState.label}
-                    {audioOutputInfo ? ` • Salida: ${audioOutputInfo.name}` : ""}
+                    {t("shell.songVideoTooltip", {
+                      action: songVideoState.playing
+                        ? t("shell.pauseVideo")
+                        : songVideoState.active
+                          ? t("shell.resumeVideo")
+                          : t("shell.playVideo"),
+                      label: songVideoState.label,
+                      output: audioOutputInfo
+                        ? t("shell.audioOutputSuffix", { name: audioOutputInfo.name })
+                        : "",
+                    })}
                   </span>
                   <ShortcutKbd combo={shortcuts.toggle_song_video} />
                 </TooltipContent>
@@ -2161,7 +2200,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      aria-label={songVideoState.muted ? "Activar sonido de video" : "Silenciar video"}
+                      aria-label={songVideoState.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
                       onClick={() =>
                         window.dispatchEvent(
                           new CustomEvent("himnario:song-video-cmd", { detail: "toggle_mute" })
@@ -2177,7 +2216,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     </button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {songVideoState.muted ? "Activar sonido del video" : "Silenciar video"}
+                    {songVideoState.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -2186,7 +2225,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           {monitors.length > 1 && (
             <select
-              title="Monitor de destino para el Proyector Externo"
+              title={t("shell.monitorSelectTitle")}
               className="h-8 max-w-[145px] rounded-full border border-white/25 bg-black/25 px-2.5 text-[11px] text-white outline-none hover:bg-black/35 transition-colors"
               value={preferences.projectorMonitor ?? ""}
               onChange={async (e) => {
@@ -2200,11 +2239,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               }}
             >
               <option value="" className="text-foreground bg-background">
-                Secundario (Auto)
+                {t("shell.monitorSecondaryAuto")}
               </option>
               {monitors.map((m) => (
                 <option key={m.name} value={m.name} className="text-foreground bg-background">
-                  {m.name} {m.isPrimary ? "(Principal)" : "(Externo)"}
+                  {m.name} {m.isPrimary ? t("shell.monitorPrimaryTag") : t("shell.monitorExternalTag")}
                 </option>
               ))}
             </select>
@@ -2215,7 +2254,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <button
                 type="button"
                 onClick={handleToggleProjector}
-                aria-label="Alternar Proyector Externo"
+                aria-label={t("shell.toggleProjectorAria")}
                 className={`relative h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
                   projectorOpen
                     ? "bg-emerald-500/30 border-emerald-300/70 text-white shadow-sm"
@@ -2235,8 +2274,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <TooltipContent className="flex items-center gap-2">
               <span>
                 {projectorOpen
-                  ? "Proyector Externo: ACTIVO (clic para cerrar)"
-                  : "Proyector Externo: CERRADO (clic para abrir)"}
+                  ? t("shell.projectorActiveTooltip")
+                  : t("shell.projectorClosedTooltip")}
               </span>
               <ShortcutKbd combo={shortcuts.toggle_projector} />
             </TooltipContent>
@@ -2247,7 +2286,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <button
                 type="button"
                 onClick={handleToggleStage}
-                aria-label="Alternar Retorno de Escenario"
+                aria-label={t("shell.toggleStageAria")}
                 className={`relative h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
                   stageOpen
                     ? "bg-emerald-500/30 border-emerald-300/70 text-white shadow-sm"
@@ -2267,8 +2306,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             <TooltipContent className="flex items-center gap-2">
               <span>
                 {stageOpen
-                  ? "Retorno de Escenario: ACTIVO (clic para cerrar)"
-                  : "Retorno de Escenario: CERRADO (clic para abrir)"}
+                  ? t("shell.stageActiveTooltip")
+                  : t("shell.stageClosedTooltip")}
               </span>
               <ShortcutKbd combo={shortcuts.toggle_stage} />
             </TooltipContent>
@@ -2288,7 +2327,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     <UserCog className="h-4 w-4" />
                   </div>
                   <div>
-                    <SheetTitle>Editar mi cuenta</SheetTitle>
+                    <SheetTitle>{t("shell.editMyAccount")}</SheetTitle>
                     <SheetDescription className="mt-1">
                       @{activeUser.username} • {activeRoleLabel}
                     </SheetDescription>
@@ -2300,13 +2339,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <>
                   <SheetBody>
                     <div className="rounded-xl bg-muted/60 p-4 text-xs text-muted-foreground leading-relaxed">
-                      La cuenta común <strong>&quot;Mi Iglesia&quot;</strong> solo puede ser configurada por un
-                      Administrador desde <strong>Configuración → Mi Iglesia</strong>.
+                      {t("shell.sharedAccountNoticePart1")}
+                      <strong>{t("shell.sharedAccountName")}</strong>
+                      {t("shell.sharedAccountNoticePart2")}
+                      <strong>{t("shell.sharedAccountSettingsPath")}</strong>.
                     </div>
                   </SheetBody>
                   <SheetFooter>
                     <Button variant="outline" size="sm" onClick={() => setAccountModalOpen(false)}>
-                      Cerrar
+                      {t("common.close")}
                     </Button>
                   </SheetFooter>
                 </>
@@ -2319,7 +2360,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       </div>
                     )}
                     <div className="space-y-1.5">
-                      <Label htmlFor="account-display-name">Nombre visible *</Label>
+                      <Label htmlFor="account-display-name">{t("shell.displayNameRequired")}</Label>
                       <Input
                         id="account-display-name"
                         leftIcon={<UserIcon />}
@@ -2330,14 +2371,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     </div>
                     <div className="space-y-3 pt-3 border-t">
                       <div>
-                        <div className="text-xs font-semibold">Cambiar contraseña</div>
+                        <div className="text-xs font-semibold">{t("shell.changePasswordTitle")}</div>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          Opcional — requiere comprobar tu contraseña actual y usar una clave segura.
+                          {t("shell.changePasswordDesc")}
                         </p>
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="account-current-pw">
-                          Contraseña actual {accountPassword.length > 0 ? "*" : ""}
+                          {t("shell.currentPasswordLabel")} {accountPassword.length > 0 ? "*" : ""}
                         </Label>
                         <Input
                           id="account-current-pw"
@@ -2349,7 +2390,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="account-new-pw">Nueva contraseña</Label>
+                        <Label htmlFor="account-new-pw">{t("shell.newPasswordLabel")}</Label>
                         <Input
                           id="account-new-pw"
                           leftIcon={<Lock />}
@@ -2361,7 +2402,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       <PasswordStrengthMeter password={accountPassword} />
                       <div className="space-y-1.5">
                         <Label htmlFor="account-confirm-pw">
-                          Confirmar nueva contraseña {accountPassword.length > 0 ? "*" : ""}
+                          {t("shell.confirmNewPasswordLabel")} {accountPassword.length > 0 ? "*" : ""}
                         </Label>
                         <Input
                           id="account-confirm-pw"
@@ -2372,14 +2413,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           required={accountPassword.length > 0}
                         />
                         {accountPasswordConfirm && accountPassword !== accountPasswordConfirm && (
-                          <p className="text-[11px] text-destructive">Las contraseñas no coinciden.</p>
+                          <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
                         )}
                       </div>
                     </div>
                   </SheetBody>
                   <SheetFooter>
                     <Button type="button" variant="outline" size="sm" onClick={() => setAccountModalOpen(false)}>
-                      Cancelar
+                      {t("common.cancel")}
                     </Button>
                     <Button
                       type="submit"
@@ -2394,7 +2435,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         (accountPassword.length === 0 && accountPasswordConfirm.length > 0)
                       }
                     >
-                      {accountSaving ? "Guardando..." : "Guardar cambios"}
+                      {accountSaving ? t("common.saving") : t("shell.saveChanges")}
                     </Button>
                   </SheetFooter>
                 </form>

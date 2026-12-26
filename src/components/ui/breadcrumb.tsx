@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 const Breadcrumb = React.forwardRef<
   HTMLElement,
@@ -90,17 +91,20 @@ BreadcrumbSeparator.displayName = "BreadcrumbSeparator";
 const BreadcrumbEllipsis = ({
   className,
   ...props
-}: React.ComponentProps<"span">) => (
-  <span
-    role="presentation"
-    aria-hidden="true"
-    className={cn("flex h-5 w-5 items-center justify-center", className)}
-    {...props}
-  >
-    <MoreHorizontal className="h-3.5 w-3.5" />
-    <span className="sr-only">Más niveles</span>
-  </span>
-);
+}: React.ComponentProps<"span">) => {
+  const { t } = useT();
+  return (
+    <span
+      role="presentation"
+      aria-hidden="true"
+      className={cn("flex h-5 w-5 items-center justify-center", className)}
+      {...props}
+    >
+      <MoreHorizontal className="h-3.5 w-3.5" />
+      <span className="sr-only">{t("ui.breadcrumbMore")}</span>
+    </span>
+  );
+};
 BreadcrumbEllipsis.displayName = "BreadcrumbEllipsis";
 
 export {

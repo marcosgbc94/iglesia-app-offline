@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "@/lib/tauriApi";
+import { tCurrent, type TranslationKey } from "@/i18n";
 
 export type ShortcutActionId =
   | "focus_search"
@@ -25,151 +26,151 @@ export type ShortcutActionId =
 
 export interface ShortcutActionMeta {
   id: ShortcutActionId;
-  label: string;
-  description: string;
-  category: "Proyección en Vivo" | "Búsqueda y Navegación";
+  labelKey: TranslationKey;
+  descriptionKey: TranslationKey;
+  category: "live" | "navigation";
   defaultCombo: string;
 }
 
 export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
   {
     id: "focus_search",
-    label: "Enfocar buscador",
-    description: "Activa el campo de búsqueda visible en la pantalla actual",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.focus_search_label",
+    descriptionKey: "shortcuts.focus_search_desc",
+    category: "navigation",
     defaultCombo: "Mod+B",
   },
   {
     id: "close_active_item",
-    label: "Cerrar elemento abierto",
-    description: "Cierra la canción, lectura bíblica o alerta abierta en la pantalla actual",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.close_active_item_label",
+    descriptionKey: "shortcuts.close_active_item_desc",
+    category: "navigation",
     defaultCombo: "Escape",
   },
   {
     id: "nav_dashboard",
-    label: "Ir a Inicio",
-    description: "Abre el panel de inicio / dashboard principal",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_dashboard_label",
+    descriptionKey: "shortcuts.nav_dashboard_desc",
+    category: "navigation",
     defaultCombo: "Mod+0",
   },
   {
     id: "nav_hymnal",
-    label: "Ir a Himnario",
-    description: "Abre la pantalla principal de canciones",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_hymnal_label",
+    descriptionKey: "shortcuts.nav_hymnal_desc",
+    category: "navigation",
     defaultCombo: "Mod+1",
   },
   {
     id: "nav_bible",
-    label: "Ir a Biblia",
-    description: "Abre el módulo de lectura y búsqueda bíblica",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_bible_label",
+    descriptionKey: "shortcuts.nav_bible_desc",
+    category: "navigation",
     defaultCombo: "Mod+2",
   },
   {
     id: "nav_alerts",
-    label: "Ir a Alertas",
-    description: "Abre el módulo de alertas y anuncios en pantalla",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_alerts_label",
+    descriptionKey: "shortcuts.nav_alerts_desc",
+    category: "navigation",
     defaultCombo: "Mod+3",
   },
   {
     id: "nav_setlists",
-    label: "Ir a Listas de Culto",
-    description: "Abre las listas de culto y cola rápida",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_setlists_label",
+    descriptionKey: "shortcuts.nav_setlists_desc",
+    category: "navigation",
     defaultCombo: "Mod+4",
   },
   {
     id: "nav_styles",
-    label: "Ir a Estilos",
-    description: "Abre el administrador de estilos, temas y visores",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_styles_label",
+    descriptionKey: "shortcuts.nav_styles_desc",
+    category: "navigation",
     defaultCombo: "Mod+5",
   },
   {
     id: "nav_stats",
-    label: "Ir a Estadísticas",
-    description: "Abre el panel de métricas y gráficos",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_stats_label",
+    descriptionKey: "shortcuts.nav_stats_desc",
+    category: "navigation",
     defaultCombo: "Mod+6",
   },
   {
     id: "nav_settings",
-    label: "Abrir Configuración",
-    description: "Accede a los ajustes del sistema y atajos",
-    category: "Búsqueda y Navegación",
+    labelKey: "shortcuts.nav_settings_label",
+    descriptionKey: "shortcuts.nav_settings_desc",
+    category: "navigation",
     defaultCombo: "Mod+,",
   },
   {
     id: "prev_slide",
-    label: "Diapositiva anterior",
-    description: "Retrocede a la diapositiva o versículo anterior",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.prev_slide_label",
+    descriptionKey: "shortcuts.prev_slide_desc",
+    category: "live",
     defaultCombo: "ArrowLeft",
   },
   {
     id: "next_slide",
-    label: "Diapositiva siguiente",
-    description: "Avanza a la siguiente diapositiva o versículo",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.next_slide_label",
+    descriptionKey: "shortcuts.next_slide_desc",
+    category: "live",
     defaultCombo: "ArrowRight",
   },
   {
     id: "toggle_autoplay",
-    label: "Iniciar / Pausar Autoplay",
-    description: "Activa o pausa el avance automático de diapositivas",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_autoplay_label",
+    descriptionKey: "shortcuts.toggle_autoplay_desc",
+    category: "live",
     defaultCombo: "Space",
   },
   {
     id: "toggle_song_audio",
-    label: "Reproducir / Pausar audio de canción",
-    description: "Controla la pista de audio vinculada a la canción (independiente de la letra)",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_song_audio_label",
+    descriptionKey: "shortcuts.toggle_song_audio_desc",
+    category: "live",
     defaultCombo: "A",
   },
   {
     id: "toggle_song_video",
-    label: "Reproducir / Pausar video de canción",
-    description: "Controla el video local o YouTube vinculado a la canción",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_song_video_label",
+    descriptionKey: "shortcuts.toggle_song_video_desc",
+    category: "live",
     defaultCombo: "V",
   },
   {
     id: "toggle_blackout",
-    label: "Negro total (Blackout)",
-    description: "Alterna pantalla completamente negra en proyección",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_blackout_label",
+    descriptionKey: "shortcuts.toggle_blackout_desc",
+    category: "live",
     defaultCombo: "B",
   },
   {
     id: "toggle_clear_text",
-    label: "Ocultar letra / Solo fondo",
-    description: "Oculta el texto manteniendo el fondo visible",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_clear_text_label",
+    descriptionKey: "shortcuts.toggle_clear_text_desc",
+    category: "live",
     defaultCombo: "C",
   },
   {
     id: "clear_screen",
-    label: "Limpiar pantalla / Salvapantallas",
-    description: "Vuelve al salvapantallas de la iglesia",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.clear_screen_label",
+    descriptionKey: "shortcuts.clear_screen_desc",
+    category: "live",
     defaultCombo: "L",
   },
   {
     id: "toggle_projector",
-    label: "Proyector Externo",
-    description: "Abre o cierra la ventana del proyector externo",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_projector_label",
+    descriptionKey: "shortcuts.toggle_projector_desc",
+    category: "live",
     defaultCombo: "Mod+P",
   },
   {
     id: "toggle_stage",
-    label: "Retorno de Escenario",
-    description: "Abre o cierra la ventana de retorno para músicos",
-    category: "Proyección en Vivo",
+    labelKey: "shortcuts.toggle_stage_label",
+    descriptionKey: "shortcuts.toggle_stage_desc",
+    category: "live",
     defaultCombo: "Mod+R",
   },
 ];
@@ -209,7 +210,7 @@ export function formatShortcutKeys(combo: string, isMac = isMacPlatform()): stri
       case "ArrowDown":
         return "↓";
       case "Space":
-        return isMac ? "␣" : "Espacio";
+        return isMac ? "␣" : tCurrent("shortcuts.spaceKey");
       case "Escape":
         return "Esc";
       case "Enter":

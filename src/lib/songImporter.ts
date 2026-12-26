@@ -1,5 +1,6 @@
 import { hasChordTokens } from "@/lib/chordpro";
 import { splitTextIntoSlides } from "@/lib/slideEditorParser";
+import { tCurrent } from "@/i18n";
 import type { SongSlideInput, SongSummary } from "@/types/models";
 
 export interface ParsedImportedSong {
@@ -86,7 +87,7 @@ function parseChordProSong(
     id: crypto.randomUUID(),
     fileName,
     format: "chordpro",
-    title: title || cleanFileNameTitle(fileName) || "Canción sin título",
+    title: title || cleanFileNameTitle(fileName) || tCurrent("common.untitledSong"),
     authors,
     toneName,
     copyright,
@@ -187,7 +188,7 @@ function parseOpenLyricsXml(
     id: crypto.randomUUID(),
     fileName,
     format: "openlyrics",
-    title: title || cleanFileNameTitle(fileName) || "Canción sin título",
+    title: title || cleanFileNameTitle(fileName) || tCurrent("common.untitledSong"),
     authors,
     toneName: keyMatch ? decodeXmlEntities(keyMatch[1].trim()) || null : null,
     copyright: copyrightMatch ? decodeXmlEntities(copyrightMatch[1].trim()) || null : null,
@@ -263,7 +264,7 @@ function parsePlainTextSong(
     id: crypto.randomUUID(),
     fileName,
     format: "txt",
-    title: title || "Canción sin título",
+    title: title || tCurrent("common.untitledSong"),
     authors,
     toneName,
     copyright,
@@ -388,7 +389,7 @@ function parseHolyricsSongObject(
     id: crypto.randomUUID(),
     fileName,
     format: "holyrics",
-    title: titleRaw || cleanFileNameTitle(fileName) || "Canción sin título",
+    title: titleRaw || cleanFileNameTitle(fileName) || tCurrent("common.untitledSong"),
     authors,
     toneName,
     copyright,

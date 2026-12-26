@@ -5,6 +5,9 @@ import type {
   AlertInput,
   AudioOutputInfo,
   AutoBackupStatus,
+  ContentPackageExportOptions,
+  ContentPackageExportResult,
+  ContentPackageImportResult,
   Author,
   BibleBook,
   BibleFavorite,
@@ -360,6 +363,10 @@ export const api = {
   exportBackup: (outputPath: string, includeMedia: boolean) =>
     invoke<number>("export_backup", { outputPath, includeMedia }),
   importBackup: (inputPath: string) => invoke<void>("import_backup", { inputPath }),
+  exportContentPackage: (outputPath: string, options?: ContentPackageExportOptions) =>
+    invoke<ContentPackageExportResult>("export_content_package", { outputPath, options }),
+  importContentPackage: (inputPath: string) =>
+    invoke<ContentPackageImportResult>("import_content_package", { inputPath }),
   checkAndRunAutoBackup: () => invoke<AutoBackupStatus>("check_and_run_auto_backup"),
   getAutoBackupStatus: () => invoke<AutoBackupStatus>("get_auto_backup_status"),
   runAutoBackupNow: () => invoke<AutoBackupStatus>("run_auto_backup_now"),

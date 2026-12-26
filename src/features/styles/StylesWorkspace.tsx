@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { toIntlLocale, useT } from "@/i18n";
 import { applySlideLineFormatting } from "@/lib/slides";
 import {
   ALL_BUILTIN_THEMES,
@@ -101,47 +102,6 @@ import {
 } from "@/components/ui/dialog";
 import type { LiveProjectionPayload, ProjectorPreferences, ProjectorStylePreset } from "@/types/models";
 
-const SAMPLE_SONG_SLIDE = {
-  id: "preview-song-1",
-  kind: "lyric" as const,
-  section: "Coro",
-  title: "Cuán Grande es Él",
-  text: "// Mi corazón entona la canción,\n¡Cuán grande es Él! ¡Cuán grande es Él! //",
-  chordText: "[G]// Mi corazón en[C]tona la canción,\n¡Cuán grande es [G]Él! [D]¡Cuán grande es [G]Él! //",
-  tone: "G",
-  footerCredits: "Stuart K. Hine • CCLI #14181",
-  licenseRequired: true,
-};
-
-const SAMPLE_NEXT_SLIDE = {
-  id: "preview-song-2",
-  kind: "lyric" as const,
-  section: "Estrofa 2",
-  title: "Cuán Grande es Él",
-  text: "Cuando recuerdo del amor divino\nQue desde el cielo al Salvador envió",
-};
-
-const SAMPLE_BIBLE_SLIDE = {
-  id: "preview-bible-1",
-  kind: "bible" as const,
-  section: "Juan 3:16",
-  title: "Juan 3:16",
-  subtitle: "De tal manera amó Dios al mundo",
-  bibleCode: "RV1960",
-  isSectionStart: true,
-  text: "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.",
-  footerCredits: "Reina-Valera 1960 • Licencia de uso local",
-  licenseRequired: true,
-};
-
-const SAMPLE_ALERT_SLIDE = {
-  id: "preview-alert-1",
-  kind: "alert" as const,
-  section: "Silenciar teléfonos",
-  title: "Silenciar teléfonos",
-  text: "Por favor, pon tu teléfono celular en silencio o modo vibración durante el culto.",
-};
-
 const RoundColorPicker: React.FC<{
   value: string;
   onChange: (value: string) => void;
@@ -165,58 +125,8 @@ const RoundColorPicker: React.FC<{
   </span>
 );
 
-const MODULE_META: {
-  id: StyleModule;
-  label: string;
-  description: string;
-  icon: React.FC<{ className?: string }>;
-}[] = [
-  {
-    id: "hymnal",
-    label: "Himnario",
-    description: "Canciones, letras y acordes",
-    icon: Music,
-  },
-  {
-    id: "bible",
-    label: "Biblia",
-    description: "Lecturas y versículos",
-    icon: BookOpen,
-  },
-  {
-    id: "alerts",
-    label: "Alertas",
-    description: "Avisos y anuncios en pantalla",
-    icon: Bell,
-  },
-  {
-    id: "screensaver",
-    label: "Salvapantallas",
-    description: "Fondo en espera para todos los visores",
-    icon: Sparkles,
-  },
-];
-
-const TARGET_META: Record<
-  VisorTarget,
-  { label: string; shortLabel: string; icon: React.FC<{ className?: string }> }
-> = {
-  internal: { label: "Visor Interno", shortLabel: "Interno", icon: LayoutGrid },
-  projector: { label: "Visor Externo", shortLabel: "Externo", icon: Monitor },
-  stage: { label: "Visor Retorno", shortLabel: "Retorno", icon: Radio },
-};
-
-const BG_MODE_META: Record<
-  BackgroundMode,
-  { label: string; icon: React.FC<{ className?: string }> }
-> = {
-  solid: { label: "Sólido", icon: LayoutGrid },
-  gradient: { label: "Degradado", icon: Blend },
-  image: { label: "Imagen", icon: ImageIcon },
-  video: { label: "Video", icon: Film },
-};
-
 export const StylesWorkspace: React.FC = () => {
+  const { t, locale } = useT();
   const { activeUser, stylesInitialModule, stylesInitialTarget, openSettingsSection } = useAppStore();
   const isAdmin = activeUser?.role === "Administrator";
   const {
@@ -231,6 +141,133 @@ export const StylesWorkspace: React.FC = () => {
     setSlideTransition,
     screensaverLogo,
   } = useProjectionStore();
+
+  const MODULE_META = useMemo<
+    {
+      id: StyleModule;
+      label: string;
+      description: string;
+      icon: React.FC<{ className?: string }>;
+    }[]
+  >(
+    () => [
+      {
+        id: "hymnal",
+        label: t("nav.hymnal"),
+        description: t("stylesExtra.modHymnalDesc"),
+        icon: Music,
+      },
+      {
+        id: "bible",
+        label: t("nav.bible"),
+        description: t("stylesExtra.modBibleDesc"),
+        icon: BookOpen,
+      },
+      {
+        id: "alerts",
+        label: t("nav.alerts"),
+        description: t("stylesExtra.modAlertsDesc"),
+        icon: Bell,
+      },
+      {
+        id: "screensaver",
+        label: t("styles.screensaver"),
+        description: t("stylesExtra.modScreensaverDesc"),
+        icon: Sparkles,
+      },
+    ],
+    [t]
+  );
+
+  const TARGET_META = useMemo<
+    Record<
+      VisorTarget,
+      { label: string; shortLabel: string; icon: React.FC<{ className?: string }> }
+    >
+  >(
+    () => ({
+      internal: {
+        label: t("styles.internalVisor"),
+        shortLabel: t("stylesExtra.targetInternalShort"),
+        icon: LayoutGrid,
+      },
+      projector: {
+        label: t("styles.externalVisor"),
+        shortLabel: t("stylesExtra.targetExternalShort"),
+        icon: Monitor,
+      },
+      stage: {
+        label: t("stylesExtra.targetStageLabel"),
+        shortLabel: t("stylesExtra.targetStageShort"),
+        icon: Radio,
+      },
+    }),
+    [t]
+  );
+
+  const BG_MODE_META = useMemo<
+    Record<BackgroundMode, { label: string; icon: React.FC<{ className?: string }> }>
+  >(
+    () => ({
+      solid: { label: t("stylesExtra.bgSolid"), icon: LayoutGrid },
+      gradient: { label: t("stylesExtra.bgGradient"), icon: Blend },
+      image: { label: t("stylesExtra.bgImage"), icon: ImageIcon },
+      video: { label: t("stylesExtra.bgVideo"), icon: Film },
+    }),
+    [t]
+  );
+
+  const sampleSlides = useMemo(
+    () => ({
+      song: {
+        id: "preview-song-1",
+        kind: "lyric" as const,
+        section: t("stylesExtra.sampleSongSection"),
+        title: t("stylesExtra.sampleSongTitle"),
+        text: t("stylesExtra.sampleSongText"),
+        chordText: t("stylesExtra.sampleSongChordText"),
+        tone: "G",
+        footerCredits: "Stuart K. Hine • CCLI #14181",
+        licenseRequired: true,
+      },
+      next: {
+        id: "preview-song-2",
+        kind: "lyric" as const,
+        section: t("stylesExtra.sampleNextSection"),
+        title: t("stylesExtra.sampleSongTitle"),
+        text: t("stylesExtra.sampleNextText"),
+      },
+      bible: {
+        id: "preview-bible-1",
+        kind: "bible" as const,
+        section: t("stylesExtra.sampleBibleTitle"),
+        title: t("stylesExtra.sampleBibleTitle"),
+        subtitle: t("stylesExtra.sampleBibleSubtitle"),
+        bibleCode: t("stylesExtra.sampleBibleCode"),
+        isSectionStart: true,
+        text: t("stylesExtra.sampleBibleText"),
+        footerCredits: t("stylesExtra.sampleBibleCredits"),
+        licenseRequired: true,
+      },
+      alert: {
+        id: "preview-alert-1",
+        kind: "alert" as const,
+        section: t("stylesExtra.sampleAlertTitle"),
+        title: t("stylesExtra.sampleAlertTitle"),
+        text: t("stylesExtra.sampleAlertText"),
+      },
+    }),
+    [t]
+  );
+
+  const resolveBuiltinMediaLabel = (path: string) => {
+    const vid = BUILTIN_BACKGROUND_VIDEOS.find((v) => v.path === path);
+    if (vid) return t(vid.labelKey);
+    const img = BUILTIN_BACKGROUND_IMAGES.find((v) => v.path === path);
+    if (img) return t(img.labelKey);
+    return path.split(/[\\/]/).pop();
+  };
+
   const [module, setModule] = useState<StyleModule>(stylesInitialModule);
   const [target, setTarget] = useState<VisorTarget>(stylesInitialTarget);
 
@@ -257,8 +294,12 @@ export const StylesWorkspace: React.FC = () => {
   const reopenManageAfterThemeRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const clock = useMemo(
-    () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    []
+    () =>
+      new Date().toLocaleTimeString(toIntlLocale(locale), {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    [locale]
   );
 
   useEffect(() => {
@@ -305,13 +346,13 @@ export const StylesWorkspace: React.FC = () => {
     }
     if (immediate) {
       void api.savePreferences(next, false).catch((err) => {
-        showErrorDialog("Error al guardar estilo", err);
+        showErrorDialog(t("stylesExtra.saveStyleError"), err);
       });
     } else {
       saveTimerRef.current = window.setTimeout(() => {
         const latest = useProjectionStore.getState().preferences;
         void api.savePreferences(latest, false).catch((err) => {
-          showErrorDialog("Error al guardar estilo", err);
+          showErrorDialog(t("stylesExtra.saveStyleError"), err);
         });
       }, 220);
     }
@@ -487,8 +528,8 @@ export const StylesWorkspace: React.FC = () => {
       multiple: false,
       filters:
         kind === "image"
-          ? [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
-          : [{ name: "Videos", extensions: ["mp4", "webm", "mov", "mkv"] }],
+          ? [{ name: t("stylesExtra.imagesFilter"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
+          : [{ name: t("stylesExtra.videosFilter"), extensions: ["mp4", "webm", "mov", "mkv"] }],
     });
     if (typeof selected === "string" && selected) {
       setThemeFormBgType(kind);
@@ -501,8 +542,8 @@ export const StylesWorkspace: React.FC = () => {
       multiple: false,
       filters:
         kind === "image"
-          ? [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
-          : [{ name: "Videos", extensions: ["mp4", "webm", "mov", "mkv"] }],
+          ? [{ name: t("stylesExtra.imagesFilter"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
+          : [{ name: t("stylesExtra.videosFilter"), extensions: ["mp4", "webm", "mov", "mkv"] }],
     });
     if (typeof selected === "string" && selected) {
       updateCurrentStyle({ backgroundType: kind, backgroundPath: selected }, true);
@@ -519,8 +560,11 @@ export const StylesWorkspace: React.FC = () => {
       !themeFormMediaPath
     ) {
       showErrorDialog(
-        "Falta archivo multimedia",
-        `Selecciona o sube ${themeFormBgType === "video" ? "un video" : "una imagen"} para este tema.`
+        t("stylesExtra.missingMediaTitle"),
+        t("stylesExtra.missingMediaDesc", {
+          mediaType:
+            themeFormBgType === "video" ? t("stylesExtra.aVideo") : t("stylesExtra.anImage"),
+        })
       );
       return;
     }
@@ -559,7 +603,7 @@ export const StylesWorkspace: React.FC = () => {
       });
       setCustomStyles(
         [...customStyles.filter((s) => s.uuid !== saved.uuid), saved].sort((a, b) =>
-          a.name.localeCompare(b.name, "es")
+          a.name.localeCompare(b.name, toIntlLocale(locale))
         )
       );
       if (
@@ -571,11 +615,11 @@ export const StylesWorkspace: React.FC = () => {
       setThemeFormName("");
       closeThemeDialog();
       notifySuccess(
-        editingThemeUuid ? "Tema actualizado" : "Tema guardado",
-        `"${saved.name}" quedó disponible en tus temas.`
+        editingThemeUuid ? t("stylesExtra.themeUpdatedTitle") : t("stylesExtra.themeSavedTitle"),
+        t("stylesExtra.themeSavedDesc", { name: saved.name })
       );
     } catch (err) {
-      showErrorDialog("No se pudo guardar el tema", err);
+      showErrorDialog(t("stylesExtra.saveThemeError"), err);
     } finally {
       savingStyleRef.current = false;
       setSavingStyle(false);
@@ -584,18 +628,21 @@ export const StylesWorkspace: React.FC = () => {
 
   const handleDeleteCustomStyle = async (style: ProjectorStylePreset) => {
     const ok = await confirmAction({
-      title: `¿Eliminar tema "${style.name}"?`,
-      description: "Este tema de colores personalizado se eliminará permanentemente de tu cuenta.",
-      confirmLabel: "Eliminar",
+      title: t("stylesExtra.deleteThemeTitle", { name: style.name }),
+      description: t("stylesExtra.deleteThemeDesc"),
+      confirmLabel: t("common.delete"),
       variant: "destructive",
     });
     if (!ok) return;
     try {
       await api.deleteProjectorStyle(style.uuid);
       setCustomStyles(customStyles.filter((s) => s.uuid !== style.uuid));
-      notifySuccess("Tema eliminado", `"${style.name}" fue eliminado.`);
+      notifySuccess(
+        t("stylesExtra.themeDeletedTitle"),
+        t("stylesExtra.themeDeletedDesc", { name: style.name })
+      );
     } catch (err) {
-      showErrorDialog("No se pudo eliminar el tema", err);
+      showErrorDialog(t("stylesExtra.deleteThemeError"), err);
     }
   };
 
@@ -603,14 +650,14 @@ export const StylesWorkspace: React.FC = () => {
     const moduleLabel = MODULE_META.find((m) => m.id === module)?.label ?? "";
     const targetLabel = TARGET_META[effectiveTarget].label;
     const ok = await confirmAction({
-      title: `¿Restablecer ${moduleLabel} · ${targetLabel}?`,
-      description: `Solo el perfil de ${moduleLabel} para ${targetLabel} volverá al tema Noche predeterminado. Los demás visores y módulos no se verán afectados.`,
-      confirmLabel: "Restablecer",
+      title: t("stylesExtra.resetProfileTitle", { module: moduleLabel, target: targetLabel }),
+      description: t("stylesExtra.resetProfileDesc", { module: moduleLabel, target: targetLabel }),
+      confirmLabel: t("common.reset"),
     });
     if (!ok) return;
     try {
       await runWithLoading(
-        "Restableciendo estilo...",
+        t("stylesExtra.resettingProfile"),
         async () => {
           if (saveTimerRef.current) {
             window.clearTimeout(saveTimerRef.current);
@@ -624,11 +671,11 @@ export const StylesWorkspace: React.FC = () => {
         `${moduleLabel} · ${targetLabel}`
       );
       notifySuccess(
-        "Estilo restablecido",
-        `${moduleLabel} (${targetLabel}) volvió al tema Noche.`
+        t("stylesExtra.resetProfileSuccessTitle"),
+        t("stylesExtra.resetProfileSuccessDesc", { module: moduleLabel, target: targetLabel })
       );
     } catch (err) {
-      showErrorDialog("Error al restablecer estilo", err);
+      showErrorDialog(t("stylesExtra.resetProfileError"), err);
     }
   };
 
@@ -639,10 +686,10 @@ export const StylesWorkspace: React.FC = () => {
     const baseSlide = isScreensaver
       ? null
       : isBible
-        ? SAMPLE_BIBLE_SLIDE
+        ? sampleSlides.bible
         : isAlert
-          ? SAMPLE_ALERT_SLIDE
-          : SAMPLE_SONG_SLIDE;
+          ? sampleSlides.alert
+          : sampleSlides.song;
     const formattedSlides = baseSlide
       ? applySlideLineFormatting([baseSlide], {
           enforceMaxCharsPerLine: currentStyle.enforceMaxCharsPerLine,
@@ -661,11 +708,15 @@ export const StylesWorkspace: React.FC = () => {
           ? formattedSlides[1]
           : isScreensaver || isBible || isAlert
             ? null
-            : SAMPLE_NEXT_SLIDE,
+            : sampleSlides.next,
       slideIndex: 0,
       totalSlides: isScreensaver ? 0 : isAlert ? Math.max(1, formattedSlides.length) : Math.max(4, formattedSlides.length),
       transposeSemitones: 0,
-      songTitle: isBible ? "Juan 3:16" : isAlert ? "Silenciar teléfonos" : "Cuán Grande es Él",
+      songTitle: isBible
+        ? t("stylesExtra.sampleBibleTitle")
+        : isAlert
+          ? t("stylesExtra.sampleAlertTitle")
+          : t("stylesExtra.sampleSongTitle"),
       songTone: isBible || isAlert ? null : "G",
       maxCharsPerLine,
       maxLinesPerSlide,
@@ -680,6 +731,8 @@ export const StylesWorkspace: React.FC = () => {
     currentStyle.splitLongSlides,
     maxCharsPerLine,
     maxLinesPerSlide,
+    sampleSlides,
+    t,
   ]);
 
   const activeModuleMeta = MODULE_META.find((m) => m.id === module)!;
@@ -688,11 +741,11 @@ export const StylesWorkspace: React.FC = () => {
       const today = new Date().toISOString().slice(0, 10);
       const outPath = await saveFileDialog({
         defaultPath: `himnario-estilos-${today}.json`,
-        filters: [{ name: "Estilos Himnario (.json)", extensions: ["json"] }],
+        filters: [{ name: t("stylesExtra.stylesJsonFilter"), extensions: ["json"] }],
       });
       if (typeof outPath !== "string" || !outPath) return;
       await runWithLoading(
-        "Exportando estilos...",
+        t("stylesExtra.exportingTitle"),
         async () => {
           const bundle = buildExportedStylesBundle(preferences, {
             slideTransition,
@@ -700,16 +753,16 @@ export const StylesWorkspace: React.FC = () => {
           });
           await writeTextFile(outPath, JSON.stringify(bundle, null, 2));
         },
-        "Guardando archivo JSON de estilos."
+        t("stylesExtra.exportingDesc")
       );
       notifySuccess(
-        "Estilos exportados",
-        `Se exportaron los 10 perfiles (Himnario, Biblia, Alertas y Salvapantallas en todos los visores)${
-          customStyles.length > 0 ? ` y ${customStyles.length} tema(s) personalizado(s)` : ""
-        }.`
+        t("stylesExtra.exportedTitle"),
+        customStyles.length > 0
+          ? t("stylesExtra.exportedDescWithCustom", { count: customStyles.length })
+          : t("stylesExtra.exportedDesc")
       );
     } catch (err) {
-      showErrorDialog("Error al exportar estilos", err);
+      showErrorDialog(t("stylesExtra.exportError"), err);
     }
   };
 
@@ -717,25 +770,27 @@ export const StylesWorkspace: React.FC = () => {
     try {
       const selected = await openFileDialog({
         multiple: false,
-        filters: [{ name: "Estilos Himnario (.json)", extensions: ["json"] }],
+        filters: [{ name: t("stylesExtra.stylesJsonFilter"), extensions: ["json"] }],
       });
       if (typeof selected !== "string" || !selected) return;
       const raw = await readTextFile(selected);
       const result = parseAndApplyImportedStylesBundle(raw, preferences);
 
       const ok = await confirmAction({
-        title: "¿Importar estilos desde JSON?",
-        description: `Se aplicarán ${result.importedProfileCount} perfil(es) de estilo para Himnario, Biblia, Alertas y Salvapantallas en sus visores${
+        title: t("stylesExtra.importConfirmTitle"),
+        description:
           result.customPresets.length > 0
-            ? `, más ${result.customPresets.length} tema(s) personalizado(s)`
-            : ""
-        }. Esto reemplazará tus estilos actuales.`,
-        confirmLabel: "Importar estilos",
+            ? t("stylesExtra.importConfirmDescWithCustom", {
+                profiles: result.importedProfileCount,
+                customCount: result.customPresets.length,
+              })
+            : t("stylesExtra.importConfirmDesc", { profiles: result.importedProfileCount }),
+        confirmLabel: t("stylesExtra.importConfirmBtn"),
       });
       if (!ok) return;
 
       await runWithLoading(
-        "Importando estilos...",
+        t("stylesExtra.importingTitle"),
         async () => {
           setPreferences(result.nextPreferences);
           await api.savePreferences(result.nextPreferences, false);
@@ -759,15 +814,15 @@ export const StylesWorkspace: React.FC = () => {
             }
           }
         },
-        "Aplicando perfiles y temas importados."
+        t("stylesExtra.importingDesc")
       );
 
       notifySuccess(
-        "Estilos importados",
-        `Se aplicaron ${result.importedProfileCount} perfiles de estilo correctamente.`
+        t("stylesExtra.importedTitle"),
+        t("stylesExtra.importedDesc", { count: result.importedProfileCount })
       );
     } catch (err) {
-      showErrorDialog("Error al importar estilos", err);
+      showErrorDialog(t("stylesExtra.importError"), err);
     }
   };
 
@@ -779,8 +834,8 @@ export const StylesWorkspace: React.FC = () => {
       <PageContainer className="flex-1 min-h-0 flex flex-col gap-5 overflow-hidden">
       <PageHeader
         icon={<Palette className="h-5 w-5" />}
-        title="Administrador de Estilos"
-        subtitle="Configura en tiempo real la apariencia independiente de Himnario, Biblia, Alertas y Salvapantallas por visor"
+        title={t("styles.title")}
+        subtitle={t("styles.subtitle")}
         action={
           <div className="flex items-center gap-2 shrink-0">
             <Button
@@ -791,7 +846,7 @@ export const StylesWorkspace: React.FC = () => {
               onClick={() => void handleImportStylesJson()}
             >
               <Upload className="h-3.5 w-3.5" />
-              Importar JSON
+              {t("styles.importJson")}
             </Button>
             <Button
               type="button"
@@ -801,7 +856,7 @@ export const StylesWorkspace: React.FC = () => {
               onClick={() => void handleExportStylesJson()}
             >
               <Download className="h-3.5 w-3.5" />
-              Exportar JSON
+              {t("styles.exportJson")}
             </Button>
           </div>
         }
@@ -813,7 +868,7 @@ export const StylesWorkspace: React.FC = () => {
           <CardHeader>
             <div className="flex items-center gap-2 min-w-0">
               <Tv className="h-4 w-4 text-primary shrink-0" />
-              <CardTitle className="truncate">Vista Previa en Vivo</CardTitle>
+              <CardTitle className="truncate">{t("stylesExtra.livePreview")}</CardTitle>
               <Badge variant="secondary" className="shrink-0">
                 {activeModuleMeta.label} · {activeTargetMeta.shortLabel}
               </Badge>
@@ -821,15 +876,15 @@ export const StylesWorkspace: React.FC = () => {
 
             {/* Sub-selector: Visor Interno / Externo / Retorno (no Retorno for Bible) */}
             <div className="inline-flex rounded-lg border bg-muted/70 dark:bg-black/35 p-0.5 gap-0.5 shrink-0">
-              {allowedTargets.map((t) => {
-                const meta = TARGET_META[t];
+              {allowedTargets.map((targetKey) => {
+                const meta = TARGET_META[targetKey];
                 const Icon = meta.icon;
-                const active = effectiveTarget === t;
+                const active = effectiveTarget === targetKey;
                 return (
                   <button
-                    key={t}
+                    key={targetKey}
                     type="button"
-                    onClick={() => setTarget(t)}
+                    onClick={() => setTarget(targetKey)}
                     className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-all ${
                       active
                         ? "bg-primary text-primary-foreground font-semibold shadow-sm"
@@ -893,9 +948,11 @@ export const StylesWorkspace: React.FC = () => {
             </div>
 
             <div className="text-center text-[11px] text-muted-foreground shrink-0 pb-1">
-              Editando <span className="font-semibold text-foreground">{activeModuleMeta.label}</span>{" "}
-              para <span className="font-semibold text-foreground">{activeTargetMeta.label}</span> ·
-              cambios aplicados en tiempo real.
+              {t("stylesExtra.editingPrefix")}{" "}
+              <span className="font-semibold text-foreground">{activeModuleMeta.label}</span>{" "}
+              {t("stylesExtra.editingFor")}{" "}
+              <span className="font-semibold text-foreground">{activeTargetMeta.label}</span> ·{" "}
+              {t("stylesExtra.editingRealtimeSuffix")}
             </div>
           </div>
         </Card>
@@ -915,7 +972,7 @@ export const StylesWorkspace: React.FC = () => {
               className="h-7 px-2.5 text-[11px]"
               onClick={() => void handleResetProfile()}
             >
-              <RotateCcw className="h-3 w-3" /> Restablecer
+              <RotateCcw className="h-3 w-3" /> {t("common.reset")}
             </Button>
           </CardHeader>
 
@@ -924,17 +981,19 @@ export const StylesWorkspace: React.FC = () => {
               <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5 flex items-start gap-2.5 text-[11px] leading-snug">
                 <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1 text-muted-foreground">
-                  La posición del logo de la iglesia en el salvapantallas se cambia en{" "}
+                  {t("stylesExtra.logoPosInfoPrefix")}{" "}
                   {isAdmin ? (
                     <button
                       type="button"
                       onClick={() => openSettingsSection("church")}
                       className="font-semibold text-primary hover:underline"
                     >
-                      Configuración → Mi Iglesia
+                      {t("stylesExtra.logoPosInfoLink")}
                     </button>
                   ) : (
-                    <strong className="text-foreground">Configuración → Mi Iglesia</strong>
+                    <strong className="text-foreground">
+                      {t("stylesExtra.logoPosInfoLink")}
+                    </strong>
                   )}
                   .
                 </div>
@@ -945,7 +1004,11 @@ export const StylesWorkspace: React.FC = () => {
               <AccordionItem value="background">
                 <AccordionTrigger>
                   <Palette className="h-3.5 w-3.5 text-primary" />
-                  <span>{isScreensaver ? "Fondo del Salvapantallas" : "Fondo y Temas"}</span>
+                  <span>
+                    {isScreensaver
+                      ? t("stylesExtra.screensaverBgSection")
+                      : t("stylesExtra.bgAndThemesSection")}
+                  </span>
                 </AccordionTrigger>
                 <AccordionContent className="space-y-3">
                   {/* Step 1: Background Type Tabs */}
@@ -1014,17 +1077,19 @@ export const StylesWorkspace: React.FC = () => {
                     );
                     const modeLabelPlural =
                       activeMode === "solid"
-                        ? "sólidos"
+                        ? t("stylesExtra.themesSolid")
                         : activeMode === "gradient"
-                          ? "degradados"
+                          ? t("stylesExtra.themesGradient")
                           : activeMode === "image"
-                            ? "de imagen"
-                            : "de video";
+                            ? t("stylesExtra.themesImage")
+                            : t("stylesExtra.themesVideo");
 
                     return (
                       <div className="space-y-1.5 pt-1 border-t border-border/60">
                         <div className="flex items-center justify-between gap-2">
-                          <Label className="text-[11px]">Temas {modeLabelPlural}</Label>
+                          <Label className="text-[11px]">
+                            {t("stylesExtra.themesOfType", { type: modeLabelPlural })}
+                          </Label>
                           <Button
                             type="button"
                             size="sm"
@@ -1035,26 +1100,32 @@ export const StylesWorkspace: React.FC = () => {
                               setManageThemesOpen(true);
                             }}
                           >
-                            <SlidersHorizontal className="h-3 w-3" /> Administrar
+                            <SlidersHorizontal className="h-3 w-3" /> {t("stylesExtra.manageBtn")}
                           </Button>
                         </div>
 
                         <div className="flex items-center gap-1.5">
                           <Select value={activePresetId} onValueChange={handleSelectPreset}>
                             <SelectTrigger className="h-8 flex-1 text-xs">
-                              <SelectValue placeholder={`Elegir tema ${modeLabelPlural}`} />
+                              <SelectValue
+                                placeholder={t("stylesExtra.chooseThemePlaceholder", {
+                                  type: modeLabelPlural,
+                                })}
+                              />
                             </SelectTrigger>
                             <SelectContent>
                               {activePresetId === "custom" && (
                                 <>
                                   <SelectItem value="custom" className="text-xs font-medium">
-                                    Personalizado
+                                    {t("stylesExtra.customTheme")}
                                   </SelectItem>
                                   <SelectSeparator />
                                 </>
                               )}
                               <SelectGroup>
-                                <SelectLabel className="text-[10px]">Predeterminados</SelectLabel>
+                                <SelectLabel className="text-[10px]">
+                                  {t("stylesExtra.builtinGroup")}
+                                </SelectLabel>
                                 {modeBuiltins.map((preset) => (
                                   <SelectItem key={preset.id} value={preset.id} className="text-xs">
                                     <span className="inline-flex items-center gap-2">
@@ -1074,7 +1145,7 @@ export const StylesWorkspace: React.FC = () => {
                                           }
                                         />
                                       )}
-                                      <span>{preset.label}</span>
+                                      <span>{t(preset.labelKey)}</span>
                                     </span>
                                   </SelectItem>
                                 ))}
@@ -1083,7 +1154,9 @@ export const StylesWorkspace: React.FC = () => {
                                 <>
                                   <SelectSeparator />
                                   <SelectGroup>
-                                    <SelectLabel className="text-[10px]">Mis temas</SelectLabel>
+                                    <SelectLabel className="text-[10px]">
+                                      {t("stylesExtra.myThemesGroup")}
+                                    </SelectLabel>
                                     {modeCustoms.map((style) => {
                                       const grad =
                                         style.backgroundType === "gradient"
@@ -1130,7 +1203,7 @@ export const StylesWorkspace: React.FC = () => {
                               className="h-8 px-2.5 text-[11px] shrink-0"
                               onClick={() => openCreateThemeDialog(true)}
                             >
-                              <Save className="h-3.5 w-3.5" /> Guardar
+                              <Save className="h-3.5 w-3.5" /> {t("common.save")}
                             </Button>
                           )}
 
@@ -1141,7 +1214,9 @@ export const StylesWorkspace: React.FC = () => {
                                 size="icon"
                                 variant="ghost"
                                 className="h-8 w-8 text-muted-foreground hover:text-foreground shrink-0"
-                                title={`Editar tema "${matchedCustomStyle.name}"`}
+                                title={t("stylesExtra.editThemeTitle", {
+                                  name: matchedCustomStyle.name,
+                                })}
                                 onClick={() => openEditThemeDialog(matchedCustomStyle)}
                               >
                                 <Pencil className="h-3.5 w-3.5" />
@@ -1151,7 +1226,9 @@ export const StylesWorkspace: React.FC = () => {
                                 size="icon"
                                 variant="ghost"
                                 className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
-                                title={`Eliminar tema "${matchedCustomStyle.name}"`}
+                                title={t("stylesExtra.deleteThemeBtnTitle", {
+                                  name: matchedCustomStyle.name,
+                                })}
                                 onClick={() => void handleDeleteCustomStyle(matchedCustomStyle)}
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -1171,22 +1248,26 @@ export const StylesWorkspace: React.FC = () => {
                           <RoundColorPicker
                             value={currentStyle.backgroundColor}
                             onChange={(val) => updateCurrentStyle({ backgroundColor: val })}
-                            title="Color inicial"
+                            title={t("stylesExtra.startColorTitle")}
                           />
-                          <span className="text-[11px] font-medium truncate">Color 1</span>
+                          <span className="text-[11px] font-medium truncate">
+                            {t("stylesExtra.color1")}
+                          </span>
                         </label>
                         <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50">
                           <RoundColorPicker
                             value={currentStyle.gradientEndColor}
                             onChange={(val) => updateCurrentStyle({ gradientEndColor: val })}
-                            title="Color final"
+                            title={t("stylesExtra.endColorTitle")}
                           />
-                          <span className="text-[11px] font-medium truncate">Color 2</span>
+                          <span className="text-[11px] font-medium truncate">
+                            {t("stylesExtra.color2")}
+                          </span>
                         </label>
                       </div>
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                          <span>Ángulo del degradado</span>
+                          <span>{t("stylesExtra.gradientAngle")}</span>
                           <span className="font-mono tabular-nums">
                             {currentStyle.gradientAngle}°
                           </span>
@@ -1219,26 +1300,20 @@ export const StylesWorkspace: React.FC = () => {
                         >
                           <FolderOpen className="h-3 w-3" />
                           {currentStyle.backgroundType === "video"
-                            ? "Subir video"
-                            : "Subir imagen"}
+                            ? t("stylesExtra.uploadVideo")
+                            : t("stylesExtra.uploadImage")}
                         </Button>
                         {currentStyle.backgroundPath && (
                           <>
                             <span className="text-[10.5px] text-muted-foreground truncate flex-1 font-mono">
-                              {BUILTIN_BACKGROUND_VIDEOS.find(
-                                (v) => v.path === currentStyle.backgroundPath
-                              )?.label ??
-                                BUILTIN_BACKGROUND_IMAGES.find(
-                                  (v) => v.path === currentStyle.backgroundPath
-                                )?.label ??
-                                currentStyle.backgroundPath.split(/[\\/]/).pop()}
+                              {resolveBuiltinMediaLabel(currentStyle.backgroundPath)}
                             </span>
                             <Button
                               type="button"
                               size="icon"
                               variant="ghost"
                               className="h-6 w-6 shrink-0"
-                              title="Quitar archivo"
+                              title={t("stylesExtra.removeFileTitle")}
                               onClick={() =>
                                 updateCurrentStyle(
                                   { backgroundType: "solid", backgroundPath: null },
@@ -1255,7 +1330,7 @@ export const StylesWorkspace: React.FC = () => {
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                            <span>Oscurecimiento</span>
+                            <span>{t("stylesExtra.overlayDimming")}</span>
                             <span className="font-mono tabular-nums">
                               {Math.round(currentStyle.backgroundOverlayOpacity * 100)}%
                             </span>
@@ -1272,7 +1347,7 @@ export const StylesWorkspace: React.FC = () => {
                         </div>
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                            <span>Desenfoque</span>
+                            <span>{t("stylesExtra.blur")}</span>
                             <span className="font-mono tabular-nums">
                               {currentStyle.backgroundBlur}px
                             </span>
@@ -1290,9 +1365,11 @@ export const StylesWorkspace: React.FC = () => {
                       {currentStyle.backgroundType === "video" && (
                         <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/70 px-3 py-2">
                           <div className="min-w-0">
-                            <div className="text-xs font-medium">Transición suave entre loops</div>
+                            <div className="text-xs font-medium">
+                              {t("stylesExtra.videoCrossfade")}
+                            </div>
                             <p className="text-[10.5px] text-muted-foreground">
-                              Aplica un fundido cruzado al reiniciar videos cortos.
+                              {t("stylesExtra.videoCrossfadeDesc")}
                             </p>
                           </div>
                           <Switch
@@ -1314,15 +1391,15 @@ export const StylesWorkspace: React.FC = () => {
                           <RoundColorPicker
                             value={currentStyle.backgroundColor}
                             onChange={(val) => updateCurrentStyle({ backgroundColor: val })}
-                            title="Color sólido"
+                            title={t("stylesExtra.solidColor")}
                           />
-                          <span className="text-xs font-medium">Color sólido</span>
+                          <span className="text-xs font-medium">{t("stylesExtra.solidColor")}</span>
                         </label>
                       </div>
                     )
                   ) : (
                     <div className="pt-2 border-t border-border/60 space-y-1.5">
-                      <Label className="text-[11px]">Colores</Label>
+                      <Label className="text-[11px]">{t("stylesExtra.colorsLabel")}</Label>
                       <div
                         className={`grid gap-2 ${
                           currentStyle.backgroundType === "solid" ? "grid-cols-3" : "grid-cols-2"
@@ -1331,38 +1408,58 @@ export const StylesWorkspace: React.FC = () => {
                         {currentStyle.backgroundType === "solid" && (
                           <label
                             className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors"
-                            title={`Fondo: ${currentStyle.backgroundColor.toUpperCase()}`}
+                            title={t("stylesExtra.bgColorTooltip", {
+                              color: currentStyle.backgroundColor.toUpperCase(),
+                            })}
                           >
                             <RoundColorPicker
                               value={currentStyle.backgroundColor}
                               onChange={(val) => updateCurrentStyle({ backgroundColor: val })}
-                              title="Fondo"
+                              title={t("stylesExtra.bgColorLabel")}
                             />
-                            <span className="text-[11px] font-medium truncate">Fondo</span>
+                            <span className="text-[11px] font-medium truncate">
+                              {t("stylesExtra.bgColorLabel")}
+                            </span>
                           </label>
                         )}
                         <label
                           className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors"
-                          title={`Texto: ${currentStyle.textColor.toUpperCase()}`}
+                          title={t("stylesExtra.textColorTooltip", {
+                            color: currentStyle.textColor.toUpperCase(),
+                          })}
                         >
                           <RoundColorPicker
                             value={currentStyle.textColor}
                             onChange={(val) => updateCurrentStyle({ textColor: val })}
-                            title="Texto"
+                            title={t("stylesExtra.textColorLabel")}
                           />
-                          <span className="text-[11px] font-medium truncate">Texto</span>
+                          <span className="text-[11px] font-medium truncate">
+                            {t("stylesExtra.textColorLabel")}
+                          </span>
                         </label>
                         <label
                           className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors"
-                          title={`${effectiveTarget === "stage" ? "Acordes" : "Acento"}: ${currentStyle.accentColor.toUpperCase()}`}
+                          title={t("stylesExtra.accentColorTooltip", {
+                            label:
+                              effectiveTarget === "stage"
+                                ? t("stylesExtra.chordsLabel")
+                                : t("stylesExtra.accentLabel"),
+                            color: currentStyle.accentColor.toUpperCase(),
+                          })}
                         >
                           <RoundColorPicker
                             value={currentStyle.accentColor}
                             onChange={(val) => updateCurrentStyle({ accentColor: val })}
-                            title={effectiveTarget === "stage" ? "Acordes" : "Acento"}
+                            title={
+                              effectiveTarget === "stage"
+                                ? t("stylesExtra.chordsLabel")
+                                : t("stylesExtra.accentLabel")
+                            }
                           />
                           <span className="text-[11px] font-medium truncate">
-                            {effectiveTarget === "stage" ? "Acordes" : "Acento"}
+                            {effectiveTarget === "stage"
+                              ? t("stylesExtra.chordsLabel")
+                              : t("stylesExtra.accentLabel")}
                           </span>
                         </label>
                       </div>
@@ -1386,12 +1483,12 @@ export const StylesWorkspace: React.FC = () => {
                   <AccordionItem value="typography">
                     <AccordionTrigger>
                       <Sparkles className="h-3.5 w-3.5 text-primary" />
-                      <span>Tipografía y Efectos</span>
+                      <span>{t("stylesExtra.typographySection")}</span>
                     </AccordionTrigger>
                     <AccordionContent className="space-y-2.5">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <Label className="text-[11px]">Fuente</Label>
+                          <Label className="text-[11px]">{t("stylesExtra.fontLabel")}</Label>
                           <Select
                             value={currentStyle.fontFamily}
                             onValueChange={(val) => updateCurrentStyle({ fontFamily: val }, true)}
@@ -1402,7 +1499,7 @@ export const StylesWorkspace: React.FC = () => {
                             <SelectContent>
                               {PROJECTION_FONTS.map((f) => (
                                 <SelectItem key={f} value={f} className="text-xs">
-                                  {f}
+                                  {f === "Sistema" ? t("stylesExtra.fontSystem") : f}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -1411,7 +1508,7 @@ export const StylesWorkspace: React.FC = () => {
 
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[11px]">
-                            <Label className="text-[11px]">Tamaño de letra</Label>
+                            <Label className="text-[11px]">{t("stylesExtra.fontSizeLabel")}</Label>
                             <span className="font-mono text-primary font-semibold tabular-nums">
                               {currentStyle.fontSize}px
                             </span>
@@ -1428,7 +1525,9 @@ export const StylesWorkspace: React.FC = () => {
 
                       <div className="grid grid-cols-3 gap-2">
                         <div className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center justify-between gap-1.5">
-                          <span className="text-[11px] font-medium">Negrita</span>
+                          <span className="text-[11px] font-medium">
+                            {t("stylesExtra.boldLabel")}
+                          </span>
                           <Switch
                             checked={currentStyle.bold}
                             onCheckedChange={(v) => updateCurrentStyle({ bold: v }, true)}
@@ -1437,13 +1536,15 @@ export const StylesWorkspace: React.FC = () => {
 
                         <div className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1 min-w-0">
-                            <span className="text-[11px] font-medium truncate">Sombra</span>
+                            <span className="text-[11px] font-medium truncate">
+                              {t("stylesExtra.shadowLabel")}
+                            </span>
                             {currentStyle.shadowEnabled && (
                               <RoundColorPicker
                                 size="sm"
                                 value={currentStyle.shadowColor}
                                 onChange={(val) => updateCurrentStyle({ shadowColor: val })}
-                                title="Color de sombra"
+                                title={t("stylesExtra.shadowColorTitle")}
                               />
                             )}
                           </div>
@@ -1455,13 +1556,15 @@ export const StylesWorkspace: React.FC = () => {
 
                         <div className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1 min-w-0">
-                            <span className="text-[11px] font-medium truncate">Borde</span>
+                            <span className="text-[11px] font-medium truncate">
+                              {t("stylesExtra.strokeLabel")}
+                            </span>
                             {currentStyle.strokeEnabled && (
                               <RoundColorPicker
                                 size="sm"
                                 value={currentStyle.strokeColor}
                                 onChange={(val) => updateCurrentStyle({ strokeColor: val })}
-                                title="Color de borde"
+                                title={t("stylesExtra.strokeColorTitle")}
                               />
                             )}
                           </div>
@@ -1475,7 +1578,9 @@ export const StylesWorkspace: React.FC = () => {
                       {currentStyle.strokeEnabled && (
                         <div className="rounded-xl border bg-background/70 px-3 py-2 space-y-1">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-medium">Grosor del borde</span>
+                            <span className="font-medium">
+                              {t("stylesExtra.strokeWidthLabel")}
+                            </span>
                             <span className="font-mono text-primary font-semibold">
                               {currentStyle.strokeWidth}px
                             </span>
@@ -1495,17 +1600,19 @@ export const StylesWorkspace: React.FC = () => {
                   <AccordionItem value="wrapping">
                     <AccordionTrigger>
                       <SlidersHorizontal className="h-3.5 w-3.5 text-primary" />
-                      <span>Ajuste y Rompimiento de Letra</span>
+                      <span>{t("stylesExtra.wrappingSection")}</span>
                     </AccordionTrigger>
                     <AccordionContent className="space-y-2.5">
                       <div
                         className="rounded-xl border bg-background/70 px-3 py-2 flex items-center justify-between gap-2"
-                        title="Activado: reduce la fuente automáticamente desde tu máximo para que quepa todo sin scroll. Desactivado: mantiene el tamaño fijo y permite desplazar con ↑ / ↓."
+                        title={t("stylesExtra.wordWrapTooltip")}
                       >
                         <div className="min-w-0">
-                          <div className="text-[11px] font-medium truncate">Ajuste de línea</div>
+                          <div className="text-[11px] font-medium truncate">
+                            {t("stylesExtra.wordWrapLabel")}
+                          </div>
                           <div className="text-[10px] text-muted-foreground truncate">
-                            Autoajustar tamaño (desactivado usa scroll con ↑ / ↓)
+                            {t("stylesExtra.wordWrapDesc")}
                           </div>
                         </div>
                         <Switch
@@ -1517,14 +1624,14 @@ export const StylesWorkspace: React.FC = () => {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div
                           className="rounded-xl border bg-background/70 px-3 py-2 flex items-center justify-between gap-2"
-                          title={`Fuerza el salto de línea por palabra cuando una línea excede ${maxCharsPerLine} caracteres`}
+                          title={t("stylesExtra.maxCharsTooltip", { max: maxCharsPerLine })}
                         >
                           <div className="min-w-0">
                             <div className="text-[11px] font-medium truncate">
-                              Forzar límite de caracteres
+                              {t("stylesExtra.maxCharsLabel")}
                             </div>
                             <div className="text-[10px] text-muted-foreground truncate">
-                              Máx. {maxCharsPerLine} car./línea
+                              {t("stylesExtra.maxCharsDesc", { max: maxCharsPerLine })}
                             </div>
                           </div>
                           <Switch
@@ -1537,14 +1644,14 @@ export const StylesWorkspace: React.FC = () => {
 
                         <div
                           className="rounded-xl border bg-background/70 px-3 py-2 flex items-center justify-between gap-2"
-                          title={`Divide automáticamente en partes las diapositivas con más de ${maxLinesPerSlide} líneas sin cortar palabras`}
+                          title={t("stylesExtra.splitSlidesTooltip", { max: maxLinesPerSlide })}
                         >
                           <div className="min-w-0">
                             <div className="text-[11px] font-medium truncate">
-                              Dividir slides largos
+                              {t("stylesExtra.splitSlidesLabel")}
                             </div>
                             <div className="text-[10px] text-muted-foreground truncate">
-                              Si supera {maxLinesPerSlide} líneas
+                              {t("stylesExtra.splitSlidesDesc", { max: maxLinesPerSlide })}
                             </div>
                           </div>
                           <Switch
@@ -1562,11 +1669,11 @@ export const StylesWorkspace: React.FC = () => {
                   <AccordionItem value="elements">
                     <AccordionTrigger>
                       <Eye className="h-3.5 w-3.5 text-primary" />
-                      <span>Elementos del Visor</span>
+                      <span>{t("stylesExtra.elementsSection")}</span>
                     </AccordionTrigger>
                     <AccordionContent className="space-y-2">
                       <p className="text-[10.5px] text-muted-foreground">
-                        Elige qué elementos se muestran en{" "}
+                        {t("stylesExtra.elementsDescPrefix")}{" "}
                         <span className="font-semibold text-foreground">
                           {activeModuleMeta.label} · {activeTargetMeta.shortLabel}
                         </span>
@@ -1580,33 +1687,33 @@ export const StylesWorkspace: React.FC = () => {
                               [
                                 {
                                   key: "showSlideCounter" as const,
-                                  label: "Paginación (contador 1/4)",
-                                  desc: "Muestra el número de diapositiva actual y total",
+                                  label: t("stylesExtra.elStageCounterLabel"),
+                                  desc: t("stylesExtra.elStageCounterDesc"),
                                 },
                                 {
                                   key: "showSectionHeader" as const,
-                                  label: "Etiqueta de sección",
-                                  desc: "Muestra Estrofa, Coro, Puente, etc.",
+                                  label: t("stylesExtra.elStageSectionLabel"),
+                                  desc: t("stylesExtra.elStageSectionDesc"),
                                 },
                                 {
                                   key: "showStageTone" as const,
-                                  label: "Tono y transposición",
-                                  desc: "Insignia del tono actual en la barra superior",
+                                  label: t("stylesExtra.elStageToneLabel"),
+                                  desc: t("stylesExtra.elStageToneDesc"),
                                 },
                                 {
                                   key: "showStageChords" as const,
-                                  label: "Acordes sobre la letra",
-                                  desc: "Muestra los acordes transpuestos encima de cada verso",
+                                  label: t("stylesExtra.elStageChordsLabel"),
+                                  desc: t("stylesExtra.elStageChordsDesc"),
                                 },
                                 {
                                   key: "showStageClock" as const,
-                                  label: "Reloj en vivo",
-                                  desc: "Hora actual en la esquina superior derecha",
+                                  label: t("stylesExtra.elStageClockLabel"),
+                                  desc: t("stylesExtra.elStageClockDesc"),
                                 },
                                 {
                                   key: "showStageNextSlide" as const,
-                                  label: "Vista previa siguiente diapositiva",
-                                  desc: "Franja inferior con la próxima estrofa",
+                                  label: t("stylesExtra.elStageNextLabel"),
+                                  desc: t("stylesExtra.elStageNextDesc"),
                                 },
                               ] as const
                             ).map((item) => (
@@ -1638,34 +1745,34 @@ export const StylesWorkspace: React.FC = () => {
                               [
                                 {
                                   key: "showBibleInlineTitle" as const,
-                                  label: "Título al inicio del verso (Libro, Cap:Vers y Versión)",
-                                  desc: "Muestra ej. Juan 3:16 · RV1960 al principio de cada versículo (todas las Biblias)",
+                                  label: t("stylesExtra.elBibleInlineTitleLabel"),
+                                  desc: t("stylesExtra.elBibleInlineTitleDesc"),
                                 },
                                 {
                                   key: "showBibleSectionTitle" as const,
-                                  label: "Subtítulo de sección al inicio del verso",
-                                  desc: "Solo en Biblias con subtítulos (ej. RV1960). Por defecto solo aparece al cambiar de subtítulo",
+                                  label: t("stylesExtra.elBibleSectionTitleLabel"),
+                                  desc: t("stylesExtra.elBibleSectionTitleDesc"),
                                 },
                                 {
                                   key: "showBibleSubtitleOnEverySlide" as const,
-                                  label: "Repetir subtítulo en cada diapositiva",
-                                  desc: "Si se desactiva, el subtítulo solo sale en el versículo donde cambia de sección",
+                                  label: t("stylesExtra.elBibleRepeatSubtitleLabel"),
+                                  desc: t("stylesExtra.elBibleRepeatSubtitleDesc"),
                                   onlyWhenSubtitleOn: true,
                                 },
                                 {
                                   key: "showSlideCounter" as const,
-                                  label: "Paginación (contador 1/2)",
-                                  desc: "Muestra el número de parte/diapositiva en la esquina superior",
+                                  label: t("stylesExtra.elBibleCounterLabel"),
+                                  desc: t("stylesExtra.elBibleCounterDesc"),
                                 },
                                 {
                                   key: "showBibleReference" as const,
-                                  label: "Referencia en esquina superior",
-                                  desc: "Ej. Juan 3:16 en la esquina superior izquierda",
+                                  label: t("stylesExtra.elBibleReferenceLabel"),
+                                  desc: t("stylesExtra.elBibleReferenceDesc"),
                                 },
                                 {
                                   key: "showCredits" as const,
-                                  label: "Versión / créditos al pie",
-                                  desc: "Las licencias obligatorias siempre permanecen visibles",
+                                  label: t("stylesExtra.elBibleCreditsLabel"),
+                                  desc: t("stylesExtra.elBibleCreditsDesc"),
                                 },
                               ] as const
                             )
@@ -1707,13 +1814,13 @@ export const StylesWorkspace: React.FC = () => {
                               [
                                 {
                                   key: "showSlideCounter" as const,
-                                  label: "Paginación (contador 1/2)",
-                                  desc: "Muestra el contador cuando una alerta se divide en partes",
+                                  label: t("stylesExtra.elAlertCounterLabel"),
+                                  desc: t("stylesExtra.elAlertCounterDesc"),
                                 },
                                 {
                                   key: "showSectionHeader" as const,
-                                  label: "Título de la alerta",
-                                  desc: "Muestra el título en la parte superior del visor",
+                                  label: t("stylesExtra.elAlertHeaderLabel"),
+                                  desc: t("stylesExtra.elAlertHeaderDesc"),
                                 },
                               ] as const
                             ).map((item) => (
@@ -1745,18 +1852,18 @@ export const StylesWorkspace: React.FC = () => {
                               [
                                 {
                                   key: "showSlideCounter" as const,
-                                  label: "Paginación (contador 1/4)",
-                                  desc: "Muestra el indicador de diapositiva actual y total",
+                                  label: t("stylesExtra.elHymnalCounterLabel"),
+                                  desc: t("stylesExtra.elHymnalCounterDesc"),
                                 },
                                 {
                                   key: "showSectionHeader" as const,
-                                  label: "Encabezado de sección",
-                                  desc: "Muestra Coro, Estrofa 1 o título de bloque en Mix",
+                                  label: t("stylesExtra.elHymnalSectionLabel"),
+                                  desc: t("stylesExtra.elHymnalSectionDesc"),
                                 },
                                 {
                                   key: "showCredits" as const,
-                                  label: "Créditos y autores al pie",
-                                  desc: "Las licencias CCLI/copyright obligatorias siempre permanecen visibles",
+                                  label: t("stylesExtra.elHymnalCreditsLabel"),
+                                  desc: t("stylesExtra.elHymnalCreditsDesc"),
                                 },
                               ] as const
                             ).map((item) => (
@@ -1797,10 +1904,9 @@ export const StylesWorkspace: React.FC = () => {
       <Dialog open={manageThemesOpen} onOpenChange={setManageThemesOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>Administrar temas de fondo y colores</DialogTitle>
+            <DialogTitle>{t("stylesExtra.manageModalTitle")}</DialogTitle>
             <DialogDescription>
-              Crea, edita o elimina tus temas personalizados de color sólido, degradado, imagen o
-              video.
+              {t("stylesExtra.manageModalDesc")}
             </DialogDescription>
           </DialogHeader>
 
@@ -1808,7 +1914,7 @@ export const StylesWorkspace: React.FC = () => {
           <div className="flex items-center gap-1 flex-wrap">
             {(["all", "solid", "gradient", "image", "video"] as const).map((f) => {
               const active = manageFilter === f;
-              const label = f === "all" ? "Todos" : BG_MODE_META[f].label;
+              const label = f === "all" ? t("common.all") : BG_MODE_META[f].label;
               return (
                 <button
                   key={f}
@@ -1831,12 +1937,12 @@ export const StylesWorkspace: React.FC = () => {
               const filtered =
                 manageFilter === "all"
                   ? customStyles
-                  : customStyles.filter((t) => t.backgroundType === manageFilter);
+                  : customStyles.filter((item) => item.backgroundType === manageFilter);
               if (filtered.length === 0) {
                 return (
                   <div className="rounded-xl border border-dashed bg-muted/20 p-6 text-center space-y-2">
                     <p className="text-xs text-muted-foreground">
-                      No tienes temas personalizados en esta categoría.
+                      {t("stylesExtra.noThemesInCategory")}
                     </p>
                     <Button
                       type="button"
@@ -1848,7 +1954,7 @@ export const StylesWorkspace: React.FC = () => {
                         )
                       }
                     >
-                      <Plus className="h-3.5 w-3.5" /> Crear tema
+                      <Plus className="h-3.5 w-3.5" /> {t("stylesExtra.createThemeBtn")}
                     </Button>
                   </div>
                 );
@@ -1872,7 +1978,7 @@ export const StylesWorkspace: React.FC = () => {
                             e,
                             [
                               {
-                                label: "Aplicar tema",
+                                label: t("stylesExtra.ctxApplyTheme"),
                                 icon: <Sparkles />,
                                 disabled: !canApplyHere,
                                 onSelect: () => {
@@ -1881,13 +1987,13 @@ export const StylesWorkspace: React.FC = () => {
                                 },
                               },
                               {
-                                label: "Editar tema",
+                                label: t("stylesExtra.ctxEditTheme"),
                                 icon: <Pencil />,
                                 onSelect: () => openEditThemeDialog(theme),
                               },
                               { type: "separator" },
                               {
-                                label: "Eliminar tema",
+                                label: t("stylesExtra.ctxDeleteTheme"),
                                 icon: <Trash2 />,
                                 destructive: true,
                                 onSelect: () => void handleDeleteCustomStyle(theme),
@@ -1926,36 +2032,35 @@ export const StylesWorkspace: React.FC = () => {
                               <span
                                 className="h-3 w-3 rounded-full border border-black/20 shrink-0"
                                 style={{ backgroundColor: theme.backgroundColor }}
-                                title={`Fondo: ${theme.backgroundColor}`}
+                                title={t("stylesExtra.bgColorTooltip", {
+                                  color: theme.backgroundColor,
+                                })}
                               />
                               {grad && (
                                 <span
                                   className="h-3 w-3 rounded-full border border-black/20 shrink-0"
                                   style={{ backgroundColor: grad.gradientEndColor }}
-                                  title={`Color 2: ${grad.gradientEndColor}`}
+                                  title={`${t("stylesExtra.color2")}: ${grad.gradientEndColor}`}
                                 />
                               )}
                               <span
                                 className="h-3 w-3 rounded-full border border-black/20 shrink-0"
                                 style={{ backgroundColor: theme.textColor }}
-                                title={`Texto: ${theme.textColor}`}
+                                title={t("stylesExtra.textColorTooltip", { color: theme.textColor })}
                               />
                               <span
                                 className="h-3 w-3 rounded-full border border-black/20 shrink-0"
                                 style={{ backgroundColor: theme.accentColor }}
-                                title={`Acento: ${theme.accentColor}`}
+                                title={t("stylesExtra.accentColorTooltip", {
+                                  label: t("stylesExtra.accentLabel"),
+                                  color: theme.accentColor,
+                                })}
                               />
                               {(theme.backgroundType === "image" ||
                                 theme.backgroundType === "video") &&
                                 theme.backgroundPath && (
                                   <span className="truncate font-mono ml-1">
-                                    {BUILTIN_BACKGROUND_VIDEOS.find(
-                                      (v) => v.path === theme.backgroundPath
-                                    )?.label ??
-                                      BUILTIN_BACKGROUND_IMAGES.find(
-                                        (v) => v.path === theme.backgroundPath
-                                      )?.label ??
-                                      theme.backgroundPath.split(/[\\/]/).pop()}
+                                    {resolveBuiltinMediaLabel(theme.backgroundPath)}
                                   </span>
                                 )}
                             </div>
@@ -1971,22 +2076,22 @@ export const StylesWorkspace: React.FC = () => {
                             disabled={!canApplyHere}
                             title={
                               canApplyHere
-                                ? "Aplicar a este visor"
-                                : "Este tipo de fondo solo está disponible en Visor Externo o Salvapantallas"
+                                ? t("stylesExtra.applyToVisorTitle")
+                                : t("stylesExtra.applyDisabledTitle")
                             }
                             onClick={() => {
                               handleSelectPreset(`custom:${theme.uuid}`);
                               setManageThemesOpen(false);
                             }}
                           >
-                            {isActive ? "Activo" : "Aplicar"}
+                            {isActive ? t("common.active") : t("stylesExtra.applyBtn")}
                           </Button>
                           <Button
                             type="button"
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                            title="Editar tema"
+                            title={t("stylesExtra.ctxEditTheme")}
                             onClick={() => openEditThemeDialog(theme)}
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -1996,7 +2101,7 @@ export const StylesWorkspace: React.FC = () => {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            title="Eliminar tema"
+                            title={t("stylesExtra.ctxDeleteTheme")}
                             onClick={() => void handleDeleteCustomStyle(theme)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -2019,7 +2124,7 @@ export const StylesWorkspace: React.FC = () => {
                 openCreateThemeDialog(true, manageFilter === "all" ? undefined : manageFilter)
               }
             >
-              <Plus className="h-3.5 w-3.5" /> Nuevo tema
+              <Plus className="h-3.5 w-3.5" /> {t("stylesExtra.newThemeBtn")}
             </Button>
             <Button
               type="button"
@@ -2027,7 +2132,7 @@ export const StylesWorkspace: React.FC = () => {
               variant="outline"
               onClick={() => setManageThemesOpen(false)}
             >
-              Cerrar
+              {t("common.close")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2043,12 +2148,11 @@ export const StylesWorkspace: React.FC = () => {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editingThemeUuid ? "Editar tema" : "Nuevo tema de fondo y colores"}
+              {editingThemeUuid
+                ? t("stylesExtra.editThemeModalTitle")
+                : t("stylesExtra.newThemeModalTitle")}
             </DialogTitle>
-            <DialogDescription>
-              Configura el tipo de fondo (sólido, degradado, imagen o video) y los colores del
-              tema sin alterar fuentes ni tamaños.
-            </DialogDescription>
+            <DialogDescription>{t("stylesExtra.themeModalDesc")}</DialogDescription>
           </DialogHeader>
 
           <form className="space-y-4" onSubmit={handleSaveCustomStyle}>
@@ -2065,7 +2169,7 @@ export const StylesWorkspace: React.FC = () => {
                 }}
               >
                 <span className="text-[10px] font-semibold" style={{ color: themeFormAccent }}>
-                  Coro
+                  {t("stylesExtra.sampleSongSection")}
                 </span>
                 <span className="text-xs font-bold">
                   <span style={{ color: themeFormAccent }}>//</span> Aa{" "}
@@ -2074,22 +2178,24 @@ export const StylesWorkspace: React.FC = () => {
               </div>
               <div className="min-w-0 text-[11px] text-muted-foreground">
                 <div className="font-semibold text-foreground truncate">
-                  {themeFormName.trim() || "Vista previa del tema"}
+                  {themeFormName.trim() || t("stylesExtra.themePreviewDefaultName")}
                 </div>
                 <div className="truncate">
-                  Fondo {BG_MODE_META[themeFormBgType].label.toLowerCase()} · Colores personalizados
+                  {t("stylesExtra.themePreviewSubtitle", {
+                    mode: BG_MODE_META[themeFormBgType].label.toLowerCase(),
+                  })}
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="styles-ws-name">Nombre del tema *</Label>
+              <Label htmlFor="styles-ws-name">{t("stylesExtra.themeNameLabel")}</Label>
               <Input
                 id="styles-ws-name"
                 leftIcon={<Palette />}
                 value={themeFormName}
                 onChange={(e) => setThemeFormName(e.target.value)}
-                placeholder="Ej. Culto Dominical, Jóvenes, Vigilia..."
+                placeholder={t("stylesExtra.themeNamePlaceholder")}
                 required
                 autoFocus
               />
@@ -2097,7 +2203,7 @@ export const StylesWorkspace: React.FC = () => {
 
             {/* Background mode selector */}
             <div className="space-y-1.5">
-              <Label className="text-xs">Tipo de fondo</Label>
+              <Label className="text-xs">{t("stylesExtra.bgTypeLabel")}</Label>
               <div className="inline-flex w-full rounded-lg border bg-background p-0.5 gap-0.5">
                 {(["solid", "gradient", "image", "video"] as BackgroundMode[]).map((mode) => {
                   const meta = BG_MODE_META[mode];
@@ -2142,22 +2248,22 @@ export const StylesWorkspace: React.FC = () => {
                     <RoundColorPicker
                       value={themeFormBg}
                       onChange={setThemeFormBg}
-                      title="Color 1"
+                      title={t("stylesExtra.color1")}
                     />
-                    <span className="text-[11px] font-medium">Color 1</span>
+                    <span className="text-[11px] font-medium">{t("stylesExtra.color1")}</span>
                   </label>
                   <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer">
                     <RoundColorPicker
                       value={themeFormGradEnd}
                       onChange={setThemeFormGradEnd}
-                      title="Color 2"
+                      title={t("stylesExtra.color2")}
                     />
-                    <span className="text-[11px] font-medium">Color 2</span>
+                    <span className="text-[11px] font-medium">{t("stylesExtra.color2")}</span>
                   </label>
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                    <span>Ángulo</span>
+                    <span>{t("stylesExtra.angleLabel")}</span>
                     <span className="font-mono tabular-nums">{themeFormGradAngle}°</span>
                   </div>
                   <Slider
@@ -2196,7 +2302,7 @@ export const StylesWorkspace: React.FC = () => {
                         ) : (
                           <ImageIcon className="h-3 w-3 shrink-0" />
                         )}
-                        <span>{item.label}</span>
+                        <span>{t(item.labelKey)}</span>
                       </button>
                     );
                   })}
@@ -2211,15 +2317,13 @@ export const StylesWorkspace: React.FC = () => {
                     onClick={() => void handlePickThemeFormMedia(themeFormBgType)}
                   >
                     <FolderOpen className="h-3 w-3" />{" "}
-                    {themeFormBgType === "video" ? "Subir video nuevo" : "Subir imagen nueva"}
+                    {themeFormBgType === "video"
+                      ? t("stylesExtra.uploadNewVideo")
+                      : t("stylesExtra.uploadNewImage")}
                   </Button>
                   {themeFormMediaPath && (
                     <span className="text-[10.5px] text-muted-foreground truncate flex-1 font-mono">
-                      {BUILTIN_BACKGROUND_VIDEOS.find((v) => v.path === themeFormMediaPath)
-                        ?.label ??
-                        BUILTIN_BACKGROUND_IMAGES.find((v) => v.path === themeFormMediaPath)
-                          ?.label ??
-                        themeFormMediaPath.split(/[\\/]/).pop()}
+                      {resolveBuiltinMediaLabel(themeFormMediaPath)}
                     </span>
                   )}
                 </div>
@@ -2227,7 +2331,7 @@ export const StylesWorkspace: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                      <span>Oscurecimiento</span>
+                      <span>{t("stylesExtra.overlayDimming")}</span>
                       <span className="font-mono">{Math.round(themeFormOverlay * 100)}%</span>
                     </div>
                     <Slider
@@ -2240,7 +2344,7 @@ export const StylesWorkspace: React.FC = () => {
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
-                      <span>Desenfoque</span>
+                      <span>{t("stylesExtra.blur")}</span>
                       <span className="font-mono">{themeFormBlur}px</span>
                     </div>
                     <Slider
@@ -2258,16 +2362,18 @@ export const StylesWorkspace: React.FC = () => {
             {/* Colors (for Screensaver, only show solid background color if solid mode) */}
             {(!isScreensaver || themeFormBgType === "solid") && (
               <div className="space-y-1.5">
-                <Label className="text-xs">Colores</Label>
+                <Label className="text-xs">{t("stylesExtra.colorsLabel")}</Label>
                 <div className={`grid gap-2 ${isScreensaver ? "grid-cols-1" : "grid-cols-3"}`}>
                   {themeFormBgType === "solid" && (
                     <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
                       <RoundColorPicker
                         value={themeFormBg}
                         onChange={setThemeFormBg}
-                        title="Color de fondo"
+                        title={t("stylesExtra.bgColorInputTitle")}
                       />
-                      <span className="text-[11px] font-medium truncate">Fondo</span>
+                      <span className="text-[11px] font-medium truncate">
+                        {t("stylesExtra.bgColorLabel")}
+                      </span>
                     </label>
                   )}
                   {!isScreensaver && (
@@ -2276,17 +2382,21 @@ export const StylesWorkspace: React.FC = () => {
                         <RoundColorPicker
                           value={themeFormText}
                           onChange={setThemeFormText}
-                          title="Color de texto"
+                          title={t("stylesExtra.textColorInputTitle")}
                         />
-                        <span className="text-[11px] font-medium truncate">Texto</span>
+                        <span className="text-[11px] font-medium truncate">
+                          {t("stylesExtra.textColorLabel")}
+                        </span>
                       </label>
                       <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
                         <RoundColorPicker
                           value={themeFormAccent}
                           onChange={setThemeFormAccent}
-                          title="Color de acento"
+                          title={t("stylesExtra.accentColorInputTitle")}
                         />
-                        <span className="text-[11px] font-medium truncate">Acento</span>
+                        <span className="text-[11px] font-medium truncate">
+                          {t("stylesExtra.accentLabel")}
+                        </span>
                       </label>
                     </>
                   )}
@@ -2302,7 +2412,7 @@ export const StylesWorkspace: React.FC = () => {
                 disabled={savingStyle}
                 onClick={closeThemeDialog}
               >
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 type="button"
@@ -2312,10 +2422,10 @@ export const StylesWorkspace: React.FC = () => {
               >
                 <Save className="h-3.5 w-3.5" />{" "}
                 {savingStyle
-                  ? "Guardando..."
+                  ? t("common.saving")
                   : editingThemeUuid
-                    ? "Guardar cambios"
-                    : "Guardar tema"}
+                    ? t("stylesExtra.saveChangesBtn")
+                    : t("stylesExtra.saveThemeBtn")}
               </Button>
             </DialogFooter>
           </form>
