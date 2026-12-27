@@ -71,47 +71,20 @@ export const SingleLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
   );
 };
 
-function drawVideoCover(
-  ctx: CanvasRenderingContext2D,
-  video: HTMLVideoElement,
-  canvasW: number,
-  canvasH: number
-) {
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  if (!vw || !vh || !canvasW || !canvasH) return;
-
-  const videoRatio = vw / vh;
-  const canvasRatio = canvasW / canvasH;
-  let sx = 0;
-  let sy = 0;
-  let sw = vw;
-  let sh = vh;
-
-  if (videoRatio > canvasRatio) {
-    sw = vh * canvasRatio;
-    sx = (vw - sw) / 2;
-  } else {
-    sh = vw / canvasRatio;
-    sy = (vh - sh) / 2;
-  }
-
-  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvasW, canvasH);
-}
-
 /**
- * Dual-video seamless crossfade looper composited onto a single opaque <canvas>.
+ * Dual-video seamless crossfade looper using native zero-copy <video> elements.
  *
- * Why <canvas> instead of stacked <video> elements with CSS opacity transitions?
- * On Windows WebView2 (Chromium / DirectComposition), <video> elements switch between
- * NV12 hardware video overlays and Skia/ANGLE GPU compositing whenever opacity/z-index
- * changes or a hidden <video> starts decoding, causing a visible gray/washed flash on
- * every loop — even on a 0ms hard cut.
- *
- * Compositing onto one opaque 2D <canvas> keeps every frame in the exact same sRGB
- * pipeline. During priming, we also touch `drawImage` on the incoming decoder (covered
- * in the same frame by the outgoing video) so Chromium never suspends the hidden
- * video's decoder track due to occlusion culling.
+ * Key design choices to avoid both Windows WebView2 freezes and gray flashes:
+ * 1. Native <video> elements (no 2D <canvas> drawImage readbacks that stall the
+ *    D3D11/MediaFoundation decoder when multiple windows are open).
+ * 2. Reverse crossfade: the standby/incoming video sits underneath (`zIndex: 0`) at
+ *    full opacity (`opacity: 1`) and starts playing before the transition; then the
+ *    active/outgoing video on top (`zIndex: 1`) fades OUT (`1 -> 0`) to reveal it.
+ *    Because the incoming video never transitions from `opacity: 0`, Chromium never
+ *    reveals an uninitialized/gray frame.
+ * 3. Non-identity CSS `filter: contrast(1.001)` keeps both videos on the exact same
+ *    GPU shader compositing path at all times instead of toggling DirectComposition
+ *    NV12 hardware overlays mid-fade (which caused washed/gray brightness flashes).
  */
 export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
   src,
@@ -120,348 +93,252 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
   edgeTrimSec = 0,
   hardCut = false,
 }) => {
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoARef = useRef<HTMLVideoElement | null>(null);
   const videoBRef = useRef<HTMLVideoElement | null>(null);
+  const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
+  const [fading, setFading] = useState(false);
+  const [fadeMs, setFadeMs] = useState<number>(1000);
 
+  const fadingRef = useRef(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  const activeSlotRef = useRef<0 | 1>(0);
+  activeSlotRef.current = activeSlot;
   const edgeTrimSecRef = useRef(edgeTrimSec);
   edgeTrimSecRef.current = edgeTrimSec;
   const hardCutRef = useRef(hardCut);
   hardCutRef.current = hardCut;
 
-  const containerSizeRef = useRef({ width: 960, height: 540 });
+  const cleanupTimerRef = useRef<number | null>(null);
+  const primeTimerRef = useRef<number | null>(null);
+  const primeCleanupRef = useRef<(() => void) | null>(null);
 
-  // Track container dimensions for optimal canvas backing resolution
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width >= 2 && rect.height >= 2) {
-      containerSizeRef.current = { width: rect.width, height: rect.height };
+  const clearTimers = () => {
+    if (cleanupTimerRef.current !== null) {
+      window.clearTimeout(cleanupTimerRef.current);
+      cleanupTimerRef.current = null;
     }
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const w = entry.contentRect.width;
-        const h = entry.contentRect.height;
-        if (w >= 2 && h >= 2) {
-          containerSizeRef.current = { width: w, height: h };
-        }
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+    if (primeTimerRef.current !== null) {
+      window.clearTimeout(primeTimerRef.current);
+      primeTimerRef.current = null;
+    }
+    if (primeCleanupRef.current) {
+      primeCleanupRef.current();
+      primeCleanupRef.current = null;
+    }
+  };
 
-  // Main decode + canvas compositing loop (restarts only when `src` or `paused` changes)
+  const getTrim = (dur: number) =>
+    edgeTrimSecRef.current > 0 && Number.isFinite(dur)
+      ? Math.min(edgeTrimSecRef.current, dur * 0.2)
+      : 0;
+
   useEffect(() => {
-    const canvas = canvasRef.current;
+    clearTimers();
+    fadingRef.current = false;
+    setFading(false);
+    setActiveSlot(0);
+    activeSlotRef.current = 0;
+
     const vA = videoARef.current;
     const vB = videoBRef.current;
-    if (!canvas || !vA || !vB) return;
-
-    const getTrim = (dur: number) =>
-      edgeTrimSecRef.current > 0 && Number.isFinite(dur)
-        ? Math.min(edgeTrimSecRef.current, dur * 0.2)
-        : 0;
-
-    let cancelled = false;
-    let rafId: number | null = null;
-    let activeSlot: 0 | 1 = 0;
-    let phase: "playing" | "priming" | "fading" = "playing";
-    let fadeStartMs = 0;
-    let fadeDurationMs = 1000;
-    let activeTrimSec = 0;
-    let primeStartTime = 0;
-    let primeStartedAtMs = 0;
-    let lastPlayRetryMs = 0;
-
-    let lastDrawnSlot: -1 | 0 | 1 = -1;
-    let lastDrawnTime = -1;
-    let lastCanvasW = 0;
-    let lastCanvasH = 0;
-
-    if (paused) {
-      vA.pause();
+    if (vB) {
       vB.pause();
-      return;
-    }
-
-    const ctx = canvas.getContext("2d", { alpha: false });
-    const getSlotVideo = (slot: 0 | 1) => (slot === 0 ? vA : vB);
-
-    const ensureCanvasSize = (video: HTMLVideoElement): { w: number; h: number } | null => {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      if (!vw || !vh) return null;
-
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const maxW = Math.min(1920, vw);
-      const maxH = Math.min(1080, vh);
-      const cssW = Math.max(2, containerSizeRef.current.width);
-      const cssH = Math.max(2, containerSizeRef.current.height);
-      const scale = Math.min(dpr, maxW / cssW, maxH / cssH);
-      const targetW = Math.max(2, Math.round(cssW * Math.max(0.25, scale)));
-      const targetH = Math.max(2, Math.round(cssH * Math.max(0.25, scale)));
-
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-      return { w: targetW, h: targetH };
-    };
-
-    const finishTransition = (outgoing: HTMLVideoElement, nextSlot: 0 | 1, trim: number) => {
-      activeSlot = nextSlot;
-      phase = "playing";
-      lastDrawnSlot = -1;
-      lastDrawnTime = -1;
-      outgoing.pause();
       try {
-        outgoing.currentTime = trim;
+        vB.currentTime = 0;
+      } catch {
+        // ignore if metadata not loaded yet
+      }
+    }
+    if (vA) {
+      try {
+        vA.currentTime = 0;
       } catch {
         // ignore
       }
+      if (pausedRef.current) {
+        vA.pause();
+      } else {
+        void vA.play().catch(() => {});
+      }
+    }
+    return () => {
+      clearTimers();
+      vA?.pause();
+      vB?.pause();
     };
+  }, [src]);
 
-    const startPriming = (fromSlot: 0 | 1, dur: number) => {
-      if (cancelled || pausedRef.current || phase !== "playing") return;
-      const nextSlot: 0 | 1 = fromSlot === 0 ? 1 : 0;
-      const incoming = getSlotVideo(nextSlot);
+  useEffect(() => {
+    const vA = videoARef.current;
+    const vB = videoBRef.current;
+    if (paused) {
+      clearTimers();
+      fadingRef.current = false;
+      setFading(false);
+      vA?.pause();
+      vB?.pause();
+      return;
+    }
+    const activeVideo = activeSlotRef.current === 0 ? vA : vB;
+    const idleVideo = activeSlotRef.current === 0 ? vB : vA;
+    idleVideo?.pause();
+    void activeVideo?.play().catch(() => {});
+  }, [paused]);
 
-      phase = "priming";
-      const trim = getTrim(dur);
-      activeTrimSec = trim;
-      const isCut = hardCutRef.current;
-      const computedFadeSec = Math.min(1.2, Math.max(0.4, dur * 0.22));
-      fadeDurationMs = isCut ? 0 : Math.round(computedFadeSec * 1000);
+  const triggerCrossfade = (fromSlot: 0 | 1, durationSec: number) => {
+    if (fadingRef.current || pausedRef.current) return;
+    const nextSlot: 0 | 1 = fromSlot === 0 ? 1 : 0;
+    const outgoing = fromSlot === 0 ? videoARef.current : videoBRef.current;
+    const incoming = nextSlot === 0 ? videoARef.current : videoBRef.current;
+    if (!incoming) return;
 
-      if (Math.abs(incoming.currentTime - trim) > 0.2) {
-        try {
-          incoming.currentTime = trim;
-        } catch {
-          // ignore
-        }
+    fadingRef.current = true;
+    const trim = getTrim(durationSec);
+    const isCut = hardCutRef.current;
+    const computedFadeSec = Math.min(1.2, Math.max(0.4, durationSec * 0.22));
+    const computedFadeMs = isCut ? 0 : Math.round(computedFadeSec * 1000);
+    setFadeMs(computedFadeMs);
+
+    if (Math.abs(incoming.currentTime - trim) > 0.2) {
+      try {
+        incoming.currentTime = trim;
+      } catch {
+        // ignore
+      }
+    }
+
+    let started = false;
+    const startReveal = () => {
+      if (started || pausedRef.current || !fadingRef.current) return;
+      started = true;
+      if (primeTimerRef.current !== null) {
+        window.clearTimeout(primeTimerRef.current);
+        primeTimerRef.current = null;
+      }
+      if (primeCleanupRef.current) {
+        primeCleanupRef.current();
+        primeCleanupRef.current = null;
       }
 
-      primeStartTime = incoming.currentTime;
-      primeStartedAtMs = performance.now();
+      // Wait 2 animation frames so incoming has painted a live decoded frame underneath
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (pausedRef.current || !fadingRef.current) return;
 
-      incoming.play().catch(() => {
-        if (cancelled) return;
-        phase = "playing";
+          if (isCut || computedFadeMs <= 0) {
+            setActiveSlot(nextSlot);
+            activeSlotRef.current = nextSlot;
+            setFading(false);
+            fadingRef.current = false;
+            if (outgoing) {
+              outgoing.pause();
+              try {
+                outgoing.currentTime = trim;
+              } catch {
+                // ignore
+              }
+            }
+            return;
+          }
+
+          // Fade outgoing (on top) from 1 -> 0 to reveal already-playing incoming underneath
+          setFading(true);
+          cleanupTimerRef.current = window.setTimeout(() => {
+            setActiveSlot(nextSlot);
+            activeSlotRef.current = nextSlot;
+            setFading(false);
+            fadingRef.current = false;
+            cleanupTimerRef.current = null;
+            if (outgoing) {
+              outgoing.pause();
+              try {
+                outgoing.currentTime = trim;
+              } catch {
+                // ignore
+              }
+            }
+          }, computedFadeMs + 60);
+        });
       });
     };
 
-    // Initialize videoA & standby videoB cleanly
-    vB.pause();
-    const onMetaA = () => {
-      const trim = getTrim(vA.duration);
-      if (trim > 0 && vA.currentTime < trim && activeSlot === 0 && phase === "playing") {
-        try {
-          vA.currentTime = trim;
-        } catch {
-          // ignore
+    const onPlaying = () => startReveal();
+    incoming.addEventListener("playing", onPlaying, { once: true });
+    primeCleanupRef.current = () => incoming.removeEventListener("playing", onPlaying);
+
+    // Fallback in case `playing` already fired or is delayed
+    primeTimerRef.current = window.setTimeout(() => {
+      if (!started && incoming.readyState >= 2) {
+        startReveal();
+      } else if (!started) {
+        if (primeCleanupRef.current) {
+          primeCleanupRef.current();
+          primeCleanupRef.current = null;
         }
+        fadingRef.current = false;
       }
+    }, 600);
+
+    incoming.play().catch(() => {
+      if (primeTimerRef.current !== null) {
+        window.clearTimeout(primeTimerRef.current);
+        primeTimerRef.current = null;
+      }
+      if (primeCleanupRef.current) {
+        primeCleanupRef.current();
+        primeCleanupRef.current = null;
+      }
+      fadingRef.current = false;
+    });
+  };
+
+  const handleTimeUpdate = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (pausedRef.current || slot !== activeSlotRef.current || fadingRef.current) return;
+    const v = e.currentTarget;
+    const dur = v.duration;
+    if (!Number.isFinite(dur) || dur <= 0.5) return;
+    const fadeSec = hardCutRef.current ? 0.25 : Math.min(1.2, Math.max(0.4, dur * 0.22));
+    if (dur - v.currentTime <= fadeSec + getTrim(dur) + 0.15) {
+      triggerCrossfade(slot, dur);
+    }
+  };
+
+  const handleEnded = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
+    if (pausedRef.current || slot !== activeSlotRef.current || fadingRef.current) return;
+    const dur = e.currentTarget.duration;
+    triggerCrossfade(slot, Number.isFinite(dur) && dur > 0 ? dur : 4);
+  };
+
+  // Non-identity filter prevents DirectComposition hardware overlay promotion/demotion
+  // flashes on Windows WebView2 while staying 100% in the zero-copy GPU compositor.
+  const compositorFilter = blurPx > 0 ? `blur(${blurPx}px) contrast(1.001)` : "contrast(1.001)";
+
+  const slotStyle = (slot: 0 | 1): React.CSSProperties => {
+    const isTop = slot === activeSlot;
+    return {
+      filter: compositorFilter,
+      zIndex: isTop ? 1 : 0,
+      opacity: isTop && fading ? 0 : 1,
+      transitionDuration: isTop && fading ? `${fadeMs}ms` : "0ms",
+      willChange: "opacity",
+      transform: "translateZ(0)",
     };
-    const onMetaB = () => {
-      if (activeSlot === 1 || phase !== "playing") return;
-      const trim = getTrim(vB.duration);
-      if (trim > 0) {
-        try {
-          vB.currentTime = trim;
-        } catch {
-          // ignore
-        }
-      }
-    };
-    vA.addEventListener("loadedmetadata", onMetaA);
-    vB.addEventListener("loadedmetadata", onMetaB);
-
-    if (vA.readyState >= 1) onMetaA();
-    if (vB.readyState >= 1) onMetaB();
-    void vA.play().catch(() => {});
-
-    const tick = () => {
-      if (cancelled || pausedRef.current) return;
-      rafId = window.requestAnimationFrame(tick);
-
-      const now = performance.now();
-      const outgoing = getSlotVideo(activeSlot);
-      const nextSlot: 0 | 1 = activeSlot === 0 ? 1 : 0;
-      const incoming = getSlotVideo(nextSlot);
-
-      if (phase === "playing") {
-        // Recover automatically if browser paused the active decoder unexpectedly
-        if (outgoing.paused && !outgoing.ended && now - lastPlayRetryMs > 400) {
-          lastPlayRetryMs = now;
-          void outgoing.play().catch(() => {});
-        }
-
-        const dur = outgoing.duration;
-        if (Number.isFinite(dur) && dur > 0.5) {
-          const trim = getTrim(dur);
-          const fadeSec = hardCutRef.current ? 0 : Math.min(1.2, Math.max(0.4, dur * 0.22));
-          const primeLeadSec = Math.min(0.55, Math.max(0.2, dur * 0.1));
-          if (outgoing.ended || dur - outgoing.currentTime <= fadeSec + trim + primeLeadSec) {
-            startPriming(activeSlot, dur);
-          }
-        } else if (outgoing.ended) {
-          startPriming(activeSlot, 4);
-        }
-
-        if (ctx && outgoing.readyState >= 2 && outgoing.videoWidth > 0) {
-          const size = ensureCanvasSize(outgoing);
-          if (
-            size &&
-            (activeSlot !== lastDrawnSlot ||
-              outgoing.currentTime !== lastDrawnTime ||
-              size.w !== lastCanvasW ||
-              size.h !== lastCanvasH)
-          ) {
-            ctx.globalAlpha = 1;
-            drawVideoCover(ctx, outgoing, size.w, size.h);
-            lastDrawnSlot = activeSlot;
-            lastDrawnTime = outgoing.currentTime;
-            lastCanvasW = size.w;
-            lastCanvasH = size.h;
-          }
-        }
-        return;
-      }
-
-      if (phase === "priming") {
-        // Touch incoming via drawImage (immediately covered by outgoing in the same frame)
-        // so Chromium marks incoming as actively rendered and never suspends its decoder.
-        if (ctx && outgoing.readyState >= 2 && outgoing.videoWidth > 0) {
-          const size = ensureCanvasSize(outgoing);
-          if (size) {
-            ctx.globalAlpha = 1;
-            if (incoming.readyState >= 2 && incoming.videoWidth > 0) {
-              ctx.drawImage(incoming, 0, 0, 2, 2);
-            }
-            drawVideoCover(ctx, outgoing, size.w, size.h);
-            lastDrawnSlot = activeSlot;
-            lastDrawnTime = outgoing.currentTime;
-            lastCanvasW = size.w;
-            lastCanvasH = size.h;
-          }
-        }
-
-        if (incoming.paused && !incoming.ended && now - lastPlayRetryMs > 250) {
-          lastPlayRetryMs = now;
-          void incoming.play().catch(() => {});
-        }
-
-        const elapsedPrimeMs = now - primeStartedAtMs;
-        const incomingDecoded =
-          !incoming.seeking &&
-          incoming.readyState >= 2 &&
-          incoming.videoWidth > 0 &&
-          (incoming.currentTime > primeStartTime + 0.03 || elapsedPrimeMs > 250);
-
-        if (incomingDecoded) {
-          if (hardCutRef.current || fadeDurationMs <= 0) {
-            if (ctx) {
-              const size = ensureCanvasSize(incoming);
-              if (size) {
-                ctx.globalAlpha = 1;
-                drawVideoCover(ctx, incoming, size.w, size.h);
-                lastCanvasW = size.w;
-                lastCanvasH = size.h;
-              }
-            }
-            finishTransition(outgoing, nextSlot, activeTrimSec);
-          } else {
-            phase = "fading";
-            fadeStartMs = now;
-          }
-          return;
-        }
-
-        // Safety recovery if incoming genuinely stalled > 2s
-        if (elapsedPrimeMs > 2000) {
-          phase = "playing";
-          try {
-            outgoing.currentTime = activeTrimSec;
-          } catch {
-            // ignore
-          }
-          void outgoing.play().catch(() => {});
-        }
-        return;
-      }
-
-      // phase === "fading"
-      const elapsed = now - fadeStartMs;
-      const rawT = fadeDurationMs > 0 ? Math.min(1, Math.max(0, elapsed / fadeDurationMs)) : 1;
-      // Smoothstep S-curve for natural visual crossfade
-      const alpha = rawT * rawT * (3 - 2 * rawT);
-
-      if (ctx) {
-        const refVideo =
-          outgoing.readyState >= 2 && outgoing.videoWidth > 0 ? outgoing : incoming;
-        const size = ensureCanvasSize(refVideo);
-        if (size) {
-          ctx.globalAlpha = 1;
-          if (outgoing.readyState >= 2 && outgoing.videoWidth > 0) {
-            drawVideoCover(ctx, outgoing, size.w, size.h);
-          }
-          if (incoming.readyState >= 2 && incoming.videoWidth > 0) {
-            ctx.globalAlpha = alpha;
-            drawVideoCover(ctx, incoming, size.w, size.h);
-          }
-          ctx.globalAlpha = 1;
-          lastCanvasW = size.w;
-          lastCanvasH = size.h;
-        }
-      }
-
-      if (rawT >= 1) {
-        finishTransition(outgoing, nextSlot, activeTrimSec);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-
-    return () => {
-      cancelled = true;
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      vA.removeEventListener("loadedmetadata", onMetaA);
-      vB.removeEventListener("loadedmetadata", onMetaB);
-      vA.pause();
-      vB.pause();
-    };
-  }, [src, paused]);
+  };
 
   return (
-    <div
-      ref={wrapperRef}
-      className="absolute inset-0 z-0 pointer-events-none bg-black overflow-hidden"
-    >
-      {/* Hidden decoders kept at 2x2 / 0.01 opacity in viewport so Chromium never suspends decoding */}
+    <div className="absolute inset-0 z-0 pointer-events-none bg-black overflow-hidden">
       <video
         ref={videoARef}
         src={src}
+        autoPlay={!paused}
         muted
         playsInline
         preload={paused ? "none" : "auto"}
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: 2,
-          height: 2,
-          opacity: 0.01,
-          pointerEvents: "none",
-        }}
+        onTimeUpdate={(e) => handleTimeUpdate(0, e)}
+        onEnded={(e) => handleEnded(0, e)}
+        className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
+        style={slotStyle(0)}
       />
       <video
         ref={videoBRef}
@@ -469,23 +346,22 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
         muted
         playsInline
         preload={paused ? "none" : "auto"}
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: 2,
-          height: 2,
-          opacity: 0.01,
-          pointerEvents: "none",
+        onTimeUpdate={(e) => handleTimeUpdate(1, e)}
+        onEnded={(e) => handleEnded(1, e)}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          if (activeSlotRef.current === 1 || fadingRef.current) return;
+          const trim = getTrim(v.duration);
+          if (trim > 0) {
+            try {
+              v.currentTime = trim;
+            } catch {
+              // ignore
+            }
+          }
         }}
-      />
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full block"
-        style={{
-          filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
-        }}
+        className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
+        style={slotStyle(1)}
       />
     </div>
   );
