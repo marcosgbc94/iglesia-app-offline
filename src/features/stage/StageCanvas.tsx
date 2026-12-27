@@ -9,6 +9,7 @@ import {
   resolveMediaAssetUrl,
   resolveModuleStyle,
   resolveProjectionFontClass,
+  VIDEO_LOOP_TRIM_SEC,
 } from "@/lib/visorStyles";
 import type { LiveProjectionPayload } from "@/types/models";
 
@@ -151,6 +152,8 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
               key={bgAssetUrl}
               src={bgAssetUrl}
               blurPx={style.backgroundBlur}
+              edgeTrimSec={style.backgroundVideoTransition === "crossfade" ? 0 : VIDEO_LOOP_TRIM_SEC}
+              hardCut={style.backgroundVideoTransition === "cut"}
               paused={videoPaused || !isCanvasVisible || isDocHidden}
             />
           ) : (

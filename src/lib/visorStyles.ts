@@ -60,6 +60,8 @@ export interface VisorStyleConfig {
   backgroundOverlayOpacity: number;
   backgroundBlur: number;
   backgroundVideoCrossfade: boolean;
+  /** Loop transition type: "crossfade" (classic) or "trim" (skips faded edges of the clip). */
+  backgroundVideoTransition: VideoLoopTransition;
   /** Permanent screensaver text (available ONLY for External Projector) */
   screensaverTextEnabled: boolean;
   screensaverTextHideOnCountdown: boolean;
@@ -119,6 +121,11 @@ interface StoredStyleBundleV2 {
   version: 2;
   profiles: Partial<Record<StyleProfileKey, Partial<VisorStyleConfig>>>;
 }
+
+export type VideoLoopTransition = "crossfade" | "trim" | "cut";
+
+/** Seconds skipped at the start/end of the clip in "trim" mode (avoids baked-in fades to black/white). */
+export const VIDEO_LOOP_TRIM_SEC = 2;
 
 export interface BuiltinBackgroundVideo {
   id: string;
@@ -905,6 +912,7 @@ const BASE_DEFAULTS: VisorStyleConfig = {
   backgroundOverlayOpacity: 0.35,
   backgroundBlur: 0,
   backgroundVideoCrossfade: true,
+  backgroundVideoTransition: "crossfade",
   screensaverTextEnabled: false,
   screensaverText: "",
   screensaverTextFontFamily: "Montserrat",
@@ -1427,6 +1435,12 @@ function sanitizeVisorStyleConfig(
       candidate.backgroundVideoCrossfade,
       base.backgroundVideoCrossfade
     ),
+    backgroundVideoTransition:
+      candidate.backgroundVideoTransition === "trim" ||
+      candidate.backgroundVideoTransition === "cut" ||
+      candidate.backgroundVideoTransition === "crossfade"
+        ? candidate.backgroundVideoTransition
+        : base.backgroundVideoTransition,
     screensaverTextEnabled: sanitizeBoolean(
       candidate.screensaverTextEnabled,
       base.screensaverTextEnabled

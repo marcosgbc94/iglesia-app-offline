@@ -672,6 +672,8 @@ export interface LiveCountdown {
   posX?: number;
   posY?: number;
   showBackground?: boolean;
+  /** Opacity of the backdrop block behind the clock/countdown (0–1). Default 0.5. */
+  backgroundOpacity?: number;
   textColor?: string;
   accentColor?: string;
 }
@@ -761,6 +763,8 @@ export interface LiveScreensaverLogo {
   position: ScreensaverLogoPosition;
   visibility?: ChurchLogoVisibility;
   slideCounterPosition?: SlideCounterPosition;
+  /** Size scale percentage on the external visor (40–200, default 100). */
+  size?: number;
 }
 
 export type SlideTransitionStyle = "fade" | "slide-up" | "zoom" | "blur" | "none";

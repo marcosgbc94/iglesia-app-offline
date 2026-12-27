@@ -4,10 +4,12 @@ import {
   BookOpen,
   Clock,
   Command,
+  Flag,
   Keyboard,
   ListMusic,
   Megaphone,
   MessageSquareText,
+  Move,
   Music,
   Palette,
   Play,
@@ -24,6 +26,12 @@ import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { notifySuccess } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -765,6 +773,18 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       return false;
     }
   });
+  const [backgroundOpacity, setBackgroundOpacity] = useState<number>(() => {
+    if (typeof countdown?.backgroundOpacity === "number")
+      return Math.max(0, Math.min(1, countdown.backgroundOpacity));
+    try {
+      const raw = window.localStorage.getItem("himnario.countdown.backgroundOpacity");
+      const saved = raw === null ? NaN : Number(raw);
+      if (Number.isFinite(saved) && saved >= 0 && saved <= 1) return saved;
+    } catch {
+      // ignore
+    }
+    return 0.5;
+  });
   const [textColor, setTextColor] = useState<string>(() => {
     if (typeof countdown?.textColor === "string" && countdown.textColor) return countdown.textColor;
     try {
@@ -822,6 +842,19 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
     }
   };
 
+  const updateBackgroundOpacity = (next: number) => {
+    const value = Math.max(0, Math.min(1, Math.round(next * 100) / 100));
+    setBackgroundOpacity(value);
+    try {
+      window.localStorage.setItem("himnario.countdown.backgroundOpacity", String(value));
+    } catch {
+      // ignore
+    }
+    if (countdown?.active) {
+      setCountdown({ ...countdown, backgroundOpacity: value });
+    }
+  };
+
   const updatePosition = (nextX: number, nextY: number) => {
     const x = Math.max(5, Math.min(95, Math.round(nextX)));
     const y = Math.max(5, Math.min(95, Math.round(nextY)));
@@ -852,6 +885,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       posX,
       posY,
       showBackground,
+      backgroundOpacity,
       textColor,
       accentColor,
     });
@@ -874,6 +908,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       posX,
       posY,
       showBackground,
+      backgroundOpacity,
       textColor,
       accentColor,
     });
@@ -963,229 +998,272 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
         </button>
       </div>
 
-      {mode === "countdown" ? (
-        <>
-          <div className="grid grid-cols-[1fr_84px] gap-2">
+      <div className="max-h-[60vh] overflow-y-auto pr-0.5 space-y-3">
+        {mode === "countdown" ? (
+          <>
+            <div className="grid grid-cols-[1fr_84px] gap-2">
+              <div className="space-y-1">
+                <Label className="block text-[11px]">{t("liveTools.cdLabel")}</Label>
+                <Input
+                  autoFocus
+                  value={countdownLabel}
+                  onChange={(e) => setCountdownLabel(e.target.value)}
+                  placeholder={t("liveTools.cdDefaultLabel")}
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="block text-[11px]">{t("liveTools.cdMinutes")}</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={minutes}
+                  onChange={(e) => setMinutes(e.target.value)}
+                  className="h-8 text-xs"
+                />
+              </div>
+            </div>
+
             <div className="space-y-1">
-              <Label className="block text-[11px]">{t("liveTools.cdLabel")}</Label>
+              <span className="text-[10px] font-medium text-muted-foreground">
+                {t("liveTools.cdQuickDurations")}
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {[3, 5, 10, 15, 20].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMinutes(String(m))}
+                    className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                      Number(minutes) === m
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    }`}
+                  >
+                    {t("liveTools.cdMinutesChip", { count: m })}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <Label className="block text-[11px]">{t("liveTools.clockLabel")}</Label>
               <Input
                 autoFocus
-                value={countdownLabel}
-                onChange={(e) => setCountdownLabel(e.target.value)}
-                placeholder={t("liveTools.cdDefaultLabel")}
+                value={clockLabel}
+                onChange={(e) => setClockLabel(e.target.value)}
+                placeholder={t("liveTools.clockLabelPlaceholder")}
                 className="h-8 text-xs"
               />
             </div>
-            <div className="space-y-1">
-              <Label className="block text-[11px]">{t("liveTools.cdMinutes")}</Label>
-              <Input
-                type="number"
-                min={1}
-                max={180}
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.value)}
-                className="h-8 text-xs"
-              />
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowSeconds((v) => !v)}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                  showSeconds
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+              >
+                {showSeconds ? t("liveTools.clockWithSeconds") : t("liveTools.clockNoSeconds")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setUse24Hour((v) => !v)}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
+                  use24Hour
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+              >
+                {use24Hour ? t("liveTools.clock24h") : t("liveTools.clock12h")}
+              </button>
             </div>
-          </div>
+          </>
+        )}
 
-          <div className="space-y-1">
-            <span className="text-[10px] font-medium text-muted-foreground">
-              {t("liveTools.cdQuickDurations")}
-            </span>
-            <div className="flex flex-wrap gap-1">
-              {[3, 5, 10, 15, 20].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMinutes(String(m))}
-                  className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
-                    Number(minutes) === m
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  }`}
-                >
-                  {t("liveTools.cdMinutesChip", { count: m })}
-                </button>
-              ))}
-            </div>
-          </div>
+        {/* Multiple collapsible sections for secondary options */}
+        <Accordion type="multiple" defaultValue={[]} className="space-y-2 pt-1">
+          {mode === "countdown" && (
+            <AccordionItem value="finish">
+              <AccordionTrigger>
+                <Flag className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                <span className="truncate">{t("liveTools.cdAtZero")}</span>
+              </AccordionTrigger>
+              <AccordionContent className="p-2.5 space-y-2">
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: "show_message", label: t("liveTools.cdFinishMessageOpt") },
+                      { id: "hide_to_screensaver", label: t("liveTools.cdFinishScreensaverOpt") },
+                      { id: "keep_zero", label: t("liveTools.cdFinishKeepZeroOpt") },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFinishAction(opt.id)}
+                      className={`h-7 px-2 rounded-lg text-[10.5px] font-medium border transition-colors ${
+                        finishAction === opt.id
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {finishAction === "show_message" && (
+                  <Input
+                    value={finishMessage}
+                    onChange={(e) => setFinishMessage(e.target.value)}
+                    placeholder={t("liveTools.cdFinishPlaceholder")}
+                    className="h-8 text-xs"
+                  />
+                )}
+              </AccordionContent>
+            </AccordionItem>
+          )}
 
-          <div className="space-y-1.5 pt-1 border-t border-border/60">
-            <span className="text-[10px] font-medium text-muted-foreground">
-              {t("liveTools.cdAtZero")}
-            </span>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { id: "show_message", label: t("liveTools.cdFinishMessageOpt") },
-                  { id: "hide_to_screensaver", label: t("liveTools.cdFinishScreensaverOpt") },
-                  { id: "keep_zero", label: t("liveTools.cdFinishKeepZeroOpt") },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setFinishAction(opt.id)}
-                  className={`h-7 px-2 rounded-lg text-[10.5px] font-medium border transition-colors ${
-                    finishAction === opt.id
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {finishAction === "show_message" && (
-              <Input
-                value={finishMessage}
-                onChange={(e) => setFinishMessage(e.target.value)}
-                placeholder={t("liveTools.cdFinishPlaceholder")}
-                className="h-8 text-xs"
-              />
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="space-y-1">
-            <Label className="block text-[11px]">{t("liveTools.clockLabel")}</Label>
-            <Input
-              autoFocus
-              value={clockLabel}
-              onChange={(e) => setClockLabel(e.target.value)}
-              placeholder={t("liveTools.clockLabelPlaceholder")}
-              className="h-8 text-xs"
-            />
-          </div>
+          <AccordionItem value="appearance">
+            <AccordionTrigger>
+              <Palette className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="truncate">{t("liveTools.appearanceSection")}</span>
+            </AccordionTrigger>
+            <AccordionContent className="p-2.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium">{t("liveTools.widgetBgTitle")}</div>
+                  <p className="text-[10px] text-muted-foreground">
+                    {t("liveTools.widgetBgDesc")}
+                  </p>
+                </div>
+                <Switch checked={showBackground} onCheckedChange={updateShowBackground} />
+              </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowSeconds((v) => !v)}
-              className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
-                showSeconds
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              {showSeconds ? t("liveTools.clockWithSeconds") : t("liveTools.clockNoSeconds")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setUse24Hour((v) => !v)}
-              className={`h-7 px-2.5 rounded-full text-[11px] font-medium border transition-colors ${
-                use24Hour
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-muted/40 border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              {use24Hour ? t("liveTools.clock24h") : t("liveTools.clock12h")}
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Position & widget background controls (for both Countdown and Clock) */}
-      <div className="space-y-2.5 pt-2 border-t border-border/60">
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5">
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium">{t("liveTools.widgetBgTitle")}</div>
-            <p className="text-[10px] text-muted-foreground">
-              {t("liveTools.widgetBgDesc")}
-            </p>
-          </div>
-          <Switch checked={showBackground} onCheckedChange={updateShowBackground} />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
-            <span
-              className="relative inline-block h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shadow-sm overflow-hidden shrink-0"
-              style={{ backgroundColor: textColor }}
-            >
-              <input
-                type="color"
-                value={textColor}
-                onChange={(e) => updateColors(e.target.value, accentColor)}
-                className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
-                aria-label={t("liveTools.numbersColorAria")}
-              />
-            </span>
-            <span className="text-[11px] font-medium truncate">{t("liveTools.numbersColorLabel")}</span>
-          </label>
-          <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
-            <span
-              className="relative inline-block h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shadow-sm overflow-hidden shrink-0"
-              style={{ backgroundColor: accentColor }}
-            >
-              <input
-                type="color"
-                value={accentColor}
-                onChange={(e) => updateColors(textColor, e.target.value)}
-                className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
-                aria-label={t("liveTools.accentColorAria")}
-              />
-            </span>
-            <span className="text-[11px] font-medium truncate">{t("liveTools.accentColorLabel")}</span>
-          </label>
-        </div>
-
-        <div className="space-y-1">
-          <Label className="text-[10.5px] text-muted-foreground">{t("liveTools.screenPosition")}</Label>
-          <Select
-            value={activePositionPreset}
-            onValueChange={(val) => {
-              const found = countdownPositionPresets.find((p) => p.id === val);
-              if (found) updatePosition(found.x, found.y);
-            }}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {countdownPositionPresets.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="text-xs">
-                  {p.label}
-                </SelectItem>
-              ))}
-              {activePositionPreset === "custom" && (
-                <SelectItem value="custom" className="text-xs">
-                  {t("liveTools.posCustom", { x: posX, y: posY })}
-                </SelectItem>
+              {showBackground && (
+                <div className="space-y-1 rounded-lg border border-border/70 bg-background/60 px-2.5 py-2">
+                  <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+                    <span>{t("liveTools.widgetBgOpacity")}</span>
+                    <span className="font-mono tabular-nums">
+                      {Math.round(backgroundOpacity * 100)}%
+                    </span>
+                  </div>
+                  <Slider
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={[Math.round(backgroundOpacity * 100)]}
+                    onValueChange={([val]) => updateBackgroundOpacity(val / 100)}
+                    aria-label={t("liveTools.widgetBgOpacity")}
+                  />
+                </div>
               )}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>{t("liveTools.posHorizontal")}</span>
-              <span className="font-mono tabular-nums">{posX}%</span>
-            </div>
-            <Slider
-              min={5}
-              max={95}
-              step={1}
-              value={[posX]}
-              onValueChange={([val]) => updatePosition(val, posY)}
-            />
-          </div>
-          <div className="space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-              <span>{t("liveTools.posVertical")}</span>
-              <span className="font-mono tabular-nums">{posY}%</span>
-            </div>
-            <Slider
-              min={5}
-              max={95}
-              step={1}
-              value={[posY]}
-              onValueChange={([val]) => updatePosition(posX, val)}
-            />
-          </div>
-        </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+                  <span
+                    className="relative inline-block h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shadow-sm overflow-hidden shrink-0"
+                    style={{ backgroundColor: textColor }}
+                  >
+                    <input
+                      type="color"
+                      value={textColor}
+                      onChange={(e) => updateColors(e.target.value, accentColor)}
+                      className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
+                      aria-label={t("liveTools.numbersColorAria")}
+                    />
+                  </span>
+                  <span className="text-[11px] font-medium truncate">
+                    {t("liveTools.numbersColorLabel")}
+                  </span>
+                </label>
+                <label className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors">
+                  <span
+                    className="relative inline-block h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shadow-sm overflow-hidden shrink-0"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    <input
+                      type="color"
+                      value={accentColor}
+                      onChange={(e) => updateColors(textColor, e.target.value)}
+                      className="absolute inset-0 h-full w-full opacity-0 cursor-pointer"
+                      aria-label={t("liveTools.accentColorAria")}
+                    />
+                  </span>
+                  <span className="text-[11px] font-medium truncate">
+                    {t("liveTools.accentColorLabel")}
+                  </span>
+                </label>
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+
+          <AccordionItem value="position">
+            <AccordionTrigger>
+              <Move className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <span className="truncate">{t("liveTools.screenPosition")}</span>
+            </AccordionTrigger>
+            <AccordionContent className="p-2.5 space-y-2.5">
+              <Select
+                value={activePositionPreset}
+                onValueChange={(val) => {
+                  const found = countdownPositionPresets.find((p) => p.id === val);
+                  if (found) updatePosition(found.x, found.y);
+                }}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {countdownPositionPresets.map((p) => (
+                    <SelectItem key={p.id} value={p.id} className="text-xs">
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                  {activePositionPreset === "custom" && (
+                    <SelectItem value="custom" className="text-xs">
+                      {t("liveTools.posCustom", { x: posX, y: posY })}
+                    </SelectItem>
+                  )}
+                </SelectContent>
+              </Select>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>{t("liveTools.posHorizontal")}</span>
+                    <span className="font-mono tabular-nums">{posX}%</span>
+                  </div>
+                  <Slider
+                    min={5}
+                    max={95}
+                    step={1}
+                    value={[posX]}
+                    onValueChange={([val]) => updatePosition(val, posY)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>{t("liveTools.posVertical")}</span>
+                    <span className="font-mono tabular-nums">{posY}%</span>
+                  </div>
+                  <Slider
+                    min={5}
+                    max={95}
+                    step={1}
+                    value={[posY]}
+                    onValueChange={([val]) => updatePosition(posX, val)}
+                  />
+                </div>
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
       </div>
 
       <div className="flex items-center justify-end gap-1.5 pt-1">

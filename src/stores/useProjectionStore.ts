@@ -108,11 +108,16 @@ function loadSavedScreensaverLogo(): LiveScreensaverLogo | null {
         parsed.slideCounterPosition === "bottom-left"
           ? parsed.slideCounterPosition
           : "auto";
+      const size =
+        typeof parsed.size === "number" && Number.isFinite(parsed.size)
+          ? Math.max(40, Math.min(200, Math.round(parsed.size)))
+          : 100;
       return {
         dataUrl: parsed.dataUrl,
         position: pos,
         visibility,
         slideCounterPosition,
+        size,
       };
     }
   } catch {

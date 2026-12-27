@@ -10,6 +10,7 @@ import {
   resolveMediaAssetUrl,
   resolveModuleStyle,
   resolveProjectionFontClass,
+  VIDEO_LOOP_TRIM_SEC,
   type VisorTarget,
 } from "@/lib/visorStyles";
 import type { LiveProjectionPayload } from "@/types/models";
@@ -18,6 +19,10 @@ interface CrossfadeLoopVideoProps {
   src: string;
   blurPx: number;
   paused?: boolean;
+  /** Seconds to skip at clip start/end (0 = classic crossfade). */
+  edgeTrimSec?: number;
+  /** Instant swap instead of an opacity fade (no compositing change at all). */
+  hardCut?: boolean;
 }
 
 /**
@@ -66,166 +71,396 @@ export const SingleLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
   );
 };
 
+function drawVideoCover(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  canvasW: number,
+  canvasH: number
+) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh || !canvasW || !canvasH) return;
+
+  const videoRatio = vw / vh;
+  const canvasRatio = canvasW / canvasH;
+  let sx = 0;
+  let sy = 0;
+  let sw = vw;
+  let sh = vh;
+
+  if (videoRatio > canvasRatio) {
+    sw = vh * canvasRatio;
+    sx = (vw - sw) / 2;
+  } else {
+    sh = vw / canvasRatio;
+    sy = (vh - sh) / 2;
+  }
+
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvasW, canvasH);
+}
+
 /**
- * Dual-video seamless crossfade looper for short ambient background videos.
- * Only one video decodes frames normally; the standby video starts right before
- * the active video ends so both smoothly crossfade instead of hard-jumping.
- * Automatically pauses both decoders when hidden (`paused = true`).
+ * Dual-video seamless crossfade looper composited onto a single opaque <canvas>.
+ *
+ * Why <canvas> instead of stacked <video> elements with CSS opacity transitions?
+ * On Windows WebView2 (Chromium / DirectComposition), <video> elements switch between
+ * NV12 hardware video overlays and Skia/ANGLE GPU compositing whenever opacity/z-index
+ * changes or a hidden <video> starts decoding, causing a visible gray/washed flash on
+ * every loop — even on a 0ms hard cut.
+ *
+ * Compositing onto one opaque 2D <canvas> keeps every frame in the exact same sRGB
+ * pipeline. During priming, we also touch `drawImage` on the incoming decoder (covered
+ * in the same frame by the outgoing video) so Chromium never suspends the hidden
+ * video's decoder track due to occlusion culling.
  */
 export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
   src,
   blurPx,
   paused = false,
+  edgeTrimSec = 0,
+  hardCut = false,
 }) => {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoARef = useRef<HTMLVideoElement | null>(null);
   const videoBRef = useRef<HTMLVideoElement | null>(null);
-  const [activeSlot, setActiveSlot] = useState<0 | 1>(0);
-  const [fadeMs, setFadeMs] = useState<number>(1000);
-  const fadingRef = useRef(false);
+
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
-  const activeSlotRef = useRef<0 | 1>(0);
-  activeSlotRef.current = activeSlot;
-  const cleanupTimerRef = useRef<number | null>(null);
+  const edgeTrimSecRef = useRef(edgeTrimSec);
+  edgeTrimSecRef.current = edgeTrimSec;
+  const hardCutRef = useRef(hardCut);
+  hardCutRef.current = hardCut;
 
+  const containerSizeRef = useRef({ width: 960, height: 540 });
+
+  // Track container dimensions for optimal canvas backing resolution
   useEffect(() => {
-    fadingRef.current = false;
-    setActiveSlot(0);
-    activeSlotRef.current = 0;
-    if (cleanupTimerRef.current !== null) {
-      window.clearTimeout(cleanupTimerRef.current);
-      cleanupTimerRef.current = null;
+    const el = wrapperRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width >= 2 && rect.height >= 2) {
+      containerSizeRef.current = { width: rect.width, height: rect.height };
     }
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width;
+        const h = entry.contentRect.height;
+        if (w >= 2 && h >= 2) {
+          containerSizeRef.current = { width: w, height: h };
+        }
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Main decode + canvas compositing loop (restarts only when `src` or `paused` changes)
+  useEffect(() => {
+    const canvas = canvasRef.current;
     const vA = videoARef.current;
     const vB = videoBRef.current;
-    if (vB) {
+    if (!canvas || !vA || !vB) return;
+
+    const getTrim = (dur: number) =>
+      edgeTrimSecRef.current > 0 && Number.isFinite(dur)
+        ? Math.min(edgeTrimSecRef.current, dur * 0.2)
+        : 0;
+
+    let cancelled = false;
+    let rafId: number | null = null;
+    let activeSlot: 0 | 1 = 0;
+    let phase: "playing" | "priming" | "fading" = "playing";
+    let fadeStartMs = 0;
+    let fadeDurationMs = 1000;
+    let activeTrimSec = 0;
+    let primeStartTime = 0;
+    let primeStartedAtMs = 0;
+    let lastPlayRetryMs = 0;
+
+    let lastDrawnSlot: -1 | 0 | 1 = -1;
+    let lastDrawnTime = -1;
+    let lastCanvasW = 0;
+    let lastCanvasH = 0;
+
+    if (paused) {
+      vA.pause();
       vB.pause();
-      try {
-        vB.currentTime = 0;
-      } catch {
-        // ignore if metadata not loaded yet
-      }
+      return;
     }
-    if (vA) {
+
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const getSlotVideo = (slot: 0 | 1) => (slot === 0 ? vA : vB);
+
+    const ensureCanvasSize = (video: HTMLVideoElement): { w: number; h: number } | null => {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const maxW = Math.min(1920, vw);
+      const maxH = Math.min(1080, vh);
+      const cssW = Math.max(2, containerSizeRef.current.width);
+      const cssH = Math.max(2, containerSizeRef.current.height);
+      const scale = Math.min(dpr, maxW / cssW, maxH / cssH);
+      const targetW = Math.max(2, Math.round(cssW * Math.max(0.25, scale)));
+      const targetH = Math.max(2, Math.round(cssH * Math.max(0.25, scale)));
+
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      return { w: targetW, h: targetH };
+    };
+
+    const finishTransition = (outgoing: HTMLVideoElement, nextSlot: 0 | 1, trim: number) => {
+      activeSlot = nextSlot;
+      phase = "playing";
+      lastDrawnSlot = -1;
+      lastDrawnTime = -1;
+      outgoing.pause();
       try {
-        vA.currentTime = 0;
+        outgoing.currentTime = trim;
       } catch {
         // ignore
       }
-      if (pausedRef.current) {
-        vA.pause();
-      } else {
-        void vA.play().catch(() => {});
-      }
-    }
-    return () => {
-      if (cleanupTimerRef.current !== null) {
-        window.clearTimeout(cleanupTimerRef.current);
-        cleanupTimerRef.current = null;
-      }
-      if (vA) {
-        vA.pause();
-      }
-      if (vB) {
-        vB.pause();
-      }
     };
-  }, [src]);
 
-  useEffect(() => {
-    const vA = videoARef.current;
-    const vB = videoBRef.current;
-    if (paused) {
-      if (cleanupTimerRef.current !== null) {
-        window.clearTimeout(cleanupTimerRef.current);
-        cleanupTimerRef.current = null;
-        fadingRef.current = false;
-      }
-      vA?.pause();
-      vB?.pause();
-      return;
-    }
-    const activeVideo = activeSlotRef.current === 0 ? vA : vB;
-    const idleVideo = activeSlotRef.current === 0 ? vB : vA;
-    idleVideo?.pause();
-    void activeVideo?.play().catch(() => {});
-  }, [paused]);
+    const startPriming = (fromSlot: 0 | 1, dur: number) => {
+      if (cancelled || pausedRef.current || phase !== "playing") return;
+      const nextSlot: 0 | 1 = fromSlot === 0 ? 1 : 0;
+      const incoming = getSlotVideo(nextSlot);
 
-  const triggerCrossfade = (fromSlot: 0 | 1, durationSec: number) => {
-    if (fadingRef.current || pausedRef.current) return;
-    const nextSlot: 0 | 1 = fromSlot === 0 ? 1 : 0;
-    const outgoing = fromSlot === 0 ? videoARef.current : videoBRef.current;
-    const incoming = nextSlot === 0 ? videoARef.current : videoBRef.current;
-    if (!incoming) return;
+      phase = "priming";
+      const trim = getTrim(dur);
+      activeTrimSec = trim;
+      const isCut = hardCutRef.current;
+      const computedFadeSec = Math.min(1.2, Math.max(0.4, dur * 0.22));
+      fadeDurationMs = isCut ? 0 : Math.round(computedFadeSec * 1000);
 
-    fadingRef.current = true;
-    const computedFadeSec = Math.min(1.2, Math.max(0.4, durationSec * 0.22));
-    const computedFadeMs = Math.round(computedFadeSec * 1000);
-    setFadeMs(computedFadeMs);
-
-    try {
-      incoming.currentTime = 0;
-    } catch {
-      // ignore
-    }
-    void incoming.play().catch(() => {});
-    setActiveSlot(nextSlot);
-
-    if (cleanupTimerRef.current !== null) {
-      window.clearTimeout(cleanupTimerRef.current);
-    }
-    cleanupTimerRef.current = window.setTimeout(() => {
-      if (outgoing) {
-        outgoing.pause();
+      if (Math.abs(incoming.currentTime - trim) > 0.2) {
         try {
-          outgoing.currentTime = 0;
+          incoming.currentTime = trim;
         } catch {
           // ignore
         }
       }
-      fadingRef.current = false;
-      cleanupTimerRef.current = null;
-    }, computedFadeMs + 100);
-  };
 
-  const handleTimeUpdate = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
-    if (pausedRef.current || slot !== activeSlot || fadingRef.current) return;
-    const v = e.currentTarget;
-    const dur = v.duration;
-    if (!Number.isFinite(dur) || dur <= 0.5) return;
-    const fadeSec = Math.min(1.2, Math.max(0.4, dur * 0.22));
-    if (dur - v.currentTime <= fadeSec) {
-      triggerCrossfade(slot, dur);
-    }
-  };
+      primeStartTime = incoming.currentTime;
+      primeStartedAtMs = performance.now();
 
-  const handleEnded = (slot: 0 | 1, e: React.SyntheticEvent<HTMLVideoElement>) => {
-    if (pausedRef.current || slot !== activeSlot) return;
-    const dur = e.currentTarget.duration;
-    triggerCrossfade(slot, Number.isFinite(dur) && dur > 0 ? dur : 4);
-  };
+      incoming.play().catch(() => {
+        if (cancelled) return;
+        phase = "playing";
+      });
+    };
 
-  const blurStyle = blurPx > 0 ? `blur(${blurPx}px)` : undefined;
+    // Initialize videoA & standby videoB cleanly
+    vB.pause();
+    const onMetaA = () => {
+      const trim = getTrim(vA.duration);
+      if (trim > 0 && vA.currentTime < trim && activeSlot === 0 && phase === "playing") {
+        try {
+          vA.currentTime = trim;
+        } catch {
+          // ignore
+        }
+      }
+    };
+    const onMetaB = () => {
+      if (activeSlot === 1 || phase !== "playing") return;
+      const trim = getTrim(vB.duration);
+      if (trim > 0) {
+        try {
+          vB.currentTime = trim;
+        } catch {
+          // ignore
+        }
+      }
+    };
+    vA.addEventListener("loadedmetadata", onMetaA);
+    vB.addEventListener("loadedmetadata", onMetaB);
+
+    if (vA.readyState >= 1) onMetaA();
+    if (vB.readyState >= 1) onMetaB();
+    void vA.play().catch(() => {});
+
+    const tick = () => {
+      if (cancelled || pausedRef.current) return;
+      rafId = window.requestAnimationFrame(tick);
+
+      const now = performance.now();
+      const outgoing = getSlotVideo(activeSlot);
+      const nextSlot: 0 | 1 = activeSlot === 0 ? 1 : 0;
+      const incoming = getSlotVideo(nextSlot);
+
+      if (phase === "playing") {
+        // Recover automatically if browser paused the active decoder unexpectedly
+        if (outgoing.paused && !outgoing.ended && now - lastPlayRetryMs > 400) {
+          lastPlayRetryMs = now;
+          void outgoing.play().catch(() => {});
+        }
+
+        const dur = outgoing.duration;
+        if (Number.isFinite(dur) && dur > 0.5) {
+          const trim = getTrim(dur);
+          const fadeSec = hardCutRef.current ? 0 : Math.min(1.2, Math.max(0.4, dur * 0.22));
+          const primeLeadSec = Math.min(0.55, Math.max(0.2, dur * 0.1));
+          if (outgoing.ended || dur - outgoing.currentTime <= fadeSec + trim + primeLeadSec) {
+            startPriming(activeSlot, dur);
+          }
+        } else if (outgoing.ended) {
+          startPriming(activeSlot, 4);
+        }
+
+        if (ctx && outgoing.readyState >= 2 && outgoing.videoWidth > 0) {
+          const size = ensureCanvasSize(outgoing);
+          if (
+            size &&
+            (activeSlot !== lastDrawnSlot ||
+              outgoing.currentTime !== lastDrawnTime ||
+              size.w !== lastCanvasW ||
+              size.h !== lastCanvasH)
+          ) {
+            ctx.globalAlpha = 1;
+            drawVideoCover(ctx, outgoing, size.w, size.h);
+            lastDrawnSlot = activeSlot;
+            lastDrawnTime = outgoing.currentTime;
+            lastCanvasW = size.w;
+            lastCanvasH = size.h;
+          }
+        }
+        return;
+      }
+
+      if (phase === "priming") {
+        // Touch incoming via drawImage (immediately covered by outgoing in the same frame)
+        // so Chromium marks incoming as actively rendered and never suspends its decoder.
+        if (ctx && outgoing.readyState >= 2 && outgoing.videoWidth > 0) {
+          const size = ensureCanvasSize(outgoing);
+          if (size) {
+            ctx.globalAlpha = 1;
+            if (incoming.readyState >= 2 && incoming.videoWidth > 0) {
+              ctx.drawImage(incoming, 0, 0, 2, 2);
+            }
+            drawVideoCover(ctx, outgoing, size.w, size.h);
+            lastDrawnSlot = activeSlot;
+            lastDrawnTime = outgoing.currentTime;
+            lastCanvasW = size.w;
+            lastCanvasH = size.h;
+          }
+        }
+
+        if (incoming.paused && !incoming.ended && now - lastPlayRetryMs > 250) {
+          lastPlayRetryMs = now;
+          void incoming.play().catch(() => {});
+        }
+
+        const elapsedPrimeMs = now - primeStartedAtMs;
+        const incomingDecoded =
+          !incoming.seeking &&
+          incoming.readyState >= 2 &&
+          incoming.videoWidth > 0 &&
+          (incoming.currentTime > primeStartTime + 0.03 || elapsedPrimeMs > 250);
+
+        if (incomingDecoded) {
+          if (hardCutRef.current || fadeDurationMs <= 0) {
+            if (ctx) {
+              const size = ensureCanvasSize(incoming);
+              if (size) {
+                ctx.globalAlpha = 1;
+                drawVideoCover(ctx, incoming, size.w, size.h);
+                lastCanvasW = size.w;
+                lastCanvasH = size.h;
+              }
+            }
+            finishTransition(outgoing, nextSlot, activeTrimSec);
+          } else {
+            phase = "fading";
+            fadeStartMs = now;
+          }
+          return;
+        }
+
+        // Safety recovery if incoming genuinely stalled > 2s
+        if (elapsedPrimeMs > 2000) {
+          phase = "playing";
+          try {
+            outgoing.currentTime = activeTrimSec;
+          } catch {
+            // ignore
+          }
+          void outgoing.play().catch(() => {});
+        }
+        return;
+      }
+
+      // phase === "fading"
+      const elapsed = now - fadeStartMs;
+      const rawT = fadeDurationMs > 0 ? Math.min(1, Math.max(0, elapsed / fadeDurationMs)) : 1;
+      // Smoothstep S-curve for natural visual crossfade
+      const alpha = rawT * rawT * (3 - 2 * rawT);
+
+      if (ctx) {
+        const refVideo =
+          outgoing.readyState >= 2 && outgoing.videoWidth > 0 ? outgoing : incoming;
+        const size = ensureCanvasSize(refVideo);
+        if (size) {
+          ctx.globalAlpha = 1;
+          if (outgoing.readyState >= 2 && outgoing.videoWidth > 0) {
+            drawVideoCover(ctx, outgoing, size.w, size.h);
+          }
+          if (incoming.readyState >= 2 && incoming.videoWidth > 0) {
+            ctx.globalAlpha = alpha;
+            drawVideoCover(ctx, incoming, size.w, size.h);
+          }
+          ctx.globalAlpha = 1;
+          lastCanvasW = size.w;
+          lastCanvasH = size.h;
+        }
+      }
+
+      if (rawT >= 1) {
+        finishTransition(outgoing, nextSlot, activeTrimSec);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      vA.removeEventListener("loadedmetadata", onMetaA);
+      vB.removeEventListener("loadedmetadata", onMetaB);
+      vA.pause();
+      vB.pause();
+    };
+  }, [src, paused]);
 
   return (
-    <div className="absolute inset-0 z-0 pointer-events-none">
+    <div
+      ref={wrapperRef}
+      className="absolute inset-0 z-0 pointer-events-none bg-black overflow-hidden"
+    >
+      {/* Hidden decoders kept at 2x2 / 0.01 opacity in viewport so Chromium never suspends decoding */}
       <video
         ref={videoARef}
         src={src}
-        autoPlay={!paused}
         muted
         playsInline
         preload={paused ? "none" : "auto"}
-        onTimeUpdate={(e) => handleTimeUpdate(0, e)}
-        onEnded={(e) => handleEnded(0, e)}
-        className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
+        aria-hidden="true"
         style={{
-          filter: blurStyle,
-          opacity: activeSlot === 0 ? 1 : 0,
-          zIndex: activeSlot === 0 ? 1 : 0,
-          transitionDuration: `${fadeMs}ms`,
-          willChange: "opacity",
-          transform: "translateZ(0)",
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: 2,
+          height: 2,
+          opacity: 0.01,
+          pointerEvents: "none",
         }}
       />
       <video
@@ -233,17 +468,23 @@ export const CrossfadeLoopVideo: React.FC<CrossfadeLoopVideoProps> = ({
         src={src}
         muted
         playsInline
-        preload={paused ? "none" : "metadata"}
-        onTimeUpdate={(e) => handleTimeUpdate(1, e)}
-        onEnded={(e) => handleEnded(1, e)}
-        className="absolute inset-0 w-full h-full object-cover transition-opacity ease-in-out"
+        preload={paused ? "none" : "auto"}
+        aria-hidden="true"
         style={{
-          filter: blurStyle,
-          opacity: activeSlot === 1 ? 1 : 0,
-          zIndex: activeSlot === 1 ? 1 : 0,
-          transitionDuration: `${fadeMs}ms`,
-          willChange: "opacity",
-          transform: "translateZ(0)",
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: 2,
+          height: 2,
+          opacity: 0.01,
+          pointerEvents: "none",
+        }}
+      />
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 w-full h-full block"
+        style={{
+          filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined,
         }}
       />
     </div>
@@ -295,30 +536,70 @@ const ScreensaverStyledText: React.FC<ScreensaverStyledTextProps> = ({
 
   if (safeCurve === 0) {
     if (gradientEnabled) {
+      // Generous padding + compensating negative margin so calligraphic swashes/overhangs
+      // (e.g., Mea Culpa, Dancing Script) stay completely inside the background-clip painting
+      // box instead of being sliced off at the element edges, without shifting layout.
+      const overhangFix: React.CSSProperties = {
+        paddingInline: "0.55em",
+        marginInline: "-0.55em",
+        paddingBlock: "0.45em",
+        marginBlock: "-0.45em",
+      };
+      const baseTextStyle: React.CSSProperties = {
+        fontSize: `${fontPx}px`,
+        fontWeight: bold ? 700 : 400,
+        textAlign: align,
+        lineHeight,
+        whiteSpace: "pre-wrap",
+        overflowWrap: "break-word",
+      };
+      const gradientFillStyle: React.CSSProperties = {
+        ...baseTextStyle,
+        ...overhangFix,
+        backgroundImage: `linear-gradient(${gradientAngle}deg, ${color}, ${gradientEndColor})`,
+        WebkitBackgroundClip: "text",
+        backgroundClip: "text",
+        WebkitTextFillColor: "transparent",
+        color: "transparent",
+      };
+
       return (
         <div
           style={{
+            position: "relative",
+            overflow: "visible",
             filter: shadow ? `drop-shadow(0 3px 14px ${safeShadowColor})` : undefined,
           }}
         >
-          <div
-            style={{
-              fontSize: `${fontPx}px`,
-              fontWeight: bold ? 700 : 400,
-              textAlign: align,
-              lineHeight,
-              whiteSpace: "pre-wrap",
-              overflowWrap: "break-word",
-              backgroundImage: `linear-gradient(${gradientAngle}deg, ${color}, ${gradientEndColor})`,
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              WebkitTextFillColor: "transparent",
-              WebkitTextStroke: strokeEnabled ? `${strokePx}px ${strokeColor}` : undefined,
-              paintOrder: strokeEnabled ? "stroke fill" : undefined,
-            }}
-          >
-            {text}
-          </div>
+          {strokeEnabled ? (
+            <>
+              {/* Render stroke behind the gradient fill so thin calligraphic strokes never break */}
+              <div
+                aria-hidden="true"
+                style={{
+                  ...baseTextStyle,
+                  ...overhangFix,
+                  color: "transparent",
+                  WebkitTextFillColor: "transparent",
+                  WebkitTextStroke: `${strokePx * 2}px ${strokeColor}`,
+                  paintOrder: "stroke fill",
+                }}
+              >
+                {text}
+              </div>
+              <div
+                style={{
+                  ...gradientFillStyle,
+                  position: "absolute",
+                  inset: 0,
+                }}
+              >
+                {text}
+              </div>
+            </>
+          ) : (
+            <div style={gradientFillStyle}>{text}</div>
+          )}
         </div>
       );
     }
@@ -347,13 +628,13 @@ const ScreensaverStyledText: React.FC<ScreensaverStyledTextProps> = ({
   const lines = text.split("\n");
   const maxChars = Math.max(4, ...lines.map((l) => l.length));
   const svgWidth = Math.max(
-    fontPx * 5,
-    Math.min(maxWidthPx, Math.round(maxChars * fontPx * 0.68 + fontPx * 2.4))
+    fontPx * 6,
+    Math.min(maxWidthPx, Math.round(maxChars * fontPx * 0.78 + fontPx * 3))
   );
   const arcOffset = (safeCurve / 100) * Math.min(svgWidth * 0.3, fontPx * 3.2);
-  const padX = Math.max(12, Math.round(fontPx * 0.4));
-  const lineBoxH = Math.max(fontPx * 1.4, Math.abs(arcOffset) + fontPx * 1.55);
-  const baseY = arcOffset >= 0 ? Math.abs(arcOffset) + fontPx * 1.05 : fontPx * 1.05;
+  const padX = Math.max(16, Math.round(fontPx * 0.65));
+  const lineBoxH = Math.max(fontPx * 1.5, Math.abs(arcOffset) + fontPx * 1.7);
+  const baseY = arcOffset >= 0 ? Math.abs(arcOffset) + fontPx * 1.1 : fontPx * 1.1;
   const ctrlY = baseY - arcOffset * 2;
   const textAnchor = align === "left" ? "start" : align === "right" ? "end" : "middle";
   const startOffset = align === "left" ? "3%" : align === "right" ? "97%" : "50%";
@@ -732,6 +1013,8 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
             key={bgAssetUrl}
             src={bgAssetUrl}
             blurPx={style.backgroundBlur}
+            edgeTrimSec={style.backgroundVideoTransition === "crossfade" ? 0 : VIDEO_LOOP_TRIM_SEC}
+            hardCut={style.backgroundVideoTransition === "cut"}
             paused={videoPaused || !isCanvasVisible || isDocHidden}
           />
         ) : (
@@ -761,7 +1044,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         <div className="relative z-10 w-full h-full flex flex-col justify-between px-[6%] py-[5%]">
           {/* Header (Bible reference / Mix title / Section) */}
           <div
-            className={`flex items-center justify-between gap-3 text-xs opacity-85 min-h-[1.5em] ${
+            className={`shrink-0 flex items-center justify-between gap-3 opacity-85 min-h-[1.5em] ${
               overlayLayout.headerInsetLeft ? "pl-[16%]" : ""
             } ${overlayLayout.headerInsetRight ? "pr-[16%]" : ""}`}
           >
@@ -771,6 +1054,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                   style={{
                     color: style.textColor,
                     fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
+                    lineHeight: 1.3,
                   }}
                   className="opacity-70 tabular-nums shrink-0"
                 >
@@ -781,8 +1065,9 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 style={{
                   color: style.accentColor,
                   fontSize: `${Math.max(11, computedFontSize * 0.42)}px`,
+                  lineHeight: 1.35,
                 }}
-                className="font-semibold tracking-wide truncate"
+                className="font-semibold tracking-wide truncate py-[0.1em]"
               >
                 {currentSlide.kind === "bible" && style.showBibleReference && currentSlide.title}
                 {currentSlide.kind === "alert" && style.showSectionHeader && currentSlide.title}
@@ -805,6 +1090,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 style={{
                   color: style.textColor,
                   fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
+                  lineHeight: 1.3,
                 }}
                 className="opacity-70 tabular-nums shrink-0"
               >
@@ -890,7 +1176,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
 
           {/* Footer Credits / Mandatory License */}
           <div
-            className={`min-h-[1.2em] text-center ${
+            className={`shrink-0 min-h-[1.2em] text-center ${
               overlayLayout.footerInsetSides ? "px-[16%]" : ""
             }`}
           >
@@ -899,8 +1185,9 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 style={{
                   color: style.textColor,
                   fontSize: `${Math.max(9, computedFontSize * 0.28)}px`,
+                  lineHeight: 1.35,
                 }}
-                className="opacity-75 truncate"
+                className="opacity-75 truncate py-[0.1em]"
               >
                 {currentSlide.footerCredits}
               </p>
@@ -942,6 +1229,8 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         const isCountdownVisible = Boolean(cd?.active && !isCountdownHiddenOnFinish);
 
         const cornerBottomOffset = overlayLayout.logoLiftedForLowerThird ? "11%" : "3.5%";
+        const logoScale =
+          Math.max(40, Math.min(200, payload.screensaverLogo?.size ?? 100)) / 100;
 
         return (
           <>
@@ -951,10 +1240,15 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                   <img
                     src={payload.screensaverLogo.dataUrl}
                     alt={t("projectionCanvas.churchLogoAlt")}
+                    style={{
+                      height: `${Math.min(82, (overlayLayout.logoMode === "screensaver" ? 38 : 34) * logoScale).toFixed(1)}%`,
+                      maxWidth: `${Math.min(88, (overlayLayout.logoMode === "screensaver" ? 50 : 44) * logoScale).toFixed(1)}%`,
+                      width: "auto",
+                    }}
                     className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 object-contain object-center projection-slide-fade ${
                       overlayLayout.logoMode === "screensaver"
-                        ? "z-[5] max-h-[38%] max-w-[50%] opacity-60 drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
-                        : "z-[2] max-h-[34%] max-w-[44%] opacity-15"
+                        ? "z-[5] opacity-60 drop-shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
+                        : "z-[2] opacity-15"
                     }`}
                   />
                 )
@@ -963,8 +1257,8 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                   key={`${overlayLayout.logoPosition}-${overlayLayout.logoMode}`}
                   src={payload.screensaverLogo.dataUrl}
                   alt={t("projectionCanvas.churchLogoAlt")}
-                  style={
-                    overlayLayout.logoPosition === "top-left"
+                  style={{
+                    ...(overlayLayout.logoPosition === "top-left"
                       ? {
                           top: "3.5%",
                           left: "3.5%",
@@ -994,12 +1288,13 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                               top: "auto",
                               left: "auto",
                               objectPosition: "bottom right",
-                            }
-                  }
+                            }),
+                    height: `${Math.min(45, (overlayLayout.logoMode === "screensaver" ? 16 : 11) * logoScale).toFixed(1)}%`,
+                    maxWidth: `${Math.min(55, (overlayLayout.logoMode === "screensaver" ? 22 : 15) * logoScale).toFixed(1)}%`,
+                    width: "auto",
+                  }}
                   className={`pointer-events-none absolute z-10 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] transition-[bottom] duration-200 projection-slide-fade ${
-                    overlayLayout.logoMode === "screensaver"
-                      ? "max-h-[16%] max-w-[22%] opacity-65"
-                      : "max-h-[11%] max-w-[15%] opacity-75"
+                    overlayLayout.logoMode === "screensaver" ? "opacity-65" : "opacity-75"
                   }`}
                 />
               )
@@ -1188,16 +1483,30 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
               const cdPosY = Math.max(5, Math.min(95, cd.posY ?? 50));
               const cdTextColor = cd.textColor || style.textColor;
               const cdAccentColor = cd.accentColor || style.accentColor;
+              const cdBgOpacity =
+                typeof cd.backgroundOpacity === "number" && Number.isFinite(cd.backgroundOpacity)
+                  ? Math.max(0, Math.min(1, cd.backgroundOpacity))
+                  : 0.5;
               return (
                 <div
                   className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center text-center projection-slide-fade ${
                     cd.showBackground
-                      ? style.backgroundType === "video"
-                        ? "rounded-3xl bg-black/60 border border-white/15 px-8 py-5 shadow-2xl"
-                        : "rounded-3xl bg-black/50 backdrop-blur-md border border-white/15 px-8 py-5 shadow-2xl"
+                      ? style.backgroundType === "video" || cdBgOpacity < 0.05
+                        ? "rounded-3xl px-8 py-5"
+                        : "rounded-3xl backdrop-blur-md px-8 py-5"
                       : "px-6"
                   }`}
                   style={{
+                    ...(cd.showBackground
+                      ? {
+                          backgroundColor: `rgba(0, 0, 0, ${cdBgOpacity})`,
+                          border: `1px solid rgba(255, 255, 255, ${Math.min(0.15, cdBgOpacity * 0.3)})`,
+                          boxShadow:
+                            cdBgOpacity >= 0.05
+                              ? `0 25px 50px -12px rgba(0, 0, 0, ${Math.min(0.25, cdBgOpacity * 0.5)})`
+                              : undefined,
+                        }
+                      : {}),
                     left: `${cdPosX}%`,
                     top: `${cdPosY}%`,
                     transform: `translate(-${cdPosX}%, -${cdPosY}%)`,
@@ -1209,7 +1518,12 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                     <img
                       src={payload.screensaverLogo.dataUrl}
                       alt={t("projectionCanvas.churchLogoAlt")}
-                      className="max-h-[22vh] max-w-[32%] object-contain opacity-60 mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
+                      style={{
+                        height: `${Math.min(40, 22 * logoScale).toFixed(1)}vh`,
+                        maxWidth: `${Math.min(60, 32 * logoScale).toFixed(1)}%`,
+                        width: "auto",
+                      }}
+                      className="object-contain opacity-60 mb-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.55)]"
                     />
                   )}
                   {showFinishMessage ? (

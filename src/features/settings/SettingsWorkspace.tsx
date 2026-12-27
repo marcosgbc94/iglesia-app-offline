@@ -105,6 +105,7 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
@@ -1876,6 +1877,7 @@ export const SettingsWorkspace: React.FC = () => {
                                     visibility: screensaverLogo?.visibility ?? "screensaver",
                                     slideCounterPosition:
                                       screensaverLogo?.slideCounterPosition ?? "auto",
+                                    size: screensaverLogo?.size ?? 100,
                                   });
                                   notifySuccess(
                                     t("settingsChurch.logoUpdatedTitle"),
@@ -2065,6 +2067,49 @@ export const SettingsWorkspace: React.FC = () => {
                               </select>
                             </label>
                           </div>
+
+                          {screensaverLogo.position !== "none" && (
+                            <div className="space-y-1.5 rounded-lg border border-border/70 bg-background/60 px-3 py-2">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-medium text-muted-foreground">
+                                  {t("settingsChurch.logoSizeLabel")}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono tabular-nums text-foreground">
+                                    {screensaverLogo.size ?? 100}%
+                                  </span>
+                                  {(screensaverLogo.size ?? 100) !== 100 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setScreensaverLogo({
+                                          ...screensaverLogo,
+                                          size: 100,
+                                        })
+                                      }
+                                      className="text-[10.5px] text-primary hover:underline"
+                                    >
+                                      {t("common.reset")}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <Slider
+                                min={40}
+                                max={200}
+                                step={5}
+                                value={[screensaverLogo.size ?? 100]}
+                                onValueChange={([val]) =>
+                                  setScreensaverLogo({
+                                    ...screensaverLogo,
+                                    size: val,
+                                  })
+                                }
+                                aria-label={t("settingsChurch.logoSizeLabel")}
+                              />
+                            </div>
+                          )}
+
                           <p className="text-[11px] text-muted-foreground">
                             {t("settingsChurch.logoCollisionHint")}
                           </p>

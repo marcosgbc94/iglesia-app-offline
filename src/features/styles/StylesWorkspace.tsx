@@ -1389,6 +1389,45 @@ export const StylesWorkspace: React.FC = () => {
                           />
                         </div>
                       )}
+
+                      {currentStyle.backgroundType === "video" &&
+                        currentStyle.backgroundVideoCrossfade !== false && (
+                          <div className="inline-flex w-full rounded-lg border bg-background p-0.5 gap-0.5">
+                            {(
+                              [
+                                { id: "crossfade", label: t("stylesExtra.videoTransitionCrossfade") },
+                                { id: "trim", label: t("stylesExtra.videoTransitionTrim") },
+                                { id: "cut", label: t("stylesExtra.videoTransitionCut") },
+                              ] as const
+                            ).map((opt) => {
+                              const active =
+                                (currentStyle.backgroundVideoTransition ?? "crossfade") === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  title={
+                                    opt.id === "trim"
+                                      ? t("stylesExtra.videoTransitionTrimDesc")
+                                      : opt.id === "cut"
+                                        ? t("stylesExtra.videoTransitionCutDesc")
+                                        : undefined
+                                  }
+                                  onClick={() =>
+                                    updateCurrentStyle({ backgroundVideoTransition: opt.id }, true)
+                                  }
+                                  className={`flex-1 rounded-md px-2 py-1.5 text-[10.5px] font-medium transition-colors ${
+                                    active
+                                      ? "bg-primary text-primary-foreground shadow-sm"
+                                      : "text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                     </div>
                   )}
 
