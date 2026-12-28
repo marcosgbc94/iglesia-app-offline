@@ -16,6 +16,7 @@ import {
   Info,
   Layers,
   Link2,
+  ListMusic,
   LocateFixed,
   MoreVertical,
   Music,
@@ -35,6 +36,7 @@ import {
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
+import { scrollSlideIntoViewWithLookahead } from "@/lib/scrollFade";
 import {
   formatSongAsChordPro,
   formatSongAsPlainText,
@@ -765,10 +767,7 @@ export const HymnalWorkspace: React.FC = () => {
   const scrollToActiveHymnalSlide = (block: ScrollLogicalPosition = "nearest") => {
     const targetIdx = isThisSongLive ? liveIndex : 0;
     window.requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(
-        `[data-hymnal-slide-index="${targetIdx}"]`
-      );
-      el?.scrollIntoView({ block, behavior: "smooth" });
+      scrollSlideIntoViewWithLookahead("data-hymnal-slide-index", targetIdx, block);
     });
   };
 
@@ -2568,24 +2567,69 @@ export const HymnalWorkspace: React.FC = () => {
                       ? t("hymnalExtra.simpleViewTitle")
                       : t("hymnalExtra.slidesTitle")}
                   </span>
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 rounded-full bg-foreground/[0.08] px-2 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
+                    {songSlides.length}
+                  </span>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
+                  {viewMode === "presentation" && sectionJumpTargets.length > 0 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <RoundIconButton
+                          size="sm"
+                          title={t("hymnalExtra.jumpToSectionMenuAria")}
+                          aria-label={t("hymnalExtra.jumpToSectionMenuAria")}
+                        >
+                          <ListMusic className="h-3.5 w-3.5" />
+                        </RoundIconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-64 max-h-72 overflow-y-auto">
+                        <div className="px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground">
+                          {t("hymnalExtra.jumpToSectionMenuTitle")}
+                        </div>
+                        <DropdownMenuSeparator />
+                        {sectionJumpTargets.map((sec, sIdx) => {
+                          const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
+                          const isCurrentSection =
+                            activeSlideObj?.section?.trim().toLowerCase() ===
+                            sec.label.toLowerCase();
+                          return (
+                            <DropdownMenuItem
+                              key={`${sec.label}-${sec.slideIndex}`}
+                              onSelect={() => {
+                                handleProjectSlide(sec.slideIndex);
+                                window.requestAnimationFrame(() => {
+                                  scrollSlideIntoViewWithLookahead(
+                                    "data-hymnal-slide-index",
+                                    sec.slideIndex,
+                                    "center"
+                                  );
+                                });
+                              }}
+                              className={`flex items-center gap-2 text-xs cursor-pointer ${
+                                isCurrentSection ? "bg-primary/10 text-primary font-semibold" : ""
+                              }`}
+                            >
+                              <span className="inline-flex items-center justify-center min-w-[22px] h-5 rounded-full bg-primary/15 text-primary px-1.5 text-[10px] font-mono font-semibold tabular-nums shrink-0">
+                                {sIdx < 9 ? sIdx + 1 : `#${sec.slideIndex + 1}`}
+                              </span>
+                              <span className="truncate">{sec.label}</span>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                   {viewMode === "presentation" && songSlides.length > 0 && (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6 text-muted-foreground hover:text-primary"
+                    <RoundIconButton
+                      size="sm"
                       title={t("hymnalExtra.locateSlideTitle")}
                       aria-label={t("hymnalExtra.locateSlideTitle")}
                       onClick={() => scrollToActiveHymnalSlide("center")}
                     >
                       <LocateFixed className="h-3.5 w-3.5" />
-                    </Button>
+                    </RoundIconButton>
                   )}
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
-                    {songSlides.length}
-                  </span>
                 </div>
               </div>
 

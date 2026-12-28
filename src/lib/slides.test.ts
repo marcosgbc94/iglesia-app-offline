@@ -147,6 +147,44 @@ describe("Slide sequence & pagination engine", () => {
     expect(pages.length).toBeGreaterThan(1);
     expect(pages[0].subPageIndex).toBe(1);
     expect(pages[0].subPageTotal).toBe(pages.length);
+
+    const giantFontPages = buildBibleVerseSlides(longVerse, "Reina-Valera 1909", "auto_paginate", 140, "only.bible");
+    expect(giantFontPages.length).toBeGreaterThanOrEqual(pages.length);
+  });
+
+  it("allows hiding footer credits on public-domain Bibles even when copyrightNotice text is present", () => {
+    const verse: BibleVerse = {
+      id: 10,
+      bibleCode: "RV1909",
+      bookIndex: 43,
+      bookName: "Juan",
+      chapter: 3,
+      verse: 16,
+      text: "Porque de tal manera amó Dios al mundo...",
+    };
+
+    const pdSlides = buildBibleVerseSlides(
+      verse,
+      "Reina-Valera 1909",
+      "scroll_sync",
+      46,
+      "only.bible",
+      "Dominio Público",
+      true
+    );
+    expect(pdSlides[0].footerCredits).toContain("Dominio Público");
+    expect(pdSlides[0].licenseRequired).toBe(false);
+
+    const copyrightedSlides = buildBibleVerseSlides(
+      verse,
+      "NVI",
+      "scroll_sync",
+      46,
+      "Biblica",
+      "© Biblica",
+      false
+    );
+    expect(copyrightedSlides[0].licenseRequired).toBe(true);
   });
 
   it("computes smaller auto-fit font sizes for longer lyrics", () => {

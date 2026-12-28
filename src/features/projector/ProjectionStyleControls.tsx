@@ -355,7 +355,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
             </div>
             <Slider
               min={context === "hymnal" ? 28 : 26}
-              max={context === "hymnal" ? 88 : 78}
+              max={160}
               step={1}
               value={[internalStyle.fontSize]}
               onValueChange={([val]) => updateInternalStyle({ fontSize: val })}

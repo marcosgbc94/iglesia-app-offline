@@ -4,12 +4,18 @@ import { computeAutoFitFontSize, wrapTextByMaxChars } from "@/lib/slides";
 import { stripChords } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
 import { useLowPowerMode } from "@/lib/usePowerStatus";
-import { resolveExternalOverlayLayout } from "@/lib/projectionLayout";
+import {
+  resolveExternalBarSlots,
+  resolveExternalOverlayLayout,
+  type BottomSlotItem,
+  type TopSlotItem,
+} from "@/lib/projectionLayout";
 import {
   buildBackgroundCss,
   resolveMediaAssetUrl,
   resolveModuleStyle,
   resolveProjectionFontClass,
+  resolveSlideProgressBarColors,
   VIDEO_LOOP_TRIM_SEC,
   type VisorTarget,
 } from "@/lib/visorStyles";
@@ -629,6 +635,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   const { t, locale } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentBoxRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState({ width: 960, height: 540 });
   const [fittedFontPx, setFittedFontPx] = useState<number | null>(null);
@@ -647,13 +654,22 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
     return () => document.removeEventListener("visibilitychange", onVisChange);
   }, []);
 
-  // Tick every 500ms while countdown overlay is active on screensaver
+  // Tick while screensaver countdown OR timed lower-third push alert is active
   useEffect(() => {
-    if (!payload.countdown?.active) return;
+    const hasTimedLowerThird = Boolean(
+      payload.lowerThird?.active && payload.lowerThird.expiresAtEpochMs
+    );
+    if (!payload.countdown?.active && !hasTimedLowerThird) return;
     setCountdownNow(Date.now());
-    const id = window.setInterval(() => setCountdownNow(Date.now()), 500);
+    const intervalMs = hasTimedLowerThird ? 200 : 500;
+    const id = window.setInterval(() => setCountdownNow(Date.now()), intervalMs);
     return () => window.clearInterval(id);
-  }, [payload.countdown?.active, payload.countdown?.targetEpochMs]);
+  }, [
+    payload.countdown?.active,
+    payload.countdown?.targetEpochMs,
+    payload.lowerThird?.active,
+    payload.lowerThird?.expiresAtEpochMs,
+  ]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -754,6 +770,85 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
     );
   }, [currentSlide, displaySlideText, shouldAutoShrinkToFit, dims.width, dims.height, minFontPx, maxFontPx]);
 
+  const shouldShowFooterCredits = Boolean(
+    currentSlide?.footerCredits &&
+      currentSlide.kind !== "note" &&
+      (currentSlide.licenseRequired || style.showCredits)
+  );
+
+  const isLowerThirdExpired = Boolean(
+    payload.lowerThird?.expiresAtEpochMs && countdownNow >= payload.lowerThird.expiresAtEpochMs
+  );
+
+  const hasLowerThird = Boolean(
+    panicMode !== "blackout" &&
+      payload.lowerThird?.active &&
+      payload.lowerThird.text.trim() &&
+      !isLowerThirdExpired
+  );
+
+  const overlayLayout = resolveExternalOverlayLayout({
+    logo: payload.screensaverLogo,
+    panicMode,
+    visorTarget,
+    hasLowerThird,
+  });
+
+  const showSlideCounter = Boolean(
+    panicMode === "normal" &&
+      currentSlide &&
+      style.showSlideCounter &&
+      totalSlides > 0 &&
+      currentSlide.kind !== "note"
+  );
+
+  const slideCounterText = showSlideCounter ? `${slideIndex + 1} / ${totalSlides}` : null;
+
+  const headerBaseText = currentSlide
+    ? currentSlide.kind === "bible" && style.showBibleReference
+      ? currentSlide.title ?? ""
+      : currentSlide.kind === "alert" && style.showSectionHeader
+        ? currentSlide.title ?? ""
+        : currentSlide.kind === "lyric" && style.showSectionHeader
+          ? currentSlide.title && payload.songTitle !== currentSlide.title
+            ? currentSlide.section
+              ? `${currentSlide.title} — ${currentSlide.section}`
+              : currentSlide.title
+            : currentSlide.section || ""
+          : ""
+    : "";
+
+  const subPageSuffix =
+    currentSlide && style.showSlideCounter && currentSlide.subPageIndex && currentSlide.subPageTotal
+      ? ` (${currentSlide.subPageIndex}/${currentSlide.subPageTotal})`
+      : "";
+
+  const headerText = `${headerBaseText}${subPageSuffix}`.trim();
+
+  const liveCornerLogo =
+    overlayLayout.showLogo && overlayLayout.logoMode === "live" ? overlayLayout.logoCorner : null;
+
+  const barSlots = resolveExternalBarSlots({
+    liveLogoCorner: liveCornerLogo,
+    slideCounterCorner: showSlideCounter ? overlayLayout.slideCounterCorner : null,
+    hasHeader: panicMode === "normal" && Boolean(currentSlide && headerText),
+    hasCredits: panicMode === "normal" && Boolean(currentSlide && shouldShowFooterCredits),
+  });
+
+  const showAutoplayTimer = Boolean(
+    visorTarget === "projector" &&
+      activeModule === "hymnal" &&
+      panicMode === "normal" &&
+      currentSlide &&
+      currentSlide.kind !== "note" &&
+      style.showAutoplayCountdown &&
+      payload.autoplayActive &&
+      payload.autoplayRemainingSeconds != null
+  );
+
+  const hasBottomBar = barSlots.hasBottomBar || showAutoplayTimer;
+  const hasBottomLeftContent = Boolean(barSlots.bottom.left || showAutoplayTimer);
+
   // Synchronous pixel-accurate DOM fit algorithm:
   // Starts at user's chosen maxFontPx; if all lines fit, keeps maxFontPx untouched.
   // Otherwise binary-searches downward until scrollHeight <= clientHeight && scrollWidth <= clientWidth.
@@ -763,13 +858,21 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
       return;
     }
     const bodyEl = scrollRef.current;
+    const contentBoxEl = contentBoxRef.current;
     const textEl = textRef.current;
     if (!bodyEl || !textEl) return;
     if (bodyEl.clientHeight < 20 || bodyEl.clientWidth < 20) return;
 
     const fitsAt = (px: number) => {
       textEl.style.fontSize = `${px}px`;
-      return bodyEl.scrollHeight <= bodyEl.clientHeight + 1 && bodyEl.scrollWidth <= bodyEl.clientWidth + 1;
+      const contentH = contentBoxEl
+        ? contentBoxEl.getBoundingClientRect().height
+        : textEl.getBoundingClientRect().height;
+      return (
+        contentH <= bodyEl.clientHeight - 2 &&
+        bodyEl.scrollHeight <= bodyEl.clientHeight &&
+        bodyEl.scrollWidth <= bodyEl.clientWidth
+      );
     };
 
     if (fitsAt(maxFontPx)) {
@@ -801,23 +904,59 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
     dims.width,
     dims.height,
     style.fontFamily,
+    style.fontSize,
     style.bold,
+    style.shadowEnabled,
     style.strokeEnabled,
     style.strokeWidth,
     style.showBibleInlineTitle,
     style.showBibleSectionTitle,
     style.showBibleSubtitleOnEverySlide,
+    barSlots.hasTopBar,
+    hasBottomBar,
+    hasLowerThird,
+    payload.screensaverLogo?.size,
   ]);
 
   const computedFontSize = shouldAutoShrinkToFit
     ? (fittedFontPx ?? estimatedFontSize)
     : maxFontPx;
 
+  const scaleFactor = dims.width / 1280;
+  const headerFontPx = Math.min(
+    Math.max(12, Math.round(30 * scaleFactor)),
+    Math.max(11, Math.round(maxFontPx * 0.4))
+  );
+  const counterFontPx = Math.min(
+    Math.max(11, Math.round(24 * scaleFactor)),
+    Math.max(10, Math.round(maxFontPx * 0.34))
+  );
+  const footerFontPx = Math.min(
+    Math.max(10, Math.round(20 * scaleFactor)),
+    Math.max(9, Math.round(maxFontPx * 0.28))
+  );
+  const bibleInlineTitlePx = Math.min(
+    Math.max(14, Math.round(44 * scaleFactor)),
+    Math.max(13, Math.round(maxFontPx * 0.52))
+  );
+  const bibleSubtitlePx = Math.min(
+    Math.max(12, Math.round(32 * scaleFactor)),
+    Math.max(11, Math.round(maxFontPx * 0.4))
+  );
+
+  const logoScale = Math.max(40, Math.min(200, payload.screensaverLogo?.size ?? 100)) / 100;
+  const liveLogoMaxH = Math.max(
+    16,
+    Math.min(Math.round(dims.height * 0.16), Math.round(dims.height * 0.065 * logoScale))
+  );
+  const liveLogoMaxW = Math.round(dims.width * 0.22);
+
   const textStyle: React.CSSProperties = {
     color: style.textColor,
     fontSize: `${computedFontSize}px`,
     fontWeight: style.bold ? 700 : 400,
-    lineHeight: 1.3,
+    lineHeight: 1.28,
+    paddingBlock: "0.14em",
     textShadow: style.shadowEnabled
       ? `0 3px 12px ${style.shadowColor}, 0 1px 4px ${style.shadowColor}`
       : undefined,
@@ -837,34 +976,83 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
   const containerBgStyle: React.CSSProperties =
     panicMode === "blackout" ? { backgroundColor: "#000000" } : buildBackgroundCss(style);
 
-  const shouldShowFooterCredits = Boolean(
-    currentSlide?.footerCredits &&
-      currentSlide.kind !== "note" &&
-      (currentSlide.licenseRequired || style.showCredits)
-  );
+  const renderLiveBarLogo = () => {
+    if (!payload.screensaverLogo?.dataUrl) return null;
+    return (
+      <img
+        src={payload.screensaverLogo.dataUrl}
+        alt={t("projectionCanvas.churchLogoAlt")}
+        style={{
+          height: `${liveLogoMaxH}px`,
+          maxWidth: `${liveLogoMaxW}px`,
+          width: "auto",
+        }}
+        className="pointer-events-none object-contain opacity-75 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] shrink-0 projection-slide-fade"
+      />
+    );
+  };
 
-  const hasLowerThird = Boolean(
-    panicMode !== "blackout" &&
-      payload.lowerThird?.active &&
-      payload.lowerThird.text.trim()
-  );
+  const renderSlideCounterBadge = () => {
+    if (!slideCounterText) return null;
+    return (
+      <div
+        style={{
+          color: style.textColor,
+          fontSize: `${counterFontPx}px`,
+          lineHeight: 1.25,
+        }}
+        className="opacity-70 tabular-nums shrink-0 whitespace-nowrap"
+      >
+        {slideCounterText}
+      </div>
+    );
+  };
 
-  const overlayLayout = resolveExternalOverlayLayout({
-    logo: payload.screensaverLogo,
-    panicMode,
-    visorTarget,
-    hasLowerThird,
-  });
+  const renderTopSlot = (item: TopSlotItem) => {
+    if (!item) return null;
+    if (item === "logo") return renderLiveBarLogo();
+    if (item === "counter") return renderSlideCounterBadge();
+    if (item === "header" && headerText) {
+      return (
+        <div
+          style={{
+            color: style.accentColor,
+            fontSize: `${headerFontPx}px`,
+            lineHeight: 1.3,
+          }}
+          className="font-semibold tracking-wide truncate py-[0.05em] min-w-0 max-w-full"
+        >
+          {headerText}
+        </div>
+      );
+    }
+    return null;
+  };
 
-  const showSlideCounter = Boolean(
-    panicMode === "normal" &&
-      currentSlide &&
-      style.showSlideCounter &&
-      totalSlides > 0 &&
-      currentSlide.kind !== "note"
-  );
+  const renderBottomSlot = (item: BottomSlotItem) => {
+    if (!item) return null;
+    if (item === "logo") return renderLiveBarLogo();
+    if (item === "counter") return renderSlideCounterBadge();
+    if (item === "credits" && shouldShowFooterCredits && currentSlide?.footerCredits) {
+      return (
+        <p
+          style={{
+            color: style.textColor,
+            fontSize: `${footerFontPx}px`,
+            lineHeight: 1.3,
+          }}
+          className="opacity-75 truncate py-[0.05em] min-w-0 max-w-full"
+        >
+          {currentSlide.footerCredits}
+        </p>
+      );
+    }
+    return null;
+  };
 
-  const slideCounterText = showSlideCounter ? `${slideIndex + 1} / ${totalSlides}` : null;
+  const showLiveStageFrame =
+    (panicMode === "normal" && Boolean(currentSlide)) ||
+    (panicMode === "clear_text" && Boolean(liveCornerLogo));
 
   return (
     <div
@@ -915,67 +1103,43 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
           />
         )}
 
-      {/* Foreground Content */}
-      {panicMode === "normal" && currentSlide && (
-        <div className="relative z-10 w-full h-full flex flex-col justify-between px-[6%] py-[5%]">
-          {/* Header (Bible reference / Mix title / Section) */}
-          <div
-            className={`shrink-0 flex items-center justify-between gap-3 opacity-85 min-h-[1.5em] ${
-              overlayLayout.headerInsetLeft ? "pl-[16%]" : ""
-            } ${overlayLayout.headerInsetRight ? "pr-[16%]" : ""}`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              {showSlideCounter && overlayLayout.slideCounterCorner === "top-left" && (
-                <div
-                  style={{
-                    color: style.textColor,
-                    fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
-                    lineHeight: 1.3,
-                  }}
-                  className="opacity-70 tabular-nums shrink-0"
-                >
-                  {slideCounterText}
+      {/* Foreground Content: Single Top Bar (3 slots) + Central Stage + Single Bottom Bar (3 slots) */}
+      {showLiveStageFrame && (
+        <div
+          className={`relative z-10 w-full h-full flex flex-col justify-between gap-1.5 px-[3.5%] pt-[2.5%] ${
+            hasLowerThird ? "pb-[9.5%]" : "pb-[2.5%]"
+          } transition-[padding] duration-200`}
+        >
+          {/* Single Top Container (Left / Center / Right) */}
+          {barSlots.hasTopBar && (
+            <div
+              className={`shrink-0 w-full opacity-90 ${
+                barSlots.top.center && (barSlots.top.left || barSlots.top.right)
+                  ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4"
+                  : barSlots.top.center
+                    ? "flex items-center justify-center"
+                    : "flex items-center justify-between gap-4"
+              }`}
+            >
+              {(barSlots.top.left || barSlots.top.right || !barSlots.top.center) && (
+                <div className="flex items-center justify-start min-w-0 shrink-0">
+                  {renderTopSlot(barSlots.top.left)}
                 </div>
               )}
-              <div
-                style={{
-                  color: style.accentColor,
-                  fontSize: `${Math.max(11, computedFontSize * 0.42)}px`,
-                  lineHeight: 1.35,
-                }}
-                className="font-semibold tracking-wide truncate py-[0.1em]"
-              >
-                {currentSlide.kind === "bible" && style.showBibleReference && currentSlide.title}
-                {currentSlide.kind === "alert" && style.showSectionHeader && currentSlide.title}
-                {currentSlide.kind === "lyric" &&
-                  style.showSectionHeader &&
-                  (currentSlide.title && payload.songTitle !== currentSlide.title
-                    ? currentSlide.section
-                      ? `${currentSlide.title} — ${currentSlide.section}`
-                      : currentSlide.title
-                    : currentSlide.section || null)}
-                {style.showSlideCounter &&
-                currentSlide.subPageIndex &&
-                currentSlide.subPageTotal
-                  ? ` (${currentSlide.subPageIndex}/${currentSlide.subPageTotal})`
-                  : ""}
-              </div>
+              {barSlots.top.center && (
+                <div className="flex items-center justify-center min-w-0 max-w-full overflow-hidden text-center">
+                  {renderTopSlot(barSlots.top.center)}
+                </div>
+              )}
+              {(barSlots.top.left || barSlots.top.right || !barSlots.top.center) && (
+                <div className="flex items-center justify-end min-w-0 shrink-0">
+                  {renderTopSlot(barSlots.top.right)}
+                </div>
+              )}
             </div>
-            {showSlideCounter && overlayLayout.slideCounterCorner === "top-right" && (
-              <div
-                style={{
-                  color: style.textColor,
-                  fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
-                  lineHeight: 1.3,
-                }}
-                className="opacity-70 tabular-nums shrink-0"
-              >
-                {slideCounterText}
-              </div>
-            )}
-          </div>
+          )}
 
-          {/* Center Stage Body */}
+          {/* Center Stage Body (Maximum available area) */}
           <div
             ref={scrollRef}
             onScroll={(e) => {
@@ -986,111 +1150,118 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                 onScrollRatioChange(el.scrollTop / maxScroll);
               }
             }}
-            className={`flex-1 flex flex-col items-center ${
-              isScrollMode ? "justify-start overflow-y-auto py-4" : "justify-center overflow-hidden"
+            className={`flex-1 min-h-0 flex flex-col items-center ${
+              isScrollMode ? "justify-start overflow-y-auto py-3" : "justify-center overflow-hidden"
             } text-center`}
           >
-            {currentSlide.kind === "cover" ? (
-              <div className="space-y-3">
-                <h1 style={{ ...textStyle, color: style.accentColor }}>{currentSlide.title}</h1>
-                {currentSlide.subtitle && (
-                  <p
-                    style={{
-                      color: style.textColor,
-                      fontSize: `${Math.max(12, computedFontSize * 0.45)}px`,
-                    }}
-                    className="opacity-85"
-                  >
-                    {currentSlide.subtitle}
-                  </p>
-                )}
-              </div>
-            ) : currentSlide.kind === "end" ? (
-              <div style={{ ...textStyle, color: style.accentColor }} className="tracking-widest">
-                {t("common.endMarker")}
-              </div>
-            ) : (
-              <div className="w-full max-w-[94%]">
-                {currentSlide.kind === "bible" && style.showBibleInlineTitle && currentSlide.title && (
-                  <div
-                    style={{
-                      color: style.accentColor,
-                      fontSize: `${Math.max(13, computedFontSize * 0.56)}px`,
-                    }}
-                    className="mb-1.5 font-bold tracking-wide"
-                  >
-                    {currentSlide.title}
-                    {currentSlide.bibleCode ? ` · ${currentSlide.bibleCode}` : ""}
-                  </div>
-                )}
-                {currentSlide.kind === "bible" &&
-                  style.showBibleSectionTitle &&
-                  currentSlide.subtitle &&
-                  (style.showBibleSubtitleOnEverySlide ||
-                    currentSlide.isSectionStart !== false) && (
+            {panicMode === "normal" && currentSlide && (
+              currentSlide.kind === "cover" ? (
+                <div className="space-y-3 w-full">
+                  <h1 style={{ ...textStyle, color: style.accentColor }}>{currentSlide.title}</h1>
+                  {currentSlide.subtitle && (
+                    <p
+                      style={{
+                        color: style.textColor,
+                        fontSize: `${Math.max(12, computedFontSize * 0.45)}px`,
+                      }}
+                      className="opacity-85"
+                    >
+                      {currentSlide.subtitle}
+                    </p>
+                  )}
+                </div>
+              ) : currentSlide.kind === "end" ? (
+                <div style={{ ...textStyle, color: style.accentColor }} className="tracking-widest">
+                  {t("common.endMarker")}
+                </div>
+              ) : (
+                <div ref={contentBoxRef} className="w-full">
+                  {currentSlide.kind === "bible" && style.showBibleInlineTitle && currentSlide.title && (
                     <div
                       style={{
                         color: style.accentColor,
-                        fontSize: `${Math.max(11, computedFontSize * 0.44)}px`,
+                        fontSize: `${bibleInlineTitlePx}px`,
                       }}
-                      className="mb-2.5 font-semibold opacity-90 italic"
+                      className="mb-1.5 font-bold tracking-wide"
                     >
-                      {currentSlide.subtitle}
+                      {currentSlide.title}
+                      {currentSlide.bibleCode ? ` · ${currentSlide.bibleCode}` : ""}
                     </div>
                   )}
-                <div
-                  key={`${currentSlide.id}-${slideIndex}`}
-                  ref={textRef}
-                  style={textStyle}
-                  className={`projection-transition-${payload.slideTransition ?? "fade"}`}
-                >
-                  {renderAccentedText(displaySlideText, style.accentColor)}
+                  {currentSlide.kind === "bible" &&
+                    style.showBibleSectionTitle &&
+                    currentSlide.subtitle &&
+                    (style.showBibleSubtitleOnEverySlide ||
+                      currentSlide.isSectionStart !== false) && (
+                      <div
+                        style={{
+                          color: style.accentColor,
+                          fontSize: `${bibleSubtitlePx}px`,
+                        }}
+                        className="mb-2 font-semibold opacity-90 italic"
+                      >
+                        {currentSlide.subtitle}
+                      </div>
+                    )}
+                  <div
+                    key={`${currentSlide.id}-${slideIndex}`}
+                    ref={textRef}
+                    style={textStyle}
+                    className={`projection-transition-${payload.slideTransition ?? "fade"}`}
+                  >
+                    {renderAccentedText(displaySlideText, style.accentColor)}
+                  </div>
                 </div>
-              </div>
+              )
             )}
           </div>
 
-          {/* Footer Credits / Mandatory License */}
-          <div
-            className={`shrink-0 min-h-[1.2em] text-center ${
-              overlayLayout.footerInsetSides ? "px-[16%]" : ""
-            }`}
-          >
-            {shouldShowFooterCredits && (
-              <p
-                style={{
-                  color: style.textColor,
-                  fontSize: `${Math.max(9, computedFontSize * 0.28)}px`,
-                  lineHeight: 1.35,
-                }}
-                className="opacity-75 truncate py-[0.1em]"
-              >
-                {currentSlide.footerCredits}
-              </p>
-            )}
-          </div>
+          {/* Single Bottom Container (Left / Center / Right) */}
+          {hasBottomBar && (
+            <div
+              className={`shrink-0 w-full ${
+                barSlots.bottom.center && (hasBottomLeftContent || barSlots.bottom.right)
+                  ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4"
+                  : barSlots.bottom.center
+                    ? "flex items-center justify-center"
+                    : "flex items-center justify-between gap-4"
+              }`}
+            >
+              {(hasBottomLeftContent || barSlots.bottom.right || !barSlots.bottom.center) && (
+                <div className="flex items-center justify-start gap-3 min-w-0 shrink-0">
+                  {renderBottomSlot(barSlots.bottom.left)}
+                  {showAutoplayTimer && (
+                    <div
+                      style={{
+                        color: style.accentColor,
+                        fontSize: `${counterFontPx}px`,
+                        lineHeight: 1.25,
+                      }}
+                      className="opacity-85 font-semibold tabular-nums shrink-0 whitespace-nowrap"
+                    >
+                      {t("projectionCanvas.autoplayBadge", {
+                        seconds: payload.autoplayRemainingSeconds ?? 0,
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              {barSlots.bottom.center && (
+                <div className="flex items-center justify-center min-w-0 max-w-full overflow-hidden text-center">
+                  {renderBottomSlot(barSlots.bottom.center)}
+                </div>
+              )}
+              {(hasBottomLeftContent || barSlots.bottom.right || !barSlots.bottom.center) && (
+                <div className="flex items-center justify-end min-w-0 shrink-0">
+                  {renderBottomSlot(barSlots.bottom.right)}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Bottom-corner Slide / Page Counter (when positioned at bottom-left or bottom-right) */}
-      {showSlideCounter &&
-        (overlayLayout.slideCounterCorner === "bottom-left" ||
-          overlayLayout.slideCounterCorner === "bottom-right") && (
-          <div
-            style={{
-              color: style.textColor,
-              fontSize: `${Math.max(10, computedFontSize * 0.34)}px`,
-              bottom: overlayLayout.slideCounterLiftedForLowerThird ? "11%" : "4.2%",
-              left: overlayLayout.slideCounterCorner === "bottom-left" ? "5%" : "auto",
-              right: overlayLayout.slideCounterCorner === "bottom-right" ? "5%" : "auto",
-            }}
-            className="pointer-events-none absolute z-10 opacity-70 tabular-nums transition-[bottom] duration-200"
-          >
-            {slideCounterText}
-          </div>
-        )}
-
-      {/* Church Logo (Screensaver and optional Live Projection) + Screensaver Overlays */}
+      {/* Church Logo (Screensaver + Live Watermark) & Screensaver Overlays */}
       {(() => {
         const cd = payload.countdown;
         const cdRemaining =
@@ -1105,8 +1276,6 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         const isCountdownVisible = Boolean(cd?.active && !isCountdownHiddenOnFinish);
 
         const cornerBottomOffset = overlayLayout.logoLiftedForLowerThird ? "11%" : "3.5%";
-        const logoScale =
-          Math.max(40, Math.min(200, payload.screensaverLogo?.size ?? 100)) / 100;
 
         return (
           <>
@@ -1128,7 +1297,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                     }`}
                   />
                 )
-              ) : (
+              ) : overlayLayout.logoMode === "screensaver" ? (
                 <img
                   key={`${overlayLayout.logoPosition}-${overlayLayout.logoMode}`}
                   src={payload.screensaverLogo.dataUrl}
@@ -1165,15 +1334,13 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
                               left: "auto",
                               objectPosition: "bottom right",
                             }),
-                    height: `${Math.min(45, (overlayLayout.logoMode === "screensaver" ? 16 : 11) * logoScale).toFixed(1)}%`,
-                    maxWidth: `${Math.min(55, (overlayLayout.logoMode === "screensaver" ? 22 : 15) * logoScale).toFixed(1)}%`,
+                    height: `${Math.min(45, 16 * logoScale).toFixed(1)}%`,
+                    maxWidth: `${Math.min(55, 22 * logoScale).toFixed(1)}%`,
                     width: "auto",
                   }}
-                  className={`pointer-events-none absolute z-10 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] transition-[bottom] duration-200 projection-slide-fade ${
-                    overlayLayout.logoMode === "screensaver" ? "opacity-65" : "opacity-75"
-                  }`}
+                  className="pointer-events-none absolute z-10 object-contain opacity-65 drop-shadow-[0_4px_14px_rgba(0,0,0,0.5)] transition-[bottom] duration-200 projection-slide-fade"
                 />
-              )
+              ) : null
             )}
 
             {/* Floating Decorative Image (External Projector ONLY) */}
@@ -1459,15 +1626,37 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         );
       })()}
 
-      {/* Lower Third / Non-intrusive Announcement Banner */}
-      {panicMode !== "blackout" &&
-        payload.lowerThird?.active &&
-        payload.lowerThird.text.trim() && (
+      {/* Lower Third / Non-intrusive Announcement Banner (Permanent or Timed Push) */}
+      {hasLowerThird && payload.lowerThird && (() => {
+        const lt = payload.lowerThird;
+        const ltFontPx = Math.max(
+          12,
+          Math.round((lt.fontSize ?? 28) * (dims.width / 1280))
+        );
+        const pushProgressPct =
+          lt.expiresAtEpochMs && lt.totalDurationMs && lt.totalDurationMs > 0
+            ? Math.min(
+                100,
+                Math.max(0, ((lt.expiresAtEpochMs - countdownNow) / lt.totalDurationMs) * 100)
+              )
+            : null;
+        return (
           <div
-            className={`absolute inset-x-0 bottom-0 z-20 px-[4%] py-[2%] border-t border-white/15 flex items-center gap-3 projection-slide-fade ${
+            className={`absolute inset-x-0 bottom-0 z-20 px-[4%] py-[2%] border-t border-white/15 flex items-center gap-3 overflow-hidden projection-slide-fade ${
               style.backgroundType === "video" ? "bg-black/85" : "bg-black/80 backdrop-blur-md"
             }`}
           >
+            {pushProgressPct !== null && (
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-white/15">
+                <div
+                  className="h-full transition-[width] duration-200 ease-linear"
+                  style={{
+                    width: `${pushProgressPct}%`,
+                    backgroundColor: style.accentColor,
+                  }}
+                />
+              </div>
+            )}
             <span
               className="self-stretch w-1.5 rounded-full shrink-0"
               style={{ backgroundColor: style.accentColor }}
@@ -1475,19 +1664,49 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
             <p
               style={{
                 color: "#ffffff",
-                fontSize: `${Math.max(11, Math.round(28 * (dims.width / 1280)))}px`,
+                fontSize: `${ltFontPx}px`,
               }}
-              className="font-semibold leading-snug truncate"
+              className="font-semibold leading-snug line-clamp-2"
             >
-              {payload.lowerThird.text}
+              {lt.text}
             </p>
           </div>
-        )}
+        );
+      })()}
 
       {/* Local Video / YouTube Media Overlay */}
       {payload.mediaOverlay && panicMode === "normal" && (
         <MediaOverlayPlayer overlay={payload.mediaOverlay} visorTarget={visorTarget} />
       )}
+
+      {/* Optional Bottom Edge Slide Progress Bar (External Projector) */}
+      {visorTarget === "projector" &&
+        panicMode === "normal" &&
+        currentSlide &&
+        style.showSlideProgressBar &&
+        totalSlides > 0 &&
+        currentSlide.kind !== "note" && (() => {
+          const progressPct = Math.min(100, Math.max(0, ((slideIndex + 1) / totalSlides) * 100));
+          const barColors = resolveSlideProgressBarColors(style);
+          const barHeightPx = Math.max(3, Math.round(4 * scaleFactor));
+          return (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-30 overflow-hidden"
+              style={{
+                height: `${barHeightPx}px`,
+                backgroundColor: barColors.track,
+              }}
+            >
+              <div
+                className="h-full transition-[width] duration-300 ease-out"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundColor: barColors.fill,
+                }}
+              />
+            </div>
+          );
+        })()}
     </div>
   );
 };

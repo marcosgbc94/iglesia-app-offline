@@ -56,6 +56,8 @@ pub async fn import_bible_json(
     language_name: Option<String>,
     is_public_domain: bool,
     certification_accepted: bool,
+    color: Option<String>,
+    is_default: Option<bool>,
 ) -> AppResult<String> {
     state.with_admin(|conn, admin| {
         let imported_code = bible_service::import_bible_file_with_metadata(
@@ -68,8 +70,8 @@ pub async fn import_bible_json(
             is_public_domain,
             certification_accepted,
         )?;
+        let now = chrono::Utc::now().to_rfc3339();
         if let Some(lang) = language_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let now = chrono::Utc::now().to_rfc3339();
             conn.execute(
                 "INSERT OR IGNORE INTO idiomas (uuid, nombre, activo, actualizado_en) VALUES (?1, ?2, 1, ?3)",
                 rusqlite::params![uuid::Uuid::new_v4().to_string(), lang, &now],
@@ -79,6 +81,12 @@ pub async fn import_bible_json(
                 rusqlite::params![lang, &now, &imported_code],
             )?;
         }
+        let clean_color = bible_service::sanitize_bible_color(color.as_deref());
+        conn.execute(
+            "UPDATE biblias SET color = ?1, actualizado_en = ?2 WHERE codigo = ?3",
+            rusqlite::params![clean_color, &now, &imported_code],
+        )?;
+        bible_service::apply_bible_default(conn, &imported_code, is_default.unwrap_or(false))?;
         Ok(imported_code)
     })
 }
@@ -92,6 +100,8 @@ pub async fn update_bible(
     language_name: Option<String>,
     attribution: Option<String>,
     copyright_notice: Option<String>,
+    color: Option<String>,
+    is_default: Option<bool>,
     active_flag: bool,
 ) -> AppResult<BibleVersion> {
     state.with_admin(|conn, admin| {
@@ -104,6 +114,8 @@ pub async fn update_bible(
             language_name.as_deref(),
             attribution.as_deref(),
             copyright_notice.as_deref(),
+            color.as_deref(),
+            is_default.unwrap_or(false),
             active_flag,
         )
     })

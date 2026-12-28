@@ -5,6 +5,7 @@ import {
   Clock,
   Command,
   Flag,
+  HelpCircle,
   Keyboard,
   ListMusic,
   Megaphone,
@@ -21,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { searchFaqCatalog } from "@/lib/settingsFaqCatalog";
 import { useT } from "@/i18n";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
@@ -87,8 +89,16 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   onOpenShortcutsGuide,
 }) => {
   const { t, locale } = useT();
-  const { setActiveTab, setSelectedSongUuid, setSelectedAlertUuid, openBibleReading } =
-    useAppStore();
+  const {
+    activeUser,
+    setActiveTab,
+    setSelectedSongUuid,
+    setSelectedAlertUuid,
+    openBibleReading,
+    openSettingsSection,
+    openStylesFor,
+  } = useAppStore();
+  const isAdmin = activeUser?.role === "Administrator";
   const { togglePanicMode, projectSlides, clearMediaOverlay } = useProjectionStore();
 
   const [query, setQuery] = useState("");
@@ -363,6 +373,39 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
       }
     }
 
+    if (q) {
+      const faqMatches = searchFaqCatalog(query, t, {
+        isAdmin,
+        scope: "all",
+        limit: 6,
+      });
+      for (const match of faqMatches) {
+        const { entry } = match;
+        out.push({
+          id: `faq-${entry.id}`,
+          group: t("commandPalette.groupHelpFaq"),
+          title: match.title,
+          subtitle: match.description,
+          icon: <HelpCircle className="h-3.5 w-3.5 text-primary" />,
+          onSelect: () => {
+            onOpenChange(false);
+            if (entry.target.type === "settings") {
+              openSettingsSection(entry.target.section);
+            } else if (entry.target.type === "styles") {
+              openStylesFor(entry.target.module, entry.target.visorTarget);
+            } else if (entry.target.type === "tab") {
+              setActiveTab(entry.target.tab);
+            } else if (entry.target.type === "action") {
+              if (entry.target.action === "lower_third") onOpenLowerThird();
+              else if (entry.target.action === "stage_message") onOpenStageMessage();
+              else if (entry.target.action === "countdown") onOpenCountdown();
+              else if (entry.target.action === "shortcuts_guide") onOpenShortcutsGuide();
+            }
+          },
+        });
+      }
+    }
+
     return out;
   }, [
     query,
@@ -528,6 +571,29 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
   const lowerThird = useProjectionStore((s) => s.lowerThird);
   const setLowerThird = useProjectionStore((s) => s.setLowerThird);
   const [bannerText, setBannerText] = useState(lowerThird?.text ?? "");
+  const [fontSize, setFontSize] = useState<number>(lowerThird?.fontSize ?? 28);
+  const [mode, setMode] = useState<"permanent" | "timed">(
+    lowerThird?.expiresAtEpochMs ? "timed" : "permanent"
+  );
+  const [durationSec, setDurationSec] = useState<number>(() => {
+    if (lowerThird?.totalDurationMs && lowerThird.totalDurationMs > 0) {
+      return Math.max(3, Math.min(300, Math.round(lowerThird.totalDurationMs / 1000)));
+    }
+    return 10;
+  });
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!lowerThird?.active || !lowerThird.expiresAtEpochMs) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [lowerThird?.active, lowerThird?.expiresAtEpochMs]);
+
+  const remainingLiveSec =
+    lowerThird?.active && lowerThird.expiresAtEpochMs
+      ? Math.max(0, Math.ceil((lowerThird.expiresAtEpochMs - nowMs) / 1000))
+      : null;
 
   const lowerThirdPresets = [
     t("liveTools.ltPreset1"),
@@ -536,12 +602,41 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
     t("liveTools.ltPreset4"),
   ];
 
+  const handleFontSizeChange = (nextSize: number) => {
+    setFontSize(nextSize);
+    if (lowerThird?.active) {
+      setLowerThird({ ...lowerThird, fontSize: nextSize });
+    }
+  };
+
   const handleShowBanner = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = bannerText.trim();
     if (!clean) return;
-    setLowerThird({ text: clean, active: true });
-    notifySuccess(t("liveTools.ltShownTitle"), t("liveTools.ltShownDesc"));
+    const clampedSecs = Math.max(3, Math.min(300, Math.round(durationSec || 10)));
+    if (mode === "timed") {
+      const totalDurationMs = clampedSecs * 1000;
+      setLowerThird({
+        text: clean,
+        active: true,
+        fontSize,
+        expiresAtEpochMs: Date.now() + totalDurationMs,
+        totalDurationMs,
+      });
+      notifySuccess(
+        t("liveTools.ltShownTitle"),
+        t("liveTools.ltShownTimedDesc", { seconds: clampedSecs })
+      );
+    } else {
+      setLowerThird({
+        text: clean,
+        active: true,
+        fontSize,
+        expiresAtEpochMs: null,
+        totalDurationMs: null,
+      });
+      notifySuccess(t("liveTools.ltShownTitle"), t("liveTools.ltShownDesc"));
+    }
     onClose();
   };
 
@@ -553,14 +648,17 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
 
   return (
     <form onSubmit={handleShowBanner} className="space-y-3">
+      {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
             <Megaphone className="h-3.5 w-3.5 text-amber-500 shrink-0" />
             <span>{t("liveTools.ltTitle")}</span>
             {lowerThird?.active && (
-              <span className="rounded-full bg-amber-500/15 text-amber-500 px-1.5 py-0.5 text-[10px] font-semibold">
-                {t("header.liveBadge")}
+              <span className="rounded-full bg-amber-500/15 text-amber-500 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
+                {remainingLiveSec !== null
+                  ? `${t("header.liveBadge")} · ${remainingLiveSec}s`
+                  : t("header.liveBadge")}
               </span>
             )}
           </div>
@@ -578,10 +676,40 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
         </button>
       </div>
 
+      {/* Mode Switcher: Permanent vs Timed Push */}
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 border border-border/60">
+        <button
+          type="button"
+          onClick={() => setMode("permanent")}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-[11px] font-semibold transition-all ${
+            mode === "permanent"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Megaphone className="h-3 w-3" />
+          <span>{t("liveTools.ltModePermanent")}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("timed")}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2 text-[11px] font-semibold transition-all ${
+            mode === "timed"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Timer className="h-3 w-3" />
+          <span>{t("liveTools.ltModeTimed")}</span>
+        </button>
+      </div>
+
+      {/* Message Input */}
       <div className="space-y-1.5">
         <Label className="block text-[11px]">{t("liveTools.ltMessageLabel")}</Label>
         <Input
           autoFocus
+          maxLength={180}
           value={bannerText}
           onChange={(e) => setBannerText(e.target.value)}
           placeholder={t("liveTools.ltPlaceholder")}
@@ -589,8 +717,11 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
         />
       </div>
 
+      {/* Quick Presets */}
       <div className="space-y-1">
-        <span className="text-[10px] font-medium text-muted-foreground">{t("liveTools.ltQuickPresets")}</span>
+        <span className="text-[10px] font-medium text-muted-foreground">
+          {t("liveTools.ltQuickPresets")}
+        </span>
         <div className="flex flex-wrap gap-1">
           {lowerThirdPresets.map((preset) => (
             <button
@@ -605,6 +736,65 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
         </div>
       </div>
 
+      {/* Text Size Control */}
+      <div className="rounded-xl border border-border/70 bg-muted/25 px-3 py-2 space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-medium text-foreground/90">{t("liveTools.ltFontSizeLabel")}</span>
+          <span className="font-mono text-primary font-semibold tabular-nums">{fontSize}px</span>
+        </div>
+        <Slider
+          min={20}
+          max={64}
+          step={2}
+          value={[fontSize]}
+          onValueChange={([val]) => handleFontSizeChange(val)}
+        />
+      </div>
+
+      {/* Timed Push Duration Selector */}
+      {mode === "timed" && (
+        <div className="rounded-xl border border-primary/25 bg-primary/[0.06] px-3 py-2 space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-medium flex items-center gap-1.5">
+              <Clock className="h-3 w-3 text-primary" />
+              {t("liveTools.ltDurationLabel")}
+            </span>
+            <div className="inline-flex items-center gap-1">
+              <input
+                type="number"
+                min={3}
+                max={300}
+                aria-label={t("liveTools.ltCustomSecondsAria")}
+                value={durationSec}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n)) setDurationSec(Math.max(1, Math.min(300, Math.round(n))));
+                }}
+                className="w-12 h-6 rounded-md border border-input bg-background px-1.5 text-right text-[11px] font-mono tabular-nums outline-none focus:ring-1 focus:ring-ring"
+              />
+              <span className="text-[10.5px] text-muted-foreground font-mono">s</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 flex-wrap">
+            {[5, 10, 15, 30, 60].map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => setDurationSec(sec)}
+                className={`flex-1 min-w-[38px] rounded-lg py-1 text-[10.5px] font-mono font-semibold transition-colors ${
+                  durationSec === sec
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-background/80 border border-border/70 text-muted-foreground hover:text-foreground hover:bg-accent"
+                }`}
+              >
+                {sec}s
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Footer Actions */}
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {lowerThird?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleHideBanner}>
@@ -612,8 +802,10 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
           </Button>
         )}
         <Button type="submit" size="sm" disabled={!bannerText.trim()}>
-          <Play className="h-3 w-3" />
-          {t("liveTools.ltShow")}
+          {mode === "timed" ? <Timer className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+          {mode === "timed"
+            ? t("liveTools.ltShowTimed", { seconds: Math.max(3, Math.min(300, Math.round(durationSec || 10))) })
+            : t("liveTools.ltShow")}
         </Button>
       </div>
     </form>

@@ -144,10 +144,10 @@ export function paginateLongText(text: string, maxCharsPerPage: number): string[
  * Used identically on Operator preview and External Projector so page splits match 1:1.
  */
 export function estimatePageCharCapacity(fontSizePx: number): number {
-  const clamped = Math.max(24, Math.min(96, fontSizePx));
+  const clamped = Math.max(24, Math.min(160, fontSizePx));
   // Larger font -> fewer characters fit per slide
   const ratio = 46 / clamped;
-  return Math.max(70, Math.round(240 * ratio * ratio));
+  return Math.max(40, Math.round(240 * ratio * ratio));
 }
 
 /**
@@ -165,7 +165,7 @@ export function buildBibleVerseSlides(
 ): PresentationSlide[] {
   const reference = `${verse.bookName} ${verse.chapter}:${verse.verse}`;
   const footer = [bibleName, attribution, copyrightNotice].filter(Boolean).join(" • ");
-  const licenseRequired = !isPublicDomain || Boolean(copyrightNotice);
+  const licenseRequired = !isPublicDomain;
 
   if (overflowMode === "scroll_sync") {
     return [
@@ -369,8 +369,8 @@ export function computeAutoFitFontSize(
   if (cached !== undefined) return cached;
 
   const lines = clean.split("\n");
-  const usableW = containerWidth * 0.86;
-  const usableH = containerHeight * 0.72;
+  const usableW = containerWidth * 0.92;
+  const usableH = containerHeight * 0.80;
 
   let lo = minSize;
   let hi = maxSize;

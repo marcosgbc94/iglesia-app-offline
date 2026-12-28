@@ -351,6 +351,125 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         [],
         |row| row.get(0),
     )?;
+    let total_views: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(vistas), 0) FROM canciones WHERE vigencia = 1 AND borrador = 0 AND visible = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let total_slides: i64 = conn.query_row(
+        r#"
+        SELECT COUNT(d.uuid)
+        FROM cancion_diapositivas d
+        INNER JOIN canciones c ON c.uuid = d.cancion_uuid
+        WHERE c.vigencia = 1 AND c.borrador = 0 AND c.visible = 1
+        "#,
+        [],
+        |row| row.get(0),
+    )?;
+    let songs_with_chords: i64 = conn.query_row(
+        r#"
+        SELECT COUNT(DISTINCT d.cancion_uuid)
+        FROM cancion_diapositivas d
+        INNER JOIN canciones c ON c.uuid = d.cancion_uuid
+        WHERE c.vigencia = 1 AND c.borrador = 0 AND c.visible = 1 AND d.tiene_acordes = 1
+        "#,
+        [],
+        |row| row.get(0),
+    )?;
+    let songs_with_media: i64 = conn.query_row(
+        r#"
+        SELECT COUNT(DISTINCT c.uuid)
+        FROM canciones c
+        LEFT JOIN cancion_medios_locales m ON m.cancion_uuid = c.uuid
+        WHERE c.vigencia = 1 AND c.borrador = 0 AND c.visible = 1
+          AND (m.id IS NOT NULL OR (c.video_url IS NOT NULL AND TRIM(c.video_url) != ''))
+        "#,
+        [],
+        |row| row.get(0),
+    )?;
+    let mix_songs: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM canciones WHERE vigencia = 1 AND borrador = 0 AND visible = 1 AND es_mix = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let note_songs: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM canciones WHERE vigencia = 1 AND borrador = 0 AND visible = 1 AND es_nota = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let total_bibles: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM biblias WHERE activa = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let public_domain_bibles: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM biblias WHERE activa = 1 AND es_dominio_publico = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let licensed_bibles = (total_bibles - public_domain_bibles).max(0);
+    let total_bible_favorites: i64 = conn
+        .query_row("SELECT COUNT(1) FROM biblia_favoritos", [], |row| row.get(0))
+        .unwrap_or(0);
+    let total_song_favorites: i64 = conn
+        .query_row("SELECT COUNT(1) FROM cancion_favoritos", [], |row| row.get(0))
+        .unwrap_or(0);
+    let total_alerts: i64 = conn
+        .query_row("SELECT COUNT(1) FROM alertas", [], |row| row.get(0))
+        .unwrap_or(0);
+    let total_custom_styles: i64 = conn
+        .query_row("SELECT COUNT(1) FROM estilos_proyector", [], |row| row.get(0))
+        .unwrap_or(0);
+    let total_languages: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM idiomas WHERE vigencia = 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let total_genres: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM generos_musicales WHERE vigencia = 1",
+        [],
+        |row| row.get(0),
+    )?;
+
+    let mut lang_stmt = conn.prepare(
+        r#"
+        SELECT COALESCE(i.nombre, 'Sin idioma') AS label, COUNT(c.uuid) AS cnt
+        FROM canciones c
+        LEFT JOIN idiomas i ON i.uuid = c.idioma_uuid
+        WHERE c.vigencia = 1 AND c.borrador = 0 AND c.visible = 1
+        GROUP BY label
+        ORDER BY cnt DESC
+        LIMIT 8
+        "#,
+    )?;
+    let distribution_by_language = lang_stmt
+        .query_map([], |row| {
+            Ok(StatBucket {
+                label: row.get(0)?,
+                count: row.get(1)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut genre_stmt = conn.prepare(
+        r#"
+        SELECT g.nombre AS label, COUNT(c.uuid) AS cnt
+        FROM canciones c
+        INNER JOIN generos_musicales g ON g.uuid = c.genero_musical_uuid
+        WHERE c.vigencia = 1 AND c.borrador = 0 AND c.visible = 1
+        GROUP BY g.nombre
+        ORDER BY cnt DESC
+        LIMIT 8
+        "#,
+    )?;
+    let distribution_by_genre = genre_stmt
+        .query_map([], |row| {
+            Ok(StatBucket {
+                label: row.get(0)?,
+                count: row.get(1)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
 
     let mut type_stmt = conn.prepare(
         r#"
@@ -482,7 +601,24 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         total_song_types,
         total_authors,
         total_tags,
+        total_views,
+        total_slides,
+        songs_with_chords,
+        songs_with_media,
+        mix_songs,
+        note_songs,
+        total_bibles,
+        public_domain_bibles,
+        licensed_bibles,
+        total_bible_favorites,
+        total_song_favorites,
+        total_alerts,
+        total_custom_styles,
+        total_languages,
+        total_genres,
         distribution_by_type,
+        distribution_by_language,
+        distribution_by_genre,
         top_songs,
         top_tones,
         recent_songs,

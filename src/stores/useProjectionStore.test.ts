@@ -56,6 +56,17 @@ describe("useProjectionStore", () => {
 
     useProjectionStore.getState().clearScreen();
     expect(useProjectionStore.getState().panicMode).toBe("screensaver");
+    expect(useProjectionStore.getState().source).toBe("none");
+    expect(useProjectionStore.getState().slides).toHaveLength(0);
+    expect(useProjectionStore.getState().songTitle).toBeNull();
+
+    // Toggling blackout/clear_text after clearScreen must never resurrect the closed song
+    useProjectionStore.getState().togglePanicMode("blackout");
+    expect(useProjectionStore.getState().panicMode).toBe("blackout");
+    expect(useProjectionStore.getState().slides).toHaveLength(0);
+    useProjectionStore.getState().togglePanicMode("blackout");
+    expect(useProjectionStore.getState().panicMode).toBe("screensaver");
+    expect(useProjectionStore.getState().source).toBe("none");
   });
 
   it("manages temporary quick queue without duplicates", () => {

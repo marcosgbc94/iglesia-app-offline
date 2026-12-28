@@ -32,8 +32,12 @@ export const ProjectorWindow: React.FC = () => {
       if (next.locale) {
         setLocaleFromSync(next.locale, next.customLocaleTree);
       }
-      setPayload(next);
-      setScrollRatio(0);
+      setPayload((prev) => {
+        if (prev.currentSlide?.id !== next.currentSlide?.id || prev.slideIndex !== next.slideIndex) {
+          setScrollRatio(0);
+        }
+        return next;
+      });
     }).then((fn) => {
       unlistenState = fn;
       // Immediately ask the Operator window for the current live state

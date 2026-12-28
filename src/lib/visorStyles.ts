@@ -46,6 +46,8 @@ export interface VisorStyleConfig {
   splitLongSlides: boolean;
   showSectionHeader: boolean;
   showSlideCounter: boolean;
+  showSlideProgressBar: boolean;
+  showAutoplayCountdown: boolean;
   showCredits: boolean;
   showBibleReference: boolean;
   showBibleInlineTitle: boolean;
@@ -788,6 +790,57 @@ export function resolveMediaAssetUrl(path: string | null | undefined): string | 
   }
 }
 
+export function getHexLuminance(hex: string): number {
+  const clean = (hex || "").trim().replace(/^#/, "");
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (clean.length === 3) {
+    r = parseInt(clean[0] + clean[0], 16);
+    g = parseInt(clean[1] + clean[1], 16);
+    b = parseInt(clean[2] + clean[2], 16);
+  } else if (clean.length === 6) {
+    r = parseInt(clean.slice(0, 2), 16);
+    g = parseInt(clean.slice(2, 4), 16);
+    b = parseInt(clean.slice(4, 6), 16);
+  } else {
+    return 0;
+  }
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return 0;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+
+export function resolveSlideProgressBarColors(
+  style: Pick<
+    VisorStyleConfig,
+    "backgroundType" | "backgroundColor" | "gradientEndColor" | "textColor"
+  >
+): { isLightBackground: boolean; fill: string; track: string } {
+  let isLightBackground = false;
+  if (style.backgroundType === "solid") {
+    isLightBackground = getHexLuminance(style.backgroundColor) > 0.6;
+  } else if (style.backgroundType === "gradient") {
+    const avg =
+      (getHexLuminance(style.backgroundColor) + getHexLuminance(style.gradientEndColor)) / 2;
+    isLightBackground = avg > 0.6;
+  } else {
+    // For image/video backgrounds, infer light vs dark from configured text color
+    isLightBackground = getHexLuminance(style.textColor) < 0.45;
+  }
+
+  return isLightBackground
+    ? {
+        isLightBackground: true,
+        fill: "rgba(0, 0, 0, 0.85)",
+        track: "rgba(0, 0, 0, 0.14)",
+      }
+    : {
+        isLightBackground: false,
+        fill: "rgba(255, 255, 255, 0.9)",
+        track: "rgba(255, 255, 255, 0.18)",
+      };
+}
+
 export function resolveProjectionFontClass(fontFamily: string): string {
   switch (fontFamily) {
     case "Montserrat":
@@ -898,6 +951,8 @@ const BASE_DEFAULTS: VisorStyleConfig = {
   splitLongSlides: false,
   showSectionHeader: false,
   showSlideCounter: false,
+  showSlideProgressBar: false,
+  showAutoplayCountdown: false,
   showCredits: false,
   showBibleReference: false,
   showBibleInlineTitle: false,
@@ -1404,6 +1459,14 @@ function sanitizeVisorStyleConfig(
     splitLongSlides: sanitizeBoolean(candidate.splitLongSlides, base.splitLongSlides),
     showSectionHeader: sanitizeBoolean(candidate.showSectionHeader, base.showSectionHeader),
     showSlideCounter: sanitizeBoolean(candidate.showSlideCounter, base.showSlideCounter),
+    showSlideProgressBar: sanitizeBoolean(
+      candidate.showSlideProgressBar,
+      base.showSlideProgressBar
+    ),
+    showAutoplayCountdown: sanitizeBoolean(
+      candidate.showAutoplayCountdown,
+      base.showAutoplayCountdown
+    ),
     showCredits: sanitizeBoolean(candidate.showCredits, base.showCredits),
     showBibleReference: sanitizeBoolean(candidate.showBibleReference, base.showBibleReference),
     showBibleInlineTitle: sanitizeBoolean(

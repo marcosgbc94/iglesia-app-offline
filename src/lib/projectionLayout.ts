@@ -119,3 +119,72 @@ export function resolveExternalOverlayLayout(params: {
     footerInsetSides,
   };
 }
+
+export type TopSlotItem = "logo" | "counter" | "header" | null;
+export type BottomSlotItem = "logo" | "counter" | "credits" | null;
+
+export interface ExternalBarSlots {
+  top: {
+    left: TopSlotItem;
+    center: TopSlotItem;
+    right: TopSlotItem;
+  };
+  bottom: {
+    left: BottomSlotItem;
+    center: BottomSlotItem;
+    right: BottomSlotItem;
+  };
+  hasTopBar: boolean;
+  hasBottomBar: boolean;
+}
+
+/**
+ * Distributes live projection chrome (corner church logo, slide counter, header,
+ * and footer credits) across a single 3-slot top container (left/center/right)
+ * and a single 3-slot bottom container (left/center/right) so the central stage
+ * gets maximum screen area with zero overlap.
+ */
+export function resolveExternalBarSlots(params: {
+  liveLogoCorner: CornerPosition | null;
+  slideCounterCorner: CornerPosition | null;
+  hasHeader: boolean;
+  hasCredits: boolean;
+}): ExternalBarSlots {
+  const { liveLogoCorner, slideCounterCorner, hasHeader, hasCredits } = params;
+
+  const top: ExternalBarSlots["top"] = { left: null, center: null, right: null };
+  const bottom: ExternalBarSlots["bottom"] = { left: null, center: null, right: null };
+
+  // 1. Place corner-pinned live logo
+  if (liveLogoCorner === "top-left") top.left = "logo";
+  else if (liveLogoCorner === "top-right") top.right = "logo";
+  else if (liveLogoCorner === "bottom-left") bottom.left = "logo";
+  else if (liveLogoCorner === "bottom-right") bottom.right = "logo";
+
+  // 2. Place corner-pinned slide counter (never overwrites logo)
+  if (slideCounterCorner === "top-left" && top.left === null) top.left = "counter";
+  else if (slideCounterCorner === "top-right" && top.right === null) top.right = "counter";
+  else if (slideCounterCorner === "bottom-left" && bottom.left === null) bottom.left = "counter";
+  else if (slideCounterCorner === "bottom-right" && bottom.right === null) bottom.right = "counter";
+
+  // 3. Place top header in the most balanced available top slot
+  if (hasHeader) {
+    if (top.left === null && top.right !== null) {
+      top.left = "header";
+    } else {
+      top.center = "header";
+    }
+  }
+
+  // 4. Place footer credits in the center bottom slot
+  if (hasCredits) {
+    bottom.center = "credits";
+  }
+
+  return {
+    top,
+    bottom,
+    hasTopBar: Boolean(top.left || top.center || top.right),
+    hasBottomBar: Boolean(bottom.left || bottom.center || bottom.right),
+  };
+}

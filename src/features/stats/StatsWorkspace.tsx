@@ -1,30 +1,40 @@
 import React, { useEffect, useState } from "react";
 import {
   BarChart3,
+  Bell,
   BookOpen,
   CalendarDays,
   Clock,
   Download,
+  Eye,
   EyeOff,
+  FileDown,
   FileEdit,
   FileSpreadsheet,
+  FileText,
+  Film,
+  Globe,
   HardDrive,
   Layers,
   ListMusic,
   Loader2,
   Mic2,
   Music,
+  Palette,
   PieChart,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
+  Star,
   Tags,
   Trash2,
   TrendingUp,
   Users,
 } from "lucide-react";
 import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
+import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
+import { buildDailyActivityPdfBytes } from "@/lib/pdfReport";
 import { toIntlLocale, useT } from "@/i18n";
 import { formatBytes } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
@@ -34,7 +44,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { StatCard } from "@/components/ui/stat-card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -117,6 +126,7 @@ export const StatsWorkspace: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [dayDetail, setDayDetail] = useState<DailyActivityDetailData | null>(null);
   const [loadingDayDetail, setLoadingDayDetail] = useState(false);
+  const [exportingDayPdf, setExportingDayPdf] = useState(false);
 
   // CCLI License Report modal (Admin only)
   const [ccliOpen, setCcliOpen] = useState(false);
@@ -291,6 +301,68 @@ export const StatsWorkspace: React.FC = () => {
     setActiveTab("hymnal");
   };
 
+  const handleExportDailyPdf = async () => {
+    if (!selectedDay || !dayDetail) return;
+    setExportingDayPdf(true);
+    try {
+      const formattedDate = formatDateByLocale(selectedDay, locale, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
+      const outPath = await saveFileDialog({
+        defaultPath: `actividad-${selectedDay}.pdf`,
+        filters: [{ name: t("statsExtra.exportDayPdfFilter"), extensions: ["pdf"] }],
+      });
+      if (typeof outPath !== "string" || !outPath) return;
+
+      const totalVerses = dayDetail.chapters.reduce((acc, ch) => acc + ch.count, 0);
+      const bytes = buildDailyActivityPdfBytes({
+        title: t("statsExtra.dayDetailTitle", { date: formattedDate }),
+        subtitle: dailyActivity
+          ? t("statsExtra.dayDetailDescUser", { name: dailyActivity.userDisplayName })
+          : t("statsExtra.dayDetailDescFallback"),
+        generatedLabel: t("statsExtra.exportDayPdfGenerated", {
+          date: new Date().toLocaleDateString(toIntlLocale(locale), {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }),
+        }),
+        summarySongsLabel: t("statsExtra.exportDayPdfSummarySongs"),
+        summarySongsCount: dayDetail.songs.length,
+        summaryChaptersLabel: t("statsExtra.exportDayPdfSummaryChapters"),
+        summaryChaptersCount: dayDetail.chapters.length,
+        summaryVersesLabel: t("statsExtra.exportDayPdfSummaryVerses"),
+        summaryVersesCount: totalVerses,
+        songsSectionTitle: t("statsExtra.daySongsOpened"),
+        songsEmptyText: t("statsExtra.daySongsEmpty"),
+        chaptersSectionTitle: t("statsExtra.dayChaptersOpened"),
+        chaptersEmptyText: t("statsExtra.dayChaptersEmpty"),
+        pageLabel: (page, total) => t("statsExtra.exportDayPdfPage", { page, total }),
+        songs: dayDetail.songs.map((s) => ({
+          label: s.label,
+          countLabel: s.count > 1 ? `${s.count}x` : "1x",
+        })),
+        chapters: dayDetail.chapters.map((ch) => ({
+          label: ch.label,
+          extra: ch.extra,
+          countLabel: t("statsExtra.dayChapterVersesShort", { count: ch.count }),
+        })),
+      });
+
+      await writeFile(outPath, bytes);
+      notifySuccess(
+        t("statsExtra.exportDayPdfSuccessTitle"),
+        t("statsExtra.exportDayPdfSuccessDesc", { date: formattedDate })
+      );
+    } catch (err) {
+      showErrorDialog(t("statsExtra.exportDayPdfError"), err);
+    } finally {
+      setExportingDayPdf(false);
+    }
+  };
+
   if (loading && !stats) {
     return (
       <PageContainer>
@@ -345,97 +417,246 @@ export const StatsWorkspace: React.FC = () => {
         }
       />
 
-      {/* Primary KPI Row (4 cards including Song Types) */}
-      <section className="grid grid-cols-4 gap-4">
-        <StatCard
-          label={t("statsExtra.kpiPublishedSongs")}
-          value={stats.totalSongs}
-          subtitle={t("statsExtra.kpiPublishedSongsSub")}
-          icon={<Music className="h-5 w-5" />}
-          accentClass="bg-primary/20 text-primary ring-1 ring-primary/25"
-          gradientClass="border-primary/25 bg-gradient-to-br from-primary/18 via-card to-card"
-          glowClass="bg-primary/15"
-        />
-        <StatCard
-          label={t("statsExtra.kpiSongTypes")}
-          value={stats.totalSongTypes}
-          subtitle={t("statsExtra.kpiSongTypesSub")}
-          icon={<Layers className="h-5 w-5" />}
-          accentClass="bg-violet-500/20 text-violet-500 ring-1 ring-violet-500/25"
-          gradientClass="border-violet-500/25 bg-gradient-to-br from-violet-500/18 via-card to-card"
-          glowClass="bg-violet-500/15"
-        />
-        <StatCard
-          label={t("statsExtra.kpiAuthors")}
-          value={stats.totalAuthors}
-          subtitle={t("statsExtra.kpiAuthorsSub")}
-          icon={<Mic2 className="h-5 w-5" />}
-          accentClass="bg-emerald-500/20 text-emerald-500 ring-1 ring-emerald-500/25"
-          gradientClass="border-emerald-500/25 bg-gradient-to-br from-emerald-500/18 via-card to-card"
-          glowClass="bg-emerald-500/15"
-        />
-        <StatCard
-          label={t("statsExtra.kpiTags")}
-          value={stats.totalTags}
-          subtitle={t("statsExtra.kpiTagsSub")}
-          icon={<Tags className="h-5 w-5" />}
-          accentClass="bg-amber-500/20 text-amber-500 ring-1 ring-amber-500/25"
-          gradientClass="border-amber-500/25 bg-gradient-to-br from-amber-500/18 via-card to-card"
-          glowClass="bg-amber-500/15"
-        />
-      </section>
-
-      {/* Extended Management KPIs (Editor / Administrator only) */}
-      {isElevated && (
-        <section className="grid grid-cols-6 gap-3">
-          <div className="card-gradient rounded-xl border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("statsExtra.kpiDrafts")}</div>
-              <div className="text-base font-bold tabular-nums">{stats.draftSongs}</div>
-            </div>
-            <FileEdit className="h-4 w-4 text-amber-500/80" />
+      {/* Windows 10 Metro / Bento Live-Tile Mosaic */}
+      <section className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 auto-rows-[98px] gap-3">
+        {/* LARGE HERO TILE (2x2): Published Songs + Total Projections & Slides */}
+        <div className="relative overflow-hidden col-span-2 row-span-2 rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/25 via-primary/10 to-card p-5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Music className="pointer-events-none absolute -right-4 -bottom-4 h-32 w-32 text-primary opacity-[0.11]" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+              {t("statsExtra.kpiPublishedSongs")}
+            </span>
+            <span className="h-8 w-8 rounded-xl bg-primary/20 text-primary ring-1 ring-primary/30 flex items-center justify-center shrink-0">
+              <Music className="h-4 w-4" />
+            </span>
           </div>
-          <div className="card-gradient rounded-xl border border-border/80 bg-gradient-to-br from-muted/60 via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("statsExtra.kpiHidden")}</div>
-              <div className="text-base font-bold tabular-nums">{stats.hiddenSongs}</div>
+          <div className="relative z-10 my-auto">
+            <div className="text-5xl font-black tracking-tight tabular-nums leading-none">
+              {stats.totalSongs}
             </div>
-            <EyeOff className="h-4 w-4 text-muted-foreground" />
-          </div>
-          <div className="card-gradient rounded-xl border border-destructive/20 bg-gradient-to-br from-destructive/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("statsExtra.kpiTrash")}</div>
-              <div className="text-base font-bold tabular-nums">{stats.deletedSongs}</div>
+            <div className="text-xs text-muted-foreground mt-1.5">
+              {t("statsExtra.kpiPublishedSongsSub")}
             </div>
-            <Trash2 className="h-4 w-4 text-destructive/80" />
           </div>
-          <div className="card-gradient rounded-xl border border-primary/20 bg-gradient-to-br from-primary/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("statsExtra.kpiSetlists")}</div>
-              <div className="text-base font-bold tabular-nums">{stats.totalSetlists}</div>
-            </div>
-            <ListMusic className="h-4 w-4 text-primary/80" />
-          </div>
-          <div className="card-gradient rounded-xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
-            <div>
-              <div className="text-[11px] text-muted-foreground">{t("statsExtra.kpiProfiles")}</div>
-              <div className="text-base font-bold tabular-nums">{stats.totalUsers}</div>
-            </div>
-            <Users className="h-4 w-4 text-emerald-500/80" />
-          </div>
-          <div className="card-gradient rounded-xl border border-sky-500/20 bg-gradient-to-br from-sky-500/[0.11] via-card to-card px-3.5 py-2.5 shadow-sm flex items-center justify-between">
+          <div className="relative z-10 grid grid-cols-2 gap-2 pt-2.5 border-t border-primary/15">
             <div className="min-w-0">
-              <div className="text-[11px] text-muted-foreground truncate">
-                {t("statsExtra.kpiMedia")}
+              <div className="text-[10px] uppercase tracking-wide text-muted-foreground truncate flex items-center gap-1">
+                <Eye className="h-3 w-3 text-primary shrink-0" />
+                {t("statsExtra.kpiTotalViews")}
               </div>
-              <div className="text-base font-bold tabular-nums truncate">
+              <div className="text-sm font-bold tabular-nums">{stats.totalViews}</div>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase tracking-wide text-muted-foreground truncate flex items-center gap-1">
+                <Layers className="h-3 w-3 text-indigo-400 shrink-0" />
+                {t("statsExtra.kpiTotalSlides")}
+              </div>
+              <div className="text-sm font-bold tabular-nums">{stats.totalSlides}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* WIDE TILE (2x1): Active Bibles */}
+        <div className="relative overflow-hidden col-span-2 row-span-1 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/20 via-cyan-500/10 to-card p-4 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <BookOpen className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 text-cyan-500 opacity-[0.13]" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 truncate">
+              {t("statsExtra.kpiBibles")}
+            </span>
+            <span className="rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 px-2 py-0.5 text-[10px] font-semibold tabular-nums shrink-0">
+              {t("statsExtra.kpiBiblesSub", {
+                pd: stats.publicDomainBibles,
+                lic: stats.licensedBibles,
+              })}
+            </span>
+          </div>
+          <div className="relative z-10 text-3xl font-black tabular-nums leading-none">
+            {stats.totalBibles}
+          </div>
+        </div>
+
+        {/* SQUARE TILE (1x1): Song Types */}
+        <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/20 via-violet-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Layers className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-violet-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 truncate">
+            {t("statsExtra.kpiSongTypes")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.totalSongTypes}
+          </div>
+        </div>
+
+        {/* SQUARE TILE (1x1): Authors */}
+        <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/20 via-emerald-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Mic2 className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-emerald-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 truncate">
+            {t("statsExtra.kpiAuthors")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.totalAuthors}
+          </div>
+        </div>
+
+        {/* SQUARE TILE (1x1): With Chords */}
+        <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-teal-500/25 bg-gradient-to-br from-teal-500/20 via-teal-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Music className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-teal-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 truncate">
+            {t("statsExtra.kpiWithChords")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.songsWithChords}
+          </div>
+        </div>
+
+        {/* SQUARE TILE (1x1): With Audio/Video */}
+        <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/20 via-sky-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Film className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-sky-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 truncate">
+            {t("statsExtra.kpiWithMedia")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.songsWithMedia}
+          </div>
+        </div>
+
+        {/* SQUARE TILE (1x1): Tags */}
+        <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/20 via-amber-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Tags className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-amber-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 truncate">
+            {t("statsExtra.kpiTags")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.totalTags}
+          </div>
+        </div>
+
+        {/* SQUARE TILE (1x1): Alerts */}
+        <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-orange-500/25 bg-gradient-to-br from-orange-500/20 via-orange-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Bell className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-orange-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 truncate">
+            {t("statsExtra.kpiAlerts")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.totalAlerts}
+          </div>
+        </div>
+
+        {/* ROW 3: Wide Mix/Notes + Favorites, Custom Themes, Languages/Genres, Media/Setlists */}
+        <div className="relative overflow-hidden col-span-2 row-span-1 rounded-2xl border border-yellow-500/25 bg-gradient-to-br from-yellow-500/18 via-amber-500/8 to-card p-4 shadow-sm grid grid-cols-2 gap-3 items-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Star className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 text-yellow-500 opacity-[0.12]" />
+          <div className="relative z-10 min-w-0">
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-yellow-600 dark:text-yellow-400 truncate flex items-center gap-1">
+              <Star className="h-3 w-3 shrink-0" />
+              {t("statsExtra.kpiFavorites")}
+            </div>
+            <div className="text-2xl font-black tabular-nums mt-1 leading-none">
+              {stats.totalSongFavorites + stats.totalBibleFavorites}
+            </div>
+          </div>
+          <div className="relative z-10 min-w-0 border-l border-border/60 pl-3">
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 truncate flex items-center gap-1">
+              <FileText className="h-3 w-3 shrink-0" />
+              {t("statsExtra.kpiMixNotes")}
+            </div>
+            <div className="text-2xl font-black tabular-nums mt-1 leading-none">
+              {stats.mixSongs} / {stats.noteSongs}
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`relative overflow-hidden ${
+            isElevated ? "col-span-1" : "col-span-2"
+          } row-span-1 rounded-2xl border border-fuchsia-500/25 bg-gradient-to-br from-fuchsia-500/20 via-fuchsia-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md`}
+        >
+          <Palette className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-fuchsia-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-fuchsia-600 dark:text-fuchsia-400 truncate">
+            {t("statsExtra.kpiCustomStyles")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.totalCustomStyles}
+          </div>
+        </div>
+
+        <div
+          className={`relative overflow-hidden ${
+            isElevated ? "col-span-1" : "col-span-2"
+          } row-span-1 rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/20 via-indigo-500/10 to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md`}
+        >
+          <Globe className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-16 w-16 text-indigo-500 opacity-[0.13]" />
+          <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 truncate">
+            {t("statsExtra.kpiLangGenres")}
+          </span>
+          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+            {stats.totalLanguages} / {stats.totalGenres}
+          </div>
+        </div>
+
+        {isElevated && (
+          <>
+            <div className="relative overflow-hidden col-span-2 row-span-1 rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/20 via-blue-500/10 to-card p-4 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <HardDrive className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 text-sky-500 opacity-[0.13]" />
+              <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 truncate">
+                {t("statsExtra.kpiMedia")}
+              </span>
+              <div className="relative z-10 text-2xl font-black tabular-nums leading-none truncate">
                 {formatBytes(stats.totalLocalMediaBytes ?? 0)}
               </div>
             </div>
-            <HardDrive className="h-4 w-4 text-sky-500/80 shrink-0" />
-          </div>
-        </section>
-      )}
+
+            {/* ROW 4 (Editor / Admin): Wide Setlists + Drafts, Hidden, Trash, Profiles */}
+            <div className="relative overflow-hidden col-span-2 row-span-1 rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/18 via-indigo-500/8 to-card p-4 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <ListMusic className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 text-primary opacity-[0.13]" />
+              <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-primary truncate">
+                {t("statsExtra.kpiSetlists")}
+              </span>
+              <div className="relative z-10 text-3xl font-black tabular-nums leading-none">
+                {stats.totalSetlists}
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/16 via-card to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <FileEdit className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-14 w-14 text-amber-500 opacity-[0.13]" />
+              <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 truncate">
+                {t("statsExtra.kpiDrafts")}
+              </span>
+              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+                {stats.draftSongs}
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-border/80 bg-gradient-to-br from-muted/70 via-card to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <EyeOff className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-14 w-14 text-muted-foreground opacity-[0.15]" />
+              <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground truncate">
+                {t("statsExtra.kpiHidden")}
+              </span>
+              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+                {stats.hiddenSongs}
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-destructive/25 bg-gradient-to-br from-destructive/16 via-card to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <Trash2 className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-14 w-14 text-destructive opacity-[0.13]" />
+              <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-destructive truncate">
+                {t("statsExtra.kpiTrash")}
+              </span>
+              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+                {stats.deletedSongs}
+              </div>
+            </div>
+
+            <div className="relative overflow-hidden col-span-1 row-span-1 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/16 via-card to-card p-3.5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <Users className="pointer-events-none absolute -right-2.5 -bottom-2.5 h-14 w-14 text-emerald-500 opacity-[0.13]" />
+              <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 truncate">
+                {t("statsExtra.kpiProfiles")}
+              </span>
+              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
+                {stats.totalUsers}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
 
       {/* Charts Row: Donut Chart (Types) + Horizontal Bar Chart (Tones) */}
       <section className="grid grid-cols-2 gap-5">
@@ -488,6 +709,62 @@ export const StatsWorkspace: React.FC = () => {
               />
             ) : (
               <HorizontalBarChart data={stats.topTones} />
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Charts Row 2: Languages Donut + Music Genres Horizontal Bar */}
+      <section className="grid grid-cols-2 gap-5">
+        <div className="card-gradient rounded-2xl border border-teal-500/20 bg-gradient-to-br from-teal-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-bold">{t("statsExtra.chartLangDistTitle")}</h2>
+            </div>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+              {t("statsExtra.chartLangCount", { count: stats.distributionByLanguage.length })}
+            </span>
+          </div>
+          <div className="p-5 flex-1 flex items-center">
+            {stats.distributionByLanguage.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Globe className="h-5 w-5" />}
+                title={t("statsExtra.chartLangEmptyTitle")}
+                description={t("statsExtra.chartLangEmptyDesc")}
+              />
+            ) : (
+              <div className="w-full">
+                <DonutChart
+                  data={stats.distributionByLanguage}
+                  centerLabel={t("statsExtra.songsCenterLabel")}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="card-gradient rounded-2xl border border-fuchsia-500/20 bg-gradient-to-br from-fuchsia-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-bold">{t("statsExtra.chartGenreDistTitle")}</h2>
+            </div>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+              {t("statsExtra.chartGenreBadge", { count: stats.distributionByGenre.length })}
+            </span>
+          </div>
+          <div className="p-5 flex-1">
+            {stats.distributionByGenre.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Sparkles className="h-5 w-5" />}
+                title={t("statsExtra.chartGenreEmptyTitle")}
+                description={t("statsExtra.chartGenreEmptyDesc")}
+              />
+            ) : (
+              <HorizontalBarChart data={stats.distributionByGenre} />
             )}
           </div>
         </div>
@@ -694,25 +971,10 @@ export const StatsWorkspace: React.FC = () => {
                         month: "2-digit",
                         day: "2-digit",
                       });
+                      const hasActivity = point.songsOpened > 0 || point.versesOpened > 0;
                       const isDaySelected = selectedDay === point.date;
-                      return (
-                        <button
-                          key={point.date}
-                          type="button"
-                          onClick={() =>
-                            setSelectedDay((prev) => (prev === point.date ? null : point.date))
-                          }
-                          className={`flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1 rounded-lg px-0.5 py-1 transition-colors ${
-                            isDaySelected
-                              ? "bg-primary/15 ring-1 ring-primary/50"
-                              : "hover:bg-accent/50"
-                          }`}
-                          title={t("statsExtra.dayBarTooltip", {
-                            date: fullDateLabel,
-                            songs: point.songsOpened,
-                            verses: point.versesOpened,
-                          })}
-                        >
+                      const barContent = (
+                        <>
                           <div className="flex-1 w-full flex items-end justify-center gap-0.5">
                             <div
                               className="w-2.5 rounded-t bg-primary transition-all"
@@ -732,6 +994,44 @@ export const StatsWorkspace: React.FC = () => {
                           >
                             {shortDate}
                           </span>
+                        </>
+                      );
+
+                      if (!hasActivity) {
+                        return (
+                          <div
+                            key={point.date}
+                            className="flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1 rounded-lg px-0.5 py-1 opacity-70 cursor-default select-none"
+                            title={t("statsExtra.dayBarTooltip", {
+                              date: fullDateLabel,
+                              songs: point.songsOpened,
+                              verses: point.versesOpened,
+                            })}
+                          >
+                            {barContent}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <button
+                          key={point.date}
+                          type="button"
+                          onClick={() =>
+                            setSelectedDay((prev) => (prev === point.date ? null : point.date))
+                          }
+                          className={`flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer ${
+                            isDaySelected
+                              ? "bg-primary/15 ring-1 ring-primary/50"
+                              : "hover:bg-accent/50"
+                          }`}
+                          title={t("statsExtra.dayBarTooltip", {
+                            date: fullDateLabel,
+                            songs: point.songsOpened,
+                            verses: point.versesOpened,
+                          })}
+                        >
+                          {barContent}
                         </button>
                       );
                     })}
@@ -915,6 +1215,22 @@ export const StatsWorkspace: React.FC = () => {
           ) : null}
 
           <DialogFooter>
+            {dayDetail && (dayDetail.songs.length > 0 || dayDetail.chapters.length > 0) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={loadingDayDetail || exportingDayPdf}
+                onClick={() => void handleExportDailyPdf()}
+              >
+                {exportingDayPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="h-3.5 w-3.5 text-primary" />
+                )}
+                {t("statsExtra.exportDayPdfBtn")}
+              </Button>
+            )}
             <Button type="button" variant="outline" size="sm" onClick={() => setSelectedDay(null)}>
               {t("common.close")}
             </Button>

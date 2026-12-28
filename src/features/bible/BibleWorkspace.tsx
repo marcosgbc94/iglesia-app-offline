@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, BookOpenText, Copy, ExternalLink, Layers, LocateFixed, Play, Plus, Search, Star, Trash2, X } from "lucide-react";
+import { BookOpen, BookOpenText, Copy, ExternalLink, Heading, Layers, LocateFixed, Play, Plus, Search, Star, Trash2, X } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { scrollSlideIntoViewWithLookahead } from "@/lib/scrollFade";
 import { useT } from "@/i18n";
 import { applySlideLineFormatting, buildBibleVerseSlides } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
@@ -30,6 +31,13 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { openContextMenu } from "@/components/ui/context-menu";
@@ -150,16 +158,30 @@ export const BibleWorkspace: React.FC = () => {
     }
   }, [activeTab]);
 
-  // If there is only one Bible installed, keep it auto-selected on empty active readings
-  useEffect(() => {
-    if (bibles.length === 1) {
-      if (!activeReading && !draftBibleCode) {
-        setDraftBibleCode(bibles[0].code);
-      } else if (activeReading && !activeReading.bibleCode) {
-        updateBibleReading(activeReading.id, { bibleCode: bibles[0].code });
-      }
+  const defaultBibleCode = useMemo(() => {
+    const explicit = bibles.find((b) => b.isDefault);
+    if (explicit) return explicit.code;
+    if (bibles.length === 1) return bibles[0].code;
+    return null;
+  }, [bibles]);
+
+  const bibleColorByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of bibles) {
+      if (b.color) map.set(b.code, b.color);
     }
-  }, [bibles, activeReading?.id, activeReading?.bibleCode, draftBibleCode]);
+    return map;
+  }, [bibles]);
+
+  // If a default Bible is configured (or only one Bible is installed), auto-select it on empty readings
+  useEffect(() => {
+    if (!defaultBibleCode) return;
+    if (!activeReading && !draftBibleCode) {
+      setDraftBibleCode(defaultBibleCode);
+    } else if (activeReading && !activeReading.bibleCode) {
+      updateBibleReading(activeReading.id, { bibleCode: defaultBibleCode });
+    }
+  }, [defaultBibleCode, activeReading?.id, activeReading?.bibleCode, draftBibleCode]);
 
   // Load books whenever selectedBibleCode changes
   useEffect(() => {
@@ -260,6 +282,19 @@ export const BibleWorkspace: React.FC = () => {
   ]);
 
   const chapterSlides = useMemo(() => chapterEntries.map((e) => e.slide), [chapterEntries]);
+
+  const chapterSectionHeadings = useMemo(
+    () =>
+      chapterEntries
+        .map((entry, slideIdx) => ({
+          title: entry.verse.sectionTitle?.trim() || "",
+          verseNumber: entry.verse.verse,
+          slideIdx,
+          showBanner: entry.showSectionBanner,
+        }))
+        .filter((item) => item.showBanner && Boolean(item.title)),
+    [chapterEntries]
+  );
 
   const isThisChapterLive =
     livePayload.source === "bible" &&
@@ -382,10 +417,8 @@ export const BibleWorkspace: React.FC = () => {
 
   const scrollToActiveBibleVerse = (block: ScrollLogicalPosition = "nearest") => {
     if (activeChapterSlideIdx < 0) return;
-    const selector = `[data-bible-slide-idx="${activeChapterSlideIdx}"]`;
     window.requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(selector);
-      el?.scrollIntoView({ block, behavior: "smooth" });
+      scrollSlideIntoViewWithLookahead("data-bible-slide-idx", activeChapterSlideIdx, block);
     });
   };
 
@@ -479,8 +512,8 @@ export const BibleWorkspace: React.FC = () => {
       return;
     }
     setSearchResults([]);
-    const singleBibleCode = bibles.length === 1 ? bibles[0].code : null;
-    setDraftBibleCode(singleBibleCode ?? "");
+    const initialBibleCode = defaultBibleCode;
+    setDraftBibleCode(initialBibleCode ?? "");
     setDraftBookIndex(null);
     setDraftChapter(null);
     lastRestoredReadingRef.current = null;
@@ -488,7 +521,7 @@ export const BibleWorkspace: React.FC = () => {
     openBibleReading({
       id: `reading-${Date.now()}`,
       label: t("bibleExtra.readingNumber", { number: nextNumber }),
-      bibleCode: singleBibleCode,
+      bibleCode: initialBibleCode,
       bookIndex: null,
       bookName: null,
       chapter: null,
@@ -554,13 +587,13 @@ export const BibleWorkspace: React.FC = () => {
     }
   };
 
-  // Keep searchBibleCode defaulting to the first available Bible
+  // Keep searchBibleCode defaulting to the default or first available Bible
   useEffect(() => {
     if (bibles.length === 0) return;
     if (!searchBibleCode || !bibles.some((b) => b.code === searchBibleCode)) {
-      setSearchBibleCode(bibles[0].code);
+      setSearchBibleCode(defaultBibleCode ?? bibles[0].code);
     }
-  }, [bibles, searchBibleCode]);
+  }, [bibles, defaultBibleCode, searchBibleCode]);
 
   const effectiveSearchBibleCode = searchBibleCode || bibles[0]?.code || "";
   const activeSearchBible =
@@ -957,6 +990,9 @@ export const BibleWorkspace: React.FC = () => {
                 const absoluteIndex = (readingPage - 1) * readingPageSize + index;
                 const isActive = reading.id === activeBibleReadingId;
                 const complete = isReadingComplete(reading);
+                const readingColor = reading.bibleCode
+                  ? (bibleColorByCode.get(reading.bibleCode) ?? null)
+                  : null;
                 const title = complete
                   ? `${reading.bookName} ${reading.chapter}${
                       reading.selectedVerse ? `:${reading.selectedVerse}` : ""
@@ -1029,10 +1065,20 @@ export const BibleWorkspace: React.FC = () => {
                   >
                     <div
                       className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 ${
-                        complete
-                          ? "bg-primary/15 text-primary"
-                          : "bg-muted text-muted-foreground"
+                        readingColor
+                          ? ""
+                          : complete
+                            ? "bg-primary/15 text-primary"
+                            : "bg-muted text-muted-foreground"
                       }`}
+                      style={
+                        readingColor
+                          ? {
+                              backgroundColor: `${readingColor}22`,
+                              color: readingColor,
+                            }
+                          : undefined
+                      }
                     >
                       <BookOpen className="h-3.5 w-3.5" />
                     </div>
@@ -1223,25 +1269,78 @@ export const BibleWorkspace: React.FC = () => {
                   <div className="flex items-center gap-2 min-w-0">
                     <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
                     <span className="text-xs font-semibold truncate">{t("bible.verses")}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {readingReady && activeReading?.selectedVerse != null && (
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6 text-muted-foreground hover:text-primary"
-                        title={t("bibleExtra.goToCurrentVerse")}
-                        aria-label={t("bibleExtra.goToCurrentVerse")}
-                        onClick={() => scrollToActiveBibleVerse("center")}
-                      >
-                        <LocateFixed className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
                     {readingReady && (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
+                      <span className="inline-flex items-center justify-center min-w-[20px] h-5 rounded-full bg-foreground/[0.08] px-2 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
                         {chapterEntries.length}
                       </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {readingReady && chapterSectionHeadings.length > 0 && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <RoundIconButton
+                            size="sm"
+                            title={t("bibleExtra.jumpToSectionTitle")}
+                            aria-label={t("bibleExtra.jumpToSectionTitle")}
+                          >
+                            <Heading className="h-3.5 w-3.5" />
+                          </RoundIconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto">
+                          <div className="px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground">
+                            {t("bibleExtra.sectionTitlesMenuTitle")}
+                          </div>
+                          <DropdownMenuSeparator />
+                          {chapterSectionHeadings.map((heading) => {
+                            const isActiveSection =
+                              activeChapterSlideIdx >= 0 &&
+                              chapterEntries[activeChapterSlideIdx]?.verse.sectionTitle?.trim() ===
+                                heading.title;
+                            return (
+                              <DropdownMenuItem
+                                key={`${heading.slideIdx}-${heading.title}`}
+                                onSelect={() => {
+                                  handleProjectChapterSlide(heading.slideIdx);
+                                  window.requestAnimationFrame(() => {
+                                    scrollSlideIntoViewWithLookahead(
+                                      "data-bible-slide-idx",
+                                      heading.slideIdx,
+                                      "center"
+                                    );
+                                  });
+                                }}
+                                className={`flex items-center gap-2 text-xs cursor-pointer ${
+                                  isActiveSection ? "bg-primary/10 text-primary font-semibold" : ""
+                                }`}
+                              >
+                                <span className="inline-flex items-center justify-center min-w-[24px] h-5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 px-1.5 text-[10px] font-mono font-semibold tabular-nums shrink-0">
+                                  v.{heading.verseNumber}
+                                </span>
+                                <span className="truncate">{heading.title}</span>
+                              </DropdownMenuItem>
+                            );
+                          })}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    {readingReady && chapterEntries.length > 0 && (
+                      <RoundIconButton
+                        size="sm"
+                        title={t("bibleExtra.goToCurrentVerse")}
+                        aria-label={t("bibleExtra.goToCurrentVerse")}
+                        onClick={() => {
+                          if (activeChapterSlideIdx >= 0) {
+                            scrollToActiveBibleVerse("center");
+                          } else {
+                            window.requestAnimationFrame(() => {
+                              scrollSlideIntoViewWithLookahead("data-bible-slide-idx", 0, "center");
+                            });
+                          }
+                        }}
+                      >
+                        <LocateFixed className="h-3.5 w-3.5" />
+                      </RoundIconButton>
                     )}
                   </div>
                 </div>

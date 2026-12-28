@@ -23,7 +23,12 @@ export const Popover: React.FC<PopoverProps> = ({
 }) => {
   const triggerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    maxHeight?: number;
+  } | null>(null);
 
   const updatePosition = () => {
     const triggerEl = triggerRef.current;
@@ -43,29 +48,44 @@ export const Popover: React.FC<PopoverProps> = ({
 
     left = Math.max(margin, Math.min(left, window.innerWidth - cr.width - margin));
 
-    let top = tr.bottom + sideOffset;
-    if (top + cr.height > window.innerHeight - margin) {
-      const above = tr.top - cr.height - sideOffset;
-      if (above >= margin) {
-        top = above;
-      } else {
-        top = Math.max(margin, window.innerHeight - cr.height - margin);
-      }
-    }
+    const spaceBelow = window.innerHeight - tr.bottom - sideOffset - margin;
+    const spaceAbove = tr.top - sideOffset - margin;
+    const openAbove = spaceBelow < cr.height && spaceAbove > spaceBelow;
 
-    setCoords({ top, left });
+    if (openAbove) {
+      setPos({
+        left,
+        bottom: Math.max(margin, window.innerHeight - tr.top + sideOffset),
+        maxHeight: Math.max(160, spaceAbove),
+      });
+    } else {
+      setPos({
+        left,
+        top: Math.max(margin, tr.bottom + sideOffset),
+        maxHeight: Math.max(160, spaceBelow),
+      });
+    }
   };
 
   useLayoutEffect(() => {
     if (!open) {
-      setCoords(null);
+      setPos(null);
       return;
     }
     updatePosition();
     const onResize = () => updatePosition();
     window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onResize, true);
+    const contentEl = contentRef.current;
+    const observer =
+      contentEl && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updatePosition())
+        : null;
+    if (observer && contentEl) {
+      observer.observe(contentEl);
+    }
     return () => {
+      observer?.disconnect();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onResize, true);
     };
@@ -123,12 +143,17 @@ export const Popover: React.FC<PopoverProps> = ({
             ref={contentRef}
             role="dialog"
             style={
-              coords
-                ? { top: coords.top, left: coords.left }
+              pos
+                ? {
+                    left: pos.left,
+                    ...(pos.top !== undefined ? { top: pos.top } : {}),
+                    ...(pos.bottom !== undefined ? { bottom: pos.bottom } : {}),
+                    ...(pos.maxHeight !== undefined ? { maxHeight: pos.maxHeight } : {}),
+                  }
                 : { top: -9999, left: -9999, visibility: "hidden" }
             }
             className={cn(
-              "fixed z-50 w-80 rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-2xl p-4 outline-none",
+              "fixed z-50 w-80 overflow-y-auto rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-2xl p-4 outline-none",
               className
             )}
           >

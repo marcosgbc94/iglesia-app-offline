@@ -9,6 +9,7 @@ import {
   resetModuleStyleInPreferences,
   resolveMediaAssetUrl,
   resolveModuleStyle,
+  resolveSlideProgressBarColors,
   stripWindowsExtendedPrefix,
 } from "./visorStyles";
 import type { ProjectorPreferences } from "@/types/models";
@@ -318,5 +319,67 @@ describe("visorStyles export/import JSON bundle", () => {
         }
       }
     }
+  });
+
+  it("picks black progress bar on light backgrounds and white progress bar on dark backgrounds", () => {
+    const lightSolid = resolveSlideProgressBarColors({
+      backgroundType: "solid",
+      backgroundColor: "#f8fafc",
+      gradientEndColor: "#e2e8f0",
+      textColor: "#0f172a",
+    });
+    expect(lightSolid.isLightBackground).toBe(true);
+    expect(lightSolid.fill).toContain("0, 0, 0");
+
+    const darkSolid = resolveSlideProgressBarColors({
+      backgroundType: "solid",
+      backgroundColor: "#090d16",
+      gradientEndColor: "#1e293b",
+      textColor: "#ffffff",
+    });
+    expect(darkSolid.isLightBackground).toBe(false);
+    expect(darkSolid.fill).toContain("255, 255, 255");
+
+    const lightGrad = resolveSlideProgressBarColors({
+      backgroundType: "gradient",
+      backgroundColor: "#fef3c7",
+      gradientEndColor: "#f59e0b",
+      textColor: "#1c1917",
+    });
+    expect(lightGrad.isLightBackground).toBe(true);
+
+    const darkGrad = resolveSlideProgressBarColors({
+      backgroundType: "gradient",
+      backgroundColor: "#0f172a",
+      gradientEndColor: "#1e3a8a",
+      textColor: "#ffffff",
+    });
+    expect(darkGrad.isLightBackground).toBe(false);
+
+    const darkVideo = resolveSlideProgressBarColors({
+      backgroundType: "video",
+      backgroundColor: "#ffffff",
+      gradientEndColor: "#ffffff",
+      textColor: "#ffffff",
+    });
+    expect(darkVideo.isLightBackground).toBe(false);
+
+    const lightImage = resolveSlideProgressBarColors({
+      backgroundType: "image",
+      backgroundColor: "#000000",
+      gradientEndColor: "#000000",
+      textColor: "#111827",
+    });
+    expect(lightImage.isLightBackground).toBe(true);
+  });
+
+  it("persists showSlideProgressBar across export and import", () => {
+    const prefs = applyModuleStyleToPreferences(BASE_PREFS, "hymnal", "projector", {
+      showSlideProgressBar: true,
+    });
+    const bundle = buildExportedStylesBundle(prefs);
+    const imported = parseAndApplyImportedStylesBundle(JSON.stringify(bundle), BASE_PREFS);
+    expect(resolveModuleStyle(imported.nextPreferences, "hymnal", "projector").showSlideProgressBar).toBe(true);
+    expect(resolveModuleStyle(imported.nextPreferences, "bible", "projector").showSlideProgressBar).toBe(false);
   });
 });

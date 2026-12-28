@@ -86,3 +86,85 @@ export function initGlobalScrollFades(): () => void {
     if (rafId !== null) window.cancelAnimationFrame(rafId);
   };
 }
+
+/**
+ * Scrolls the nearest scrollable list container with two-slide lookahead in both
+ * directions: when moving down and the next slide (`activeIndex + 1`) reaches
+ * the bottom edge, scrolls further down to reveal up to `activeIndex + 2`; when
+ * moving up and the previous slide (`activeIndex - 1`) reaches the top edge,
+ * scrolls further up to reveal up to `activeIndex - 2`. Always keeps the active
+ * slide fully inside the viewport.
+ */
+export function scrollSlideIntoViewWithLookahead(
+  attrName: string,
+  activeIndex: number,
+  block: ScrollLogicalPosition = "nearest"
+): void {
+  const activeEl = document.querySelector<HTMLElement>(`[${attrName}="${activeIndex}"]`);
+  if (!activeEl) return;
+
+  if (block === "center") {
+    activeEl.scrollIntoView({ block: "center", behavior: "smooth" });
+    return;
+  }
+
+  const container = activeEl.closest<HTMLElement>(".overflow-y-auto");
+  if (!container) {
+    activeEl.scrollIntoView({ block, behavior: "smooth" });
+    return;
+  }
+
+  const getEl = (idx: number) =>
+    idx >= 0 ? document.querySelector<HTMLElement>(`[${attrName}="${idx}"]`) : null;
+
+  const containerRect = container.getBoundingClientRect();
+  const relTop = (el: HTMLElement) =>
+    el.getBoundingClientRect().top - containerRect.top + container.scrollTop;
+  const relBottom = (el: HTMLElement) =>
+    el.getBoundingClientRect().bottom - containerRect.top + container.scrollTop;
+
+  const padding = 12;
+  const activeTop = relTop(activeEl);
+  const activeBottom = relBottom(activeEl);
+
+  const prevEl = getEl(activeIndex - 1) ?? activeEl;
+  const prev2El = getEl(activeIndex - 2) ?? prevEl;
+  const nextEl = getEl(activeIndex + 1) ?? activeEl;
+  const next2El = getEl(activeIndex + 2) ?? nextEl;
+
+  const viewTop = container.scrollTop;
+  const viewBottom = container.scrollTop + container.clientHeight;
+  const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+
+  const triggerTop = relTop(prevEl) - padding;
+  const triggerBottom = relBottom(nextEl) + padding;
+
+  const needsScrollUp = activeTop - padding < viewTop || triggerTop < viewTop;
+  const needsScrollDown = activeBottom + padding > viewBottom || triggerBottom > viewBottom;
+
+  if (needsScrollDown && !needsScrollUp) {
+    const desiredBottom = relBottom(next2El) + padding;
+    const rawTarget = desiredBottom - container.clientHeight;
+    // Never push the active slide above the top edge of the container
+    const clampedTarget = Math.min(rawTarget, activeTop - padding);
+    container.scrollTo({
+      top: Math.max(0, Math.min(maxScroll, clampedTarget)),
+      behavior: "smooth",
+    });
+  } else if (needsScrollUp && !needsScrollDown) {
+    const desiredTop = relTop(prev2El) - padding;
+    // Never push the active slide below the bottom edge of the container
+    const minVisibleTop = activeBottom + padding - container.clientHeight;
+    const clampedTarget = Math.max(desiredTop, minVisibleTop);
+    container.scrollTo({
+      top: Math.max(0, Math.min(maxScroll, clampedTarget)),
+      behavior: "smooth",
+    });
+  } else if (needsScrollUp && needsScrollDown) {
+    // Active slide + neighbors exceed viewport height: anchor active slide cleanly near the top
+    container.scrollTo({
+      top: Math.max(0, Math.min(maxScroll, activeTop - padding)),
+      behavior: "smooth",
+    });
+  }
+}

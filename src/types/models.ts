@@ -350,6 +350,8 @@ export interface BibleVersion {
   certifiedByName?: string | null;
   attribution?: string | null;
   copyrightNotice?: string | null;
+  color?: string | null;
+  isDefault?: boolean;
   active: boolean;
   updatedAt: string;
 }
@@ -546,7 +548,24 @@ export interface DashboardStats {
   totalSongTypes: number;
   totalAuthors: number;
   totalTags: number;
+  totalViews: number;
+  totalSlides: number;
+  songsWithChords: number;
+  songsWithMedia: number;
+  mixSongs: number;
+  noteSongs: number;
+  totalBibles: number;
+  publicDomainBibles: number;
+  licensedBibles: number;
+  totalBibleFavorites: number;
+  totalSongFavorites: number;
+  totalAlerts: number;
+  totalCustomStyles: number;
+  totalLanguages: number;
+  totalGenres: number;
   distributionByType: { label: string; count: number }[];
+  distributionByLanguage: { label: string; count: number }[];
+  distributionByGenre: { label: string; count: number }[];
   topSongs: { uuid: string; title: string; views: number }[];
   topTones: { label: string; count: number }[];
   recentSongs: { uuid: string; title: string; createdAt: string }[];
@@ -649,6 +668,12 @@ export interface LiveMediaOverlay {
 export interface LiveLowerThird {
   text: string;
   active: boolean;
+  /** Reference font size at 1280px canvas width (20–64, default 28). */
+  fontSize?: number;
+  /** Optional epoch ms when a timed/push lower-third automatically dismisses. */
+  expiresAtEpochMs?: number | null;
+  /** Total duration in ms for the push progress bar. */
+  totalDurationMs?: number | null;
 }
 
 export interface LiveStageMessage {
@@ -781,6 +806,8 @@ export interface LiveProjectionPayload {
   songTone?: string | null;
   maxCharsPerLine?: number;
   maxLinesPerSlide?: number;
+  autoplayActive?: boolean;
+  autoplayRemainingSeconds?: number | null;
   mediaOverlay?: LiveMediaOverlay | null;
   lowerThird?: LiveLowerThird | null;
   stageMessage?: LiveStageMessage | null;

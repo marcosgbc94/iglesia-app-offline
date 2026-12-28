@@ -185,7 +185,9 @@ export const api = {
     code: string | undefined,
     isPublicDomain: boolean,
     certificationAccepted: boolean,
-    languageName?: string
+    languageName?: string,
+    color?: string | null,
+    isDefault = false
   ) =>
     invoke<string>("import_bible_json", {
       filePath,
@@ -194,6 +196,8 @@ export const api = {
       languageName: languageName || null,
       isPublicDomain,
       certificationAccepted,
+      color: color || null,
+      isDefault,
     }),
   updateBible: (
     originalCode: string,
@@ -202,7 +206,9 @@ export const api = {
     languageName?: string,
     attribution?: string,
     copyrightNotice?: string,
-    activeFlag = true
+    activeFlag = true,
+    color?: string | null,
+    isDefault = false
   ) =>
     invoke<BibleVersion>("update_bible", {
       originalCode,
@@ -211,6 +217,8 @@ export const api = {
       languageName: languageName || null,
       attribution: attribution || null,
       copyrightNotice: copyrightNotice || null,
+      color: color || null,
+      isDefault,
       activeFlag,
     }),
   setBibleActive: (bibleCode: string, activeFlag: boolean) =>

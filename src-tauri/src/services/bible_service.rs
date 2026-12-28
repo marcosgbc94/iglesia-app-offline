@@ -12,7 +12,8 @@ const BIBLE_VERSION_SELECT: &str = r#"
     SELECT b.codigo, b.nombre, b.idioma_nombre, b.ruta_json_local, b.formato,
            b.tiene_titulos, b.es_dominio_publico, b.tipo_licencia,
            b.certificacion_aceptada, b.certificado_en, u.nombre_visible,
-           b.atribucion, b.aviso_copyright, b.activa, b.actualizado_en
+           b.atribucion, b.aviso_copyright, b.activa, b.actualizado_en,
+           b.color, b.por_defecto
     FROM biblias b
     LEFT JOIN usuarios u ON u.uuid = b.certificado_por
 "#;
@@ -34,7 +35,54 @@ fn map_bible_version_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BibleVersi
         copyright_notice: row.get(12)?,
         active: row.get::<_, i64>(13)? != 0,
         updated_at: row.get(14)?,
+        color: row.get(15)?,
+        is_default: row.get::<_, i64>(16)? != 0,
     })
+}
+
+pub fn sanitize_bible_color(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.len() == 7
+        && trimmed.starts_with('#')
+        && trimmed[1..].chars().all(|c| c.is_ascii_hexdigit())
+    {
+        Some(trimmed.to_lowercase())
+    } else {
+        None
+    }
+}
+
+pub fn enforce_single_bible_default(conn: &Connection) -> AppResult<()> {
+    let active_codes: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT codigo FROM biblias WHERE activa = 1")?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    if active_codes.len() == 1 {
+        conn.execute(
+            "UPDATE biblias SET por_defecto = CASE WHEN codigo = ?1 THEN 1 ELSE 0 END",
+            params![&active_codes[0]],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn apply_bible_default(conn: &Connection, code: &str, is_default: bool) -> AppResult<()> {
+    if is_default {
+        conn.execute(
+            "UPDATE biblias SET por_defecto = CASE WHEN codigo = ?1 THEN 1 ELSE 0 END",
+            params![code],
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE biblias SET por_defecto = 0 WHERE codigo = ?1",
+            params![code],
+        )?;
+        enforce_single_bible_default(conn)?;
+    }
+    Ok(())
 }
 
 pub fn list_bibles(conn: &Connection, include_inactive: bool) -> AppResult<Vec<BibleVersion>> {
@@ -463,7 +511,7 @@ pub fn get_bible_by_code(conn: &Connection, code: &str) -> AppResult<BibleVersio
         .ok_or_else(|| AppError::NotFound(format!("Biblia '{code}' no encontrada.")))
 }
 
-/// Admin-only: updates a Bible version's metadata (name, code, language, attribution, copyright, active).
+/// Admin-only: updates a Bible version's metadata (name, code, language, attribution, copyright, color, default, active).
 pub fn update_bible_metadata(
     conn: &Connection,
     actor: &User,
@@ -473,6 +521,8 @@ pub fn update_bible_metadata(
     language_name: Option<&str>,
     attribution: Option<&str>,
     copyright_notice: Option<&str>,
+    color: Option<&str>,
+    is_default: bool,
     active: bool,
 ) -> AppResult<BibleVersion> {
     if !actor.role.is_admin() {
@@ -489,6 +539,16 @@ pub fn update_bible_metadata(
             "El nombre y el código de la Biblia son obligatorios.".to_string(),
         ));
     }
+    if clean_code.chars().count() > 16 {
+        return Err(AppError::Validation(
+            "El código de la Biblia no puede superar los 16 caracteres.".to_string(),
+        ));
+    }
+    if clean_name.chars().count() > 80 {
+        return Err(AppError::Validation(
+            "El nombre de la Biblia no puede superar los 80 caracteres.".to_string(),
+        ));
+    }
     if original_code == "RV1909" && clean_code != "RV1909" {
         return Err(AppError::Validation(
             "El código de la Biblia base RV1909 no puede modificarse.".to_string(),
@@ -503,11 +563,13 @@ pub fn update_bible_metadata(
     let clean_attr = attribution
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(String::from);
+        .map(|s| s.chars().take(160).collect::<String>());
     let clean_copy = copyright_notice
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(String::from);
+        .map(|s| s.chars().take(240).collect::<String>());
+    let clean_color = sanitize_bible_color(color);
+    let effective_default = is_default && active;
     let now = Utc::now().to_rfc3339();
 
     if clean_code == original_code {
@@ -515,14 +577,15 @@ pub fn update_bible_metadata(
             r#"
             UPDATE biblias
             SET nombre = ?1, idioma_nombre = ?2, atribucion = ?3, aviso_copyright = ?4,
-                activa = ?5, actualizado_en = ?6
-            WHERE codigo = ?7
+                color = ?5, activa = ?6, actualizado_en = ?7
+            WHERE codigo = ?8
             "#,
             params![
                 clean_name,
                 clean_lang,
                 clean_attr,
                 clean_copy,
+                clean_color,
                 active as i64,
                 now,
                 original_code
@@ -545,8 +608,8 @@ pub fn update_bible_metadata(
             r#"
             INSERT INTO biblias (
                 codigo, nombre, idioma_nombre, ruta_json_local, formato,
-                tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, activa, actualizado_en
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                tiene_titulos, es_dominio_publico, atribucion, aviso_copyright, color, por_defecto, activa, actualizado_en
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12)
             "#,
             params![
                 &clean_code,
@@ -558,6 +621,7 @@ pub fn update_bible_metadata(
                 existing.is_public_domain as i64,
                 clean_attr,
                 clean_copy,
+                clean_color,
                 active as i64,
                 now
             ],
@@ -582,6 +646,8 @@ pub fn update_bible_metadata(
         conn.execute("DELETE FROM biblias WHERE codigo = ?1", params![original_code])?;
     }
 
+    apply_bible_default(conn, &clean_code, effective_default)?;
+
     get_bible_by_code(conn, &clean_code)
 }
 
@@ -593,9 +659,10 @@ pub fn set_bible_active(conn: &Connection, actor: &User, bible_code: &str, activ
     }
     let now = Utc::now().to_rfc3339();
     conn.execute(
-        "UPDATE biblias SET activa = ?1, actualizado_en = ?2 WHERE codigo = ?3",
+        "UPDATE biblias SET activa = ?1, por_defecto = CASE WHEN ?1 = 0 THEN 0 ELSE por_defecto END, actualizado_en = ?2 WHERE codigo = ?3",
         params![active as i64, now, bible_code],
     )?;
+    enforce_single_bible_default(conn)?;
     Ok(())
 }
 
@@ -657,6 +724,7 @@ pub fn delete_bible(
     match tx_res {
         Ok(()) => {
             conn.execute_batch("RELEASE SAVEPOINT delete_bible_tx;")?;
+            let _ = enforce_single_bible_default(conn);
         }
         Err(err) => {
             let _ = conn.execute_batch(

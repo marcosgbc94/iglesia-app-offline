@@ -1,7 +1,7 @@
 use crate::error::AppResult;
 use rusqlite::Connection;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 10;
+pub const CURRENT_SCHEMA_VERSION: i64 = 11;
 
 /// Applies all Spanish-named SQLite tables, indexes, and FTS5 virtual tables idempotently.
 pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
@@ -429,6 +429,8 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         ),
         ("biblias", "certificado_en", "TEXT"),
         ("biblias", "certificado_por", "TEXT"),
+        ("biblias", "color", "TEXT"),
+        ("biblias", "por_defecto", "INTEGER NOT NULL DEFAULT 0"),
         (
             "preferencias_proyector",
             "estilo_barra_inferior",

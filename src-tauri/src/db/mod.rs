@@ -86,6 +86,7 @@ impl DatabaseManager {
         crate::services::song_service::backfill_missing_song_codes(&conn)?;
         seed_reference_catalogs(&conn)?;
         seed_bundled_rv1909(&conn)?;
+        crate::services::bible_service::enforce_single_bible_default(&conn)?;
         ensure_system_parameters_table_and_seed(&conn)?;
         ensure_lyrics_api_sources_table_and_seed(&conn)?;
         crate::services::alert_service::ensure_alerts_table_and_seed(&conn)?;

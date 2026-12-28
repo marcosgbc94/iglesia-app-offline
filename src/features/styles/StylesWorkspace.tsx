@@ -720,6 +720,11 @@ export const StylesWorkspace: React.FC = () => {
       songTone: isBible || isAlert ? null : "G",
       maxCharsPerLine,
       maxLinesPerSlide,
+      autoplayActive: module === "hymnal" && effectiveTarget === "projector" && currentStyle.showAutoplayCountdown,
+      autoplayRemainingSeconds:
+        module === "hymnal" && effectiveTarget === "projector" && currentStyle.showAutoplayCountdown
+          ? 6
+          : null,
       screensaverLogo,
       preferences,
     };
@@ -727,8 +732,10 @@ export const StylesWorkspace: React.FC = () => {
     preferences,
     screensaverLogo,
     module,
+    effectiveTarget,
     currentStyle.enforceMaxCharsPerLine,
     currentStyle.splitLongSlides,
+    currentStyle.showAutoplayCountdown,
     maxCharsPerLine,
     maxLinesPerSlide,
     sampleSlides,
@@ -1563,7 +1570,7 @@ export const StylesWorkspace: React.FC = () => {
                           </div>
                           <Slider
                             min={effectiveTarget === "stage" ? 24 : module === "bible" ? 26 : 28}
-                            max={effectiveTarget === "stage" ? 72 : module === "bible" ? 78 : 88}
+                            max={effectiveTarget === "stage" ? 96 : 160}
                             step={1}
                             value={[currentStyle.fontSize]}
                             onValueChange={([val]) => updateCurrentStyle({ fontSize: val })}
@@ -1942,6 +1949,52 @@ export const StylesWorkspace: React.FC = () => {
                               </label>
                             ))}
                           </>
+                        )}
+
+                        {effectiveTarget === "projector" && (
+                          <label className="rounded-xl border bg-background/70 px-3 py-2 flex items-start gap-2.5 cursor-pointer hover:border-primary/40 transition-colors">
+                            <Checkbox
+                              checked={currentStyle.showSlideProgressBar}
+                              onCheckedChange={(checked) =>
+                                updateCurrentStyle(
+                                  { showSlideProgressBar: Boolean(checked) },
+                                  true
+                                )
+                              }
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium leading-tight">
+                                {t("stylesExtra.elSlideProgressBarLabel")}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
+                                {t("stylesExtra.elSlideProgressBarDesc")}
+                              </div>
+                            </div>
+                          </label>
+                        )}
+
+                        {effectiveTarget === "projector" && module === "hymnal" && (
+                          <label className="rounded-xl border bg-background/70 px-3 py-2 flex items-start gap-2.5 cursor-pointer hover:border-primary/40 transition-colors">
+                            <Checkbox
+                              checked={currentStyle.showAutoplayCountdown}
+                              onCheckedChange={(checked) =>
+                                updateCurrentStyle(
+                                  { showAutoplayCountdown: Boolean(checked) },
+                                  true
+                                )
+                              }
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium leading-tight">
+                                {t("stylesExtra.elAutoplayCountdownLabel")}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
+                                {t("stylesExtra.elAutoplayCountdownDesc")}
+                              </div>
+                            </div>
+                          </label>
                         )}
                       </div>
                     </AccordionContent>

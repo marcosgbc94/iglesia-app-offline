@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  resolveExternalBarSlots,
   resolveExternalOverlayLayout,
   resolveSlideCounterCorner,
   type CornerPosition,
@@ -107,5 +108,61 @@ describe("projectionLayout", () => {
     });
 
     expect(layout.showLogo).toBe(false);
+  });
+
+  describe("resolveExternalBarSlots", () => {
+    it("places header left and counter right when no top-left logo is present", () => {
+      const slots = resolveExternalBarSlots({
+        liveLogoCorner: null,
+        slideCounterCorner: "top-right",
+        hasHeader: true,
+        hasCredits: true,
+      });
+
+      expect(slots.top).toEqual({ left: "header", center: null, right: "counter" });
+      expect(slots.bottom).toEqual({ left: null, center: "credits", right: null });
+      expect(slots.hasTopBar).toBe(true);
+      expect(slots.hasBottomBar).toBe(true);
+    });
+
+    it("centers header between top-left logo and top-right counter using all 3 top slots", () => {
+      const slots = resolveExternalBarSlots({
+        liveLogoCorner: "top-left",
+        slideCounterCorner: "top-right",
+        hasHeader: true,
+        hasCredits: false,
+      });
+
+      expect(slots.top).toEqual({ left: "logo", center: "header", right: "counter" });
+      expect(slots.bottom).toEqual({ left: null, center: null, right: null });
+      expect(slots.hasTopBar).toBe(true);
+      expect(slots.hasBottomBar).toBe(false);
+    });
+
+    it("places bottom logo, credits, and bottom counter across all 3 bottom slots without overlap", () => {
+      const slots = resolveExternalBarSlots({
+        liveLogoCorner: "bottom-left",
+        slideCounterCorner: "bottom-right",
+        hasHeader: true,
+        hasCredits: true,
+      });
+
+      expect(slots.top).toEqual({ left: null, center: "header", right: null });
+      expect(slots.bottom).toEqual({ left: "logo", center: "credits", right: "counter" });
+      expect(slots.hasTopBar).toBe(true);
+      expect(slots.hasBottomBar).toBe(true);
+    });
+
+    it("collapses both top and bottom bars when empty to maximize central content space", () => {
+      const slots = resolveExternalBarSlots({
+        liveLogoCorner: null,
+        slideCounterCorner: null,
+        hasHeader: false,
+        hasCredits: false,
+      });
+
+      expect(slots.hasTopBar).toBe(false);
+      expect(slots.hasBottomBar).toBe(false);
+    });
   });
 });

@@ -442,16 +442,30 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   },
 
   togglePanicMode: (mode) => {
-    const current = get().panicMode;
-    set({ panicMode: current === mode ? "normal" : mode });
+    const { panicMode, slides, mediaOverlay } = get();
+    if (panicMode === mode) {
+      const hasContent = slides.length > 0 || mediaOverlay !== null;
+      set({ panicMode: hasContent ? "normal" : "screensaver" });
+    } else {
+      set({ panicMode: mode });
+    }
     get().broadcastNow();
   },
 
   clearScreen: () => {
     set({
-      panicMode: "screensaver",
+      source: "none",
+      slides: [],
       slideIndex: 0,
+      panicMode: "screensaver",
+      songUuid: null,
+      songTitle: null,
+      songTone: null,
+      songTypeColor: null,
+      songIsMix: false,
       autoplayActive: false,
+      autoplayRemainingSeconds: null,
+      scrollRatio: 0,
       mediaOverlay: null,
       setlistPlayback: null,
     });
@@ -594,13 +608,21 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     get().broadcastNow();
   },
 
-  setAutoplayActive: (active) =>
+  setAutoplayActive: (active) => {
+    const prev = get().autoplayActive;
+    if (prev === active) return;
     set({
       autoplayActive: active,
       ...(active ? {} : { autoplayRemainingSeconds: null }),
-    }),
+    });
+    get().broadcastNow();
+  },
 
-  setAutoplayRemainingSeconds: (seconds) => set({ autoplayRemainingSeconds: seconds }),
+  setAutoplayRemainingSeconds: (seconds) => {
+    if (get().autoplayRemainingSeconds === seconds) return;
+    set({ autoplayRemainingSeconds: seconds });
+    get().broadcastNow();
+  },
 
   setScrollRatio: (ratio) => {
     const clamped = Math.max(0, Math.min(1, ratio));
@@ -635,6 +657,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       songTone: state.songTone,
       maxCharsPerLine: state.maxCharsPerLine,
       maxLinesPerSlide: state.maxLinesPerSlide,
+      autoplayActive: state.autoplayActive,
+      autoplayRemainingSeconds: state.autoplayRemainingSeconds,
       mediaOverlay: state.mediaOverlay,
       lowerThird: state.lowerThird,
       stageMessage: state.stageMessage,
@@ -693,6 +717,8 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
   const songTone = useProjectionStore((s) => s.songTone);
   const maxCharsPerLine = useProjectionStore((s) => s.maxCharsPerLine);
   const maxLinesPerSlide = useProjectionStore((s) => s.maxLinesPerSlide);
+  const autoplayActive = useProjectionStore((s) => s.autoplayActive);
+  const autoplayRemainingSeconds = useProjectionStore((s) => s.autoplayRemainingSeconds);
   const mediaOverlay = useProjectionStore((s) => s.mediaOverlay);
   const lowerThird = useProjectionStore((s) => s.lowerThird);
   const stageMessage = useProjectionStore((s) => s.stageMessage);
@@ -716,6 +742,8 @@ export function useLiveProjectionPayload(): LiveProjectionPayload {
     songTone,
     maxCharsPerLine,
     maxLinesPerSlide,
+    autoplayActive,
+    autoplayRemainingSeconds,
     mediaOverlay,
     lowerThird,
     stageMessage,

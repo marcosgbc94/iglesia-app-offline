@@ -37,6 +37,7 @@ import {
   User as UserIcon,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
@@ -47,6 +48,7 @@ import {
   useT,
 } from "@/i18n";
 import { buildQrSvgDataUrl } from "@/lib/qrSvg";
+import { searchFaqCatalog } from "@/lib/settingsFaqCatalog";
 import { formatBytes, formatLocalDateTime } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
@@ -170,6 +172,8 @@ export const SettingsWorkspace: React.FC = () => {
   const isAdmin = activeUser?.role === "Administrator";
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("appearance");
+  const [settingsSearchQuery, setSettingsSearchQuery] = useState("");
+  const [settingsSearchIdx, setSettingsSearchIdx] = useState(0);
   const [draftShortcuts, setDraftShortcuts] = useState<Record<ShortcutActionId, string>>(() => ({
     ...shortcuts,
   }));
@@ -335,6 +339,8 @@ export const SettingsWorkspace: React.FC = () => {
   const [importBibleFilePath, setImportBibleFilePath] = useState("");
   const [importBibleLicenseType, setImportBibleLicenseType] = useState<"dominio_publico" | "licenciada">("dominio_publico");
   const [importBibleCertified, setImportBibleCertified] = useState(false);
+  const [importBibleColor, setImportBibleColor] = useState<string>("");
+  const [importBibleDefault, setImportBibleDefault] = useState(false);
   const [importingBible, setImportingBible] = useState(false);
 
   // Edit Bible Modal state
@@ -344,6 +350,8 @@ export const SettingsWorkspace: React.FC = () => {
   const [editBibleLanguage, setEditBibleLanguage] = useState("");
   const [editBibleAttribution, setEditBibleAttribution] = useState("");
   const [editBibleCopyright, setEditBibleCopyright] = useState("");
+  const [editBibleColor, setEditBibleColor] = useState<string>("");
+  const [editBibleDefault, setEditBibleDefault] = useState(false);
   const [editBibleActive, setEditBibleActive] = useState(true);
   const [savingBible, setSavingBible] = useState(false);
 
@@ -555,11 +563,14 @@ export const SettingsWorkspace: React.FC = () => {
   }, [activeSection, setBreadcrumbSubLabel, locale]);
 
   const handleOpenImportBibleModal = () => {
+    const activeCount = bibles.filter((b) => b.active).length;
     setImportBibleName("");
     setImportBibleCode("");
     setImportBibleFilePath("");
     setImportBibleLicenseType("dominio_publico");
     setImportBibleCertified(false);
+    setImportBibleColor("");
+    setImportBibleDefault(activeCount === 0);
     setImportBibleOpen(true);
   };
 
@@ -577,19 +588,23 @@ export const SettingsWorkspace: React.FC = () => {
           setImportBibleCode(stem.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16));
         }
         if (!importBibleName.trim()) {
-          setImportBibleName(stem);
+          setImportBibleName(stem.slice(0, 80));
         }
       }
     }
   };
 
   const handleOpenEditBibleModal = (b: BibleVersion) => {
+    const activeBibles = bibles.filter((item) => item.active);
+    const isOnlyActive = b.active && activeBibles.length === 1;
     setEditingBible(b);
     setEditBibleName(b.name);
     setEditBibleCode(b.code);
     setEditBibleLanguage(b.languageName || "Español");
     setEditBibleAttribution(b.attribution ?? "");
     setEditBibleCopyright(b.copyrightNotice ?? "");
+    setEditBibleColor(b.color ?? "");
+    setEditBibleDefault(Boolean(b.isDefault) || isOnlyActive);
     setEditBibleActive(b.active);
   };
 
@@ -2292,19 +2307,12 @@ export const SettingsWorkspace: React.FC = () => {
                 </Button>
               </div>
 
-              <div className="p-5 flex-1 min-h-0 flex flex-col overflow-hidden">
-                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
-                  <div>
-                    <h3 className="text-xs font-semibold flex items-center gap-2">
-                      <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                      <span>{t("settingsUsers.accountsTitle")}</span>
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {t("settingsUsers.accountsDesc")}
-                    </p>
-                  </div>
+              <div className="p-5 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                <p className="text-[11.5px] text-muted-foreground shrink-0">
+                  {t("settingsUsers.accountsDesc")}
+                </p>
 
-                  <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
                     <div className="surface-table-header grid grid-cols-[1fr_130px_110px_120px_64px]">
                       <div>{t("settingsUsers.colUser")}</div>
                       <div>{t("settingsUsers.colRole")}</div>
@@ -2415,8 +2423,7 @@ export const SettingsWorkspace: React.FC = () => {
                         pageSizeOptions={[5, 10, 20, 50]}
                       />
                     </div>
-                  </div>
-                </section>
+                </div>
               </div>
             </div>
           )}
@@ -2751,19 +2758,12 @@ export const SettingsWorkspace: React.FC = () => {
                   <Upload className="h-3.5 w-3.5" /> {t("settingsBibles.importBtn")}
                 </Button>
               </div>
-              <div className="p-5 flex-1 min-h-0 flex flex-col overflow-hidden">
-                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
-                  <div>
-                    <h3 className="text-xs font-semibold flex items-center gap-2">
-                      <BookOpen className="h-3.5 w-3.5 text-primary" />
-                      <span>{t("settingsBibles.installedTitle")}</span>
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {t("settingsBibles.installedDesc")}
-                    </p>
-                  </div>
+              <div className="p-5 flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+                <p className="text-[11.5px] text-muted-foreground shrink-0">
+                  {t("settingsBibles.installedDesc")}
+                </p>
 
-                  <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="rounded-xl border border-border/70 bg-background/70 flex-1 min-h-0 flex flex-col overflow-hidden">
                     <div className="surface-table-header grid grid-cols-[1fr_130px_110px_88px]">
                       <div>{t("settingsBibles.colVersion")}</div>
                       <div>{t("settingsBibles.colFormat")}</div>
@@ -2785,9 +2785,21 @@ export const SettingsWorkspace: React.FC = () => {
                           <div key={b.code} className="px-4 py-3 grid grid-cols-[1fr_130px_110px_88px] items-center gap-2 hover:bg-accent/40 transition-colors">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
+                                {b.color && (
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full border border-black/15 dark:border-white/20 shrink-0"
+                                    style={{ backgroundColor: b.color }}
+                                    title={b.color}
+                                  />
+                                )}
                                 <span className="font-semibold truncate">
                                   {b.name} <span className="text-muted-foreground">({b.code})</span>
                                 </span>
+                                {b.isDefault && (
+                                  <Badge variant="default" className="text-[10px] shrink-0">
+                                    {t("settingsBibles.badgeDefault")}
+                                  </Badge>
+                                )}
                                 <Badge
                                   variant={b.isPublicDomain ? "secondary" : "outline"}
                                   className="text-[10px] shrink-0"
@@ -2912,8 +2924,7 @@ export const SettingsWorkspace: React.FC = () => {
                         pageSizeOptions={[5, 10, 20, 50]}
                       />
                     </div>
-                  </div>
-                </section>
+                </div>
               </div>
             </div>
           )}
@@ -3570,7 +3581,7 @@ export const SettingsWorkspace: React.FC = () => {
           )}
         </section>
 
-        {/* RIGHT: Floating Section Navigation Card */}
+        {/* RIGHT: Floating Section Navigation Card + Scoped Settings Search */}
         <aside className="h-full min-h-0 overflow-hidden flex flex-col">
           <div className="surface-card h-full flex flex-col">
             <div className="surface-card-header">
@@ -3579,37 +3590,156 @@ export const SettingsWorkspace: React.FC = () => {
                 <h2 className="text-sm font-bold">{t("settingsExtra.sectionsHeading")}</h2>
               </div>
             </div>
-            <div className="p-2.5 space-y-1 flex-1 min-h-0 overflow-y-auto">
-              {visibleSections.map((sec) => {
-                const active = activeSection === sec.id;
+            <div className="px-2.5 pt-2.5 pb-1 shrink-0">
+              {(() => {
+                const faqMatches = settingsSearchQuery.trim()
+                  ? searchFaqCatalog(settingsSearchQuery, t, { isAdmin, scope: "settings" })
+                  : [];
+                const activeMatchIdx =
+                  faqMatches.length > 0 ? Math.min(settingsSearchIdx, faqMatches.length - 1) : 0;
                 return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    onClick={() => setActiveSection(sec.id)}
-                    className={`w-full rounded-xl px-3 py-2.5 flex items-center gap-2.5 text-left transition-all duration-150 ${
-                      active
-                        ? "bg-primary/20 dark:bg-primary/25 text-primary shadow-sm"
-                        : "text-muted-foreground hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-foreground"
-                    }`}
-                  >
-                    {sec.icon}
-                    <div className="min-w-0 flex-1">
-                      <div className={`text-xs truncate ${active ? "font-semibold" : "font-medium"}`}>
-                        {sec.label}
-                      </div>
-                      <div className="text-[10.5px] text-muted-foreground truncate">
-                        {sec.description}
-                      </div>
-                    </div>
-                    {sec.adminOnly && (
-                      <span title={t("settingsExtra.adminOnly")} className="shrink-0">
-                        <Shield className="h-3 w-3 opacity-60" />
-                      </span>
-                    )}
-                  </button>
+                  <Input
+                    data-global-search={activeSection !== "parameters" ? "true" : undefined}
+                    leftIcon={<Search />}
+                    groupClassName="w-full rounded-full"
+                    rightAddon={
+                      <InputGroupAddon align="inline-end">
+                        {settingsSearchQuery ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSettingsSearchQuery("");
+                              setSettingsSearchIdx(0);
+                            }}
+                            aria-label={t("common.close")}
+                            className="h-5 w-5 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        ) : (
+                          <ShortcutKbd combo={shortcuts.focus_search} />
+                        )}
+                      </InputGroupAddon>
+                    }
+                    value={settingsSearchQuery}
+                    onChange={(e) => {
+                      setSettingsSearchQuery(e.target.value);
+                      setSettingsSearchIdx(0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && settingsSearchQuery) {
+                        e.preventDefault();
+                        setSettingsSearchQuery("");
+                        setSettingsSearchIdx(0);
+                      } else if (e.key === "ArrowDown" && faqMatches.length > 0) {
+                        e.preventDefault();
+                        setSettingsSearchIdx((prev) => (prev + 1) % faqMatches.length);
+                      } else if (e.key === "ArrowUp" && faqMatches.length > 0) {
+                        e.preventDefault();
+                        setSettingsSearchIdx((prev) =>
+                          prev <= 0 ? faqMatches.length - 1 : prev - 1
+                        );
+                      } else if (e.key === "Enter" && faqMatches.length > 0) {
+                        e.preventDefault();
+                        const chosen = faqMatches[activeMatchIdx];
+                        if (chosen && chosen.entry.target.type === "settings") {
+                          setActiveSection(chosen.entry.target.section);
+                          setSettingsSearchQuery("");
+                          setSettingsSearchIdx(0);
+                        }
+                      }
+                    }}
+                    placeholder={t("faq.settingsSearchPlaceholder")}
+                    aria-label={t("faq.settingsSearchPlaceholder")}
+                    className="h-8 text-xs"
+                  />
                 );
-              })}
+              })()}
+            </div>
+            <div className="p-2.5 space-y-1 flex-1 min-h-0 overflow-y-auto">
+              {settingsSearchQuery.trim() ? (
+                (() => {
+                  const faqResults = searchFaqCatalog(settingsSearchQuery, t, {
+                    isAdmin,
+                    scope: "settings",
+                  });
+                  const activeMatchIdx =
+                    faqResults.length > 0 ? Math.min(settingsSearchIdx, faqResults.length - 1) : 0;
+                  if (faqResults.length === 0) {
+                    return (
+                      <div className="px-3 py-6 text-center text-[11px] text-muted-foreground">
+                        {t("faq.noSettingsResults")}
+                      </div>
+                    );
+                  }
+                  return faqResults.map((item, idx) => {
+                    const targetSec =
+                      item.entry.target.type === "settings" ? item.entry.target.section : null;
+                    const secMeta = targetSec
+                      ? visibleSections.find((s) => s.id === targetSec)
+                      : null;
+                    const isHighlighted = idx === activeMatchIdx;
+                    return (
+                      <button
+                        key={item.entry.id}
+                        type="button"
+                        onMouseEnter={() => setSettingsSearchIdx(idx)}
+                        onClick={() => {
+                          if (targetSec) setActiveSection(targetSec);
+                          setSettingsSearchQuery("");
+                          setSettingsSearchIdx(0);
+                        }}
+                        className={`w-full rounded-xl px-3 py-2 flex items-start gap-2.5 text-left transition-all duration-150 ${
+                          isHighlighted
+                            ? "bg-primary/15 text-primary ring-1 ring-primary/30 shadow-sm"
+                            : "text-foreground hover:bg-primary/10 hover:text-primary"
+                        }`}
+                      >
+                        <span className="mt-0.5 shrink-0 text-primary">
+                          {secMeta?.icon ?? <Settings className="h-3.5 w-3.5" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold leading-snug">{item.title}</div>
+                          <div className="text-[10.5px] text-muted-foreground leading-snug mt-0.5 line-clamp-2">
+                            {item.description}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  });
+                })()
+              ) : (
+                visibleSections.map((sec) => {
+                  const active = activeSection === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => setActiveSection(sec.id)}
+                      className={`w-full rounded-xl px-3 py-2.5 flex items-center gap-2.5 text-left transition-all duration-150 ${
+                        active
+                          ? "bg-primary/20 dark:bg-primary/25 text-primary shadow-sm"
+                          : "text-muted-foreground hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-foreground"
+                      }`}
+                    >
+                      {sec.icon}
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-xs truncate ${active ? "font-semibold" : "font-medium"}`}>
+                          {sec.label}
+                        </div>
+                        <div className="text-[10.5px] text-muted-foreground truncate">
+                          {sec.description}
+                        </div>
+                      </div>
+                      {sec.adminOnly && (
+                        <span title={t("settingsExtra.adminOnly")} className="shrink-0">
+                          <Shield className="h-3 w-3 opacity-60" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         </aside>
@@ -4111,7 +4241,9 @@ export const SettingsWorkspace: React.FC = () => {
                   importBibleCode.trim().toUpperCase(),
                   isPublic,
                   importBibleCertified,
-                  importBibleLanguage || undefined
+                  importBibleLanguage || undefined,
+                  importBibleColor || null,
+                  importBibleDefault
                 );
                 setImportBibleOpen(false);
                 notifySuccess(
@@ -4132,6 +4264,7 @@ export const SettingsWorkspace: React.FC = () => {
                 <Input
                   id="import-bible-name"
                   leftIcon={<BookOpen />}
+                  maxLength={80}
                   value={importBibleName}
                   onChange={(e) => setImportBibleName(e.target.value)}
                   placeholder={t("settingsBibles.namePlaceholder")}
@@ -4144,6 +4277,7 @@ export const SettingsWorkspace: React.FC = () => {
                 <Input
                   id="import-bible-code"
                   leftIcon={<Hash />}
+                  maxLength={16}
                   value={importBibleCode}
                   onChange={(e) => setImportBibleCode(e.target.value.toUpperCase())}
                   placeholder={t("settingsBibles.codePlaceholder")}
@@ -4172,6 +4306,52 @@ export const SettingsWorkspace: React.FC = () => {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            {/* Optional Accent Color & Default Toggle */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="import-bible-color">{t("settingsBibles.colorLabel")}</Label>
+                <div className="h-8 rounded-lg border border-input bg-background px-2.5 flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                    <span
+                      className="relative h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shrink-0 overflow-hidden"
+                      style={{ backgroundColor: importBibleColor || "transparent" }}
+                    >
+                      <input
+                        id="import-bible-color"
+                        type="color"
+                        value={importBibleColor || "#3b82f6"}
+                        onChange={(e) => setImportBibleColor(e.target.value)}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                      />
+                    </span>
+                    <span className="text-[11px] truncate text-muted-foreground font-mono">
+                      {importBibleColor ? importBibleColor.toUpperCase() : t("settingsBibles.noColorLabel")}
+                    </span>
+                  </label>
+                  {importBibleColor && (
+                    <button
+                      type="button"
+                      onClick={() => setImportBibleColor("")}
+                      className="text-[10.5px] text-primary hover:underline shrink-0"
+                    >
+                      {t("settingsBibles.clearColorBtn")}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
+                <span className="text-xs font-medium truncate">
+                  {t("settingsBibles.defaultLabel")}
+                </span>
+                <Switch
+                  checked={importBibleDefault}
+                  disabled={bibles.filter((b) => b.active).length === 0}
+                  onCheckedChange={setImportBibleDefault}
+                />
+              </div>
             </div>
 
             <div className="space-y-1.5 min-w-0">
@@ -4348,7 +4528,9 @@ export const SettingsWorkspace: React.FC = () => {
                       editBibleLanguage.trim() || undefined,
                       editBibleAttribution.trim() || undefined,
                       editBibleCopyright.trim() || undefined,
-                      editBibleActive
+                      editBibleActive,
+                      editBibleColor || null,
+                      editBibleDefault
                     );
                     setEditingBible(null);
                     notifySuccess(
@@ -4369,6 +4551,7 @@ export const SettingsWorkspace: React.FC = () => {
                     <Input
                       id="edit-bible-name"
                       leftIcon={<BookOpen />}
+                      maxLength={80}
                       value={editBibleName}
                       onChange={(e) => setEditBibleName(e.target.value)}
                       required
@@ -4380,6 +4563,7 @@ export const SettingsWorkspace: React.FC = () => {
                     <Input
                       id="edit-bible-code"
                       leftIcon={<Hash />}
+                      maxLength={16}
                       value={editBibleCode}
                       onChange={(e) => setEditBibleCode(e.target.value.toUpperCase())}
                       disabled={editingBible.code === "RV1909"}
@@ -4420,15 +4604,79 @@ export const SettingsWorkspace: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8">
                     <span className="text-xs font-medium">{t("settingsUsers.colStatus")}</span>
-                    <Switch checked={editBibleActive} onCheckedChange={setEditBibleActive} />
+                    <Switch
+                      checked={editBibleActive}
+                      onCheckedChange={(checked) => {
+                        setEditBibleActive(checked);
+                        if (!checked) setEditBibleDefault(false);
+                      }}
+                    />
                   </div>
                 </div>
+
+                {/* Optional Accent Color & Default Toggle */}
+                {(() => {
+                  const otherActiveCount = bibles.filter(
+                    (item) => item.active && item.code !== editingBible.code
+                  ).length;
+                  const mustBeDefault = editBibleActive && otherActiveCount === 0;
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="edit-bible-color">{t("settingsBibles.colorLabel")}</Label>
+                        <div className="h-8 rounded-lg border border-input bg-background px-2.5 flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                            <span
+                              className="relative h-4 w-4 rounded-full border border-black/20 dark:border-white/25 shrink-0 overflow-hidden"
+                              style={{ backgroundColor: editBibleColor || "transparent" }}
+                            >
+                              <input
+                                id="edit-bible-color"
+                                type="color"
+                                value={editBibleColor || "#3b82f6"}
+                                onChange={(e) => setEditBibleColor(e.target.value)}
+                                className="absolute inset-0 opacity-0 cursor-pointer"
+                              />
+                            </span>
+                            <span className="text-[11px] truncate text-muted-foreground font-mono">
+                              {editBibleColor ? editBibleColor.toUpperCase() : t("settingsBibles.noColorLabel")}
+                            </span>
+                          </label>
+                          {editBibleColor && (
+                            <button
+                              type="button"
+                              onClick={() => setEditBibleColor("")}
+                              className="text-[10.5px] text-primary hover:underline shrink-0"
+                            >
+                              {t("settingsBibles.clearColorBtn")}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 self-end h-8"
+                        title={mustBeDefault ? t("settingsBibles.defaultHintSingle") : undefined}
+                      >
+                        <span className="text-xs font-medium truncate">
+                          {t("settingsBibles.defaultLabel")}
+                        </span>
+                        <Switch
+                          checked={mustBeDefault ? true : editBibleDefault}
+                          disabled={!editBibleActive || mustBeDefault}
+                          onCheckedChange={setEditBibleDefault}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="space-y-1.5">
                   <Label htmlFor="edit-bible-attr">{t("settingsBibles.attributionLabel")}</Label>
                   <Input
                     id="edit-bible-attr"
                     leftIcon={<Building2 />}
+                    maxLength={160}
                     value={editBibleAttribution}
                     onChange={(e) => setEditBibleAttribution(e.target.value)}
                     placeholder={t("settingsBibles.optionalPlaceholder")}
@@ -4440,6 +4688,7 @@ export const SettingsWorkspace: React.FC = () => {
                   <Input
                     id="edit-bible-copy"
                     leftIcon={<Shield />}
+                    maxLength={240}
                     value={editBibleCopyright}
                     onChange={(e) => setEditBibleCopyright(e.target.value)}
                     placeholder={t("settingsBibles.optionalPlaceholder")}

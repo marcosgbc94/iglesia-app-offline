@@ -16,6 +16,8 @@ pub struct BibleVersion {
     pub certified_by_name: Option<String>,
     pub attribution: Option<String>,
     pub copyright_notice: Option<String>,
+    pub color: Option<String>,
+    pub is_default: bool,
     pub active: bool,
     pub updated_at: String,
 }

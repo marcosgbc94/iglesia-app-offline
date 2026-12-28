@@ -220,6 +220,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     songTypeColor,
     songIsMix,
     lowerThird,
+    setLowerThird,
     stageMessage,
     countdown,
     screensaverLogo,
@@ -434,6 +435,23 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       unlistenRemote?.();
     };
   }, [broadcastNow, setDisplayStatus]);
+
+  // Auto-dismiss timed/push lower-third banners when their countdown expires
+  useEffect(() => {
+    if (!lowerThird?.active || !lowerThird.expiresAtEpochMs) return;
+    const remainingMs = lowerThird.expiresAtEpochMs - Date.now();
+    if (remainingMs <= 0) {
+      setLowerThird(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const current = useProjectionStore.getState().lowerThird;
+      if (current?.expiresAtEpochMs && Date.now() >= current.expiresAtEpochMs - 50) {
+        setLowerThird(null);
+      }
+    }, remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [lowerThird?.active, lowerThird?.expiresAtEpochMs, setLowerThird]);
 
   // Apply Light/Dark/System mode class to root HTML element (with live OS theme sync)
   useEffect(() => {
@@ -1103,39 +1121,6 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </TooltipContent>
             </Tooltip>
           </div>
-
-          <div className="h-5 w-px bg-border/80 mx-1.5 shrink-0" />
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <RoundIconButton
-                aria-label={t("header.changeTheme")}
-                onClick={() => {
-                  const next: "system" | "light" | "dark" =
-                    uiTheme === "system" ? "light" : uiTheme === "light" ? "dark" : "system";
-                  setUiTheme(next);
-                  const updated = { ...preferences, uiTheme: next };
-                  setPreferences(updated);
-                  void api.savePreferences(updated, false).catch(() => {});
-                }}
-              >
-                {uiTheme === "system" ? (
-                  <Laptop className="h-4 w-4" />
-                ) : uiTheme === "dark" ? (
-                  <Moon className="h-4 w-4" />
-                ) : (
-                  <Sun className="h-4 w-4" />
-                )}
-              </RoundIconButton>
-            </TooltipTrigger>
-            <TooltipContent>
-              {uiTheme === "system"
-                ? t("header.themeSystem")
-                : uiTheme === "light"
-                  ? t("header.themeLight")
-                  : t("header.themeDark")}
-            </TooltipContent>
-          </Tooltip>
         </div>
 
         {/* Center: Centered Global Search Bar (opens Command Palette on click or typing) */}
@@ -1165,179 +1150,60 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           </div>
         </div>
 
-        {/* Right: Uniform RoundIconButtons + Concentric Profile pill */}
-        <div className="flex items-center justify-end gap-1">
-          <div data-tour="live-tools" className="flex items-center gap-1">
-          {/* Lower Third (Non-intrusive Banner) */}
-          <Popover
-            open={lowerThirdOpen}
-            onOpenChange={(open) => {
-              setLowerThirdOpen(open);
-              if (open) {
-                setStageMessageOpen(false);
-                setCountdownOpen(false);
-              }
-            }}
-            align="end"
-            className="w-[340px]"
-            trigger={
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <RoundIconButton
-                    aria-label={t("header.lowerThird")}
-                    active={Boolean(lowerThird?.active) || lowerThirdOpen}
-                    tone="amber"
-                    onClick={() => {
-                      setStageMessageOpen(false);
-                      setCountdownOpen(false);
-                      setLowerThirdOpen((prev) => !prev);
-                    }}
-                  >
-                    <Megaphone className="h-4 w-4" />
-                    {lowerThird?.active && (
-                      <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-background" />
-                    )}
-                  </RoundIconButton>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {lowerThird?.active
-                    ? t("header.lowerThirdActive")
-                    : t("header.lowerThird")}
-                </TooltipContent>
-              </Tooltip>
-            }
-          >
-            <LowerThirdPopoverContent onClose={() => setLowerThirdOpen(false)} />
-          </Popover>
-
-          {/* Private Stage Message (Operator -> Stage / Musicians ONLY) */}
-          <Popover
-            open={stageMessageOpen}
-            onOpenChange={(open) => {
-              setStageMessageOpen(open);
-              if (open) {
-                setLowerThirdOpen(false);
-                setCountdownOpen(false);
-              }
-            }}
-            align="end"
-            className="w-[340px]"
-            trigger={
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <RoundIconButton
-                    aria-label={t("header.stageMessage")}
-                    active={Boolean(stageMessage?.active) || stageMessageOpen}
-                    tone="primary"
-                    onClick={() => {
-                      setLowerThirdOpen(false);
-                      setCountdownOpen(false);
-                      setStageMessageOpen((prev) => !prev);
-                    }}
-                  >
-                    <MessageSquareText className="h-4 w-4" />
-                    {stageMessage?.active && (
-                      <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-background" />
-                    )}
-                  </RoundIconButton>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {stageMessage?.active
-                    ? t("header.stageMessageActive")
-                    : t("header.stageMessage")}
-                </TooltipContent>
-              </Tooltip>
-            }
-          >
-            <StageMessagePopoverContent onClose={() => setStageMessageOpen(false)} />
-          </Popover>
-
-          {/* Screensaver Countdown Timer */}
-          <Popover
-            open={countdownOpen}
-            onOpenChange={(open) => {
-              setCountdownOpen(open);
-              if (open) {
-                setLowerThirdOpen(false);
-                setStageMessageOpen(false);
-              }
-            }}
-            align="end"
-            className="w-[330px]"
-            trigger={
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <RoundIconButton
-                    aria-label={t("header.countdown")}
-                    active={Boolean(countdown?.active) || countdownOpen}
-                    tone="sky"
-                    onClick={() => {
-                      setLowerThirdOpen(false);
-                      setStageMessageOpen(false);
-                      setCountdownOpen((prev) => !prev);
-                    }}
-                  >
-                    <Timer className="h-4 w-4" />
-                    {countdown?.active && (
-                      <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-sky-500 ring-2 ring-background" />
-                    )}
-                  </RoundIconButton>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {countdown?.active
-                    ? t("header.countdownActive")
-                    : t("header.countdown")}
-                </TooltipContent>
-              </Tooltip>
-            }
-          >
-            <CountdownPopoverContent onClose={() => setCountdownOpen(false)} />
-          </Popover>
-          </div>
-
+        {/* Right: Cloud Sync (optional) + 3-Theme Pill + Concentric Profile pill */}
+        <div className="flex items-center justify-end gap-1.5">
           {/* Cloud Sync Button — ONLY rendered when compiled with feature flag `cloud-sync` */}
           {cloudSyncEnabled && (
-            <Button size="sm" variant="outline" className="mr-1 h-8">
-              <Cloud className="h-4 w-4" /> {t("shell.syncButton")}
-            </Button>
+            <>
+              <Button size="sm" variant="outline" className="mr-1 h-8">
+                <Cloud className="h-4 w-4" /> {t("shell.syncButton")}
+              </Button>
+              <div className="h-5 w-px bg-border/80 mx-1 shrink-0" />
+            </>
           )}
 
-          <div className="h-5 w-px bg-border/80 mx-1 shrink-0" />
-
-          <div data-tour="displays" className="flex items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <RoundIconButton
-                aria-label={projectorOpen ? t("header.projectorOpen") : t("header.projectorClosed")}
-                active={projectorOpen}
-                tone="primary"
-                onClick={handleToggleProjector}
-              >
-                <Monitor className="h-4 w-4" />
-              </RoundIconButton>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>{projectorOpen ? t("header.projectorOpen") : t("header.projectorClosed")}</span>
-              <ShortcutKbd combo={shortcuts.toggle_projector} />
-            </TooltipContent>
-          </Tooltip>
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <RoundIconButton
-                aria-label={t("header.stage")}
-                active={stageOpen}
-                tone="primary"
-                onClick={handleToggleStage}
-              >
-                <Tv className="h-4 w-4" />
-              </RoundIconButton>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>{stageOpen ? t("header.stageOpen") : t("header.stageClosed")}</span>
-              <ShortcutKbd combo={shortcuts.toggle_stage} />
-            </TooltipContent>
-          </Tooltip>
+          {/* 3-Theme Switcher Pill (Light / Dark / System) */}
+          <div
+            role="group"
+            aria-label={t("header.changeTheme")}
+            className="inline-flex items-center gap-0.5 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] p-0.5 shrink-0"
+          >
+            {(
+              [
+                { id: "light" as const, icon: Sun, label: t("header.themeLight") },
+                { id: "dark" as const, icon: Moon, label: t("header.themeDark") },
+                { id: "system" as const, icon: Laptop, label: t("header.themeSystem") },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = uiTheme === opt.id;
+              return (
+                <Tooltip key={opt.id}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={opt.label}
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (uiTheme === opt.id) return;
+                        setUiTheme(opt.id);
+                        const updated = { ...preferences, uiTheme: opt.id };
+                        setPreferences(updated);
+                        void api.savePreferences(updated, false).catch(() => {});
+                      }}
+                      className={`h-7 w-7 rounded-full flex items-center justify-center transition-all ${
+                        active
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.09]"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{opt.label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
           </div>
 
           {activeUser && (
@@ -1361,90 +1227,130 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <div className="px-3 py-2.5 flex items-center gap-2.5">
-                  <span className="h-9 w-9 rounded-full bg-primary/15 text-primary ring-1 ring-primary/25 flex items-center justify-center shrink-0">
-                    <UserIcon className="h-[18px] w-[18px]" />
+              <DropdownMenuContent align="end" className="w-64 p-1.5">
+                {/* Elevated Profile Header Card */}
+                <div className="rounded-xl bg-gradient-to-br from-primary/15 via-primary/5 to-transparent p-2.5 mb-1.5 flex items-center gap-2.5">
+                  <span className="h-10 w-10 rounded-full bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/25 flex items-center justify-center shrink-0">
+                    <UserIcon className="h-5 w-5" />
                   </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold truncate">{activeUser.displayName}</div>
-                    <div className="text-[11px] text-muted-foreground truncate">
-                      @{activeUser.username} • {activeRoleLabel}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold truncate leading-tight">
+                      {activeUser.displayName}
                     </div>
+                    <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+                      @{activeUser.username}
+                    </div>
+                    <span className="mt-1 inline-flex items-center rounded-full bg-primary/15 text-primary px-2 py-0.5 text-[10px] font-semibold leading-none">
+                      {activeRoleLabel}
+                    </span>
                   </div>
                 </div>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={openAccountModal}>
-                  <UserCog className="h-4 w-4 text-muted-foreground" />
-                  <span>{t("header.myProfile")}</span>
+
+                {/* Account & Settings */}
+                <DropdownMenuItem onSelect={openAccountModal} className="rounded-lg py-1.5 gap-2.5">
+                  <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
+                    <UserCog className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="font-medium">{t("header.myProfile")}</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setActiveTab("settings")} className="justify-between">
-                  <span className="inline-flex items-center gap-2">
-                    <Settings className="h-4 w-4 text-muted-foreground" />
-                    <span>{t("nav.settings")}</span>
+                <DropdownMenuItem
+                  onSelect={() => setActiveTab("settings")}
+                  className="rounded-lg py-1.5 justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
+                      <Settings className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="font-medium">{t("nav.settings")}</span>
                   </span>
                   <ShortcutKbd combo={shortcuts.nav_settings} />
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setShortcutsGuideOpen(true)} className="justify-between">
-                  <span className="inline-flex items-center gap-2">
-                    <Keyboard className="h-4 w-4 text-muted-foreground" />
+
+                <DropdownMenuSeparator className="my-1.5" />
+
+                {/* Help & Info */}
+                <DropdownMenuItem
+                  onSelect={() => setShortcutsGuideOpen(true)}
+                  className="rounded-lg py-1.5 justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
+                      <Keyboard className="h-3.5 w-3.5" />
+                    </span>
                     <span>{t("header.shortcutsGuide")}</span>
                   </span>
                   <ShortcutKbd combo="F1" />
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setTourOpen(true)}>
-                  <Compass className="h-4 w-4 text-muted-foreground" />
+                <DropdownMenuItem onSelect={() => setTourOpen(true)} className="rounded-lg py-1.5 gap-2.5">
+                  <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
+                    <Compass className="h-3.5 w-3.5" />
+                  </span>
                   <span>{t("header.welcomeTour")}</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setAboutLegalOpen(true)}>
-                  <Info className="h-4 w-4 text-muted-foreground" />
+                <DropdownMenuItem onSelect={() => setAboutLegalOpen(true)} className="rounded-lg py-1.5 gap-2.5">
+                  <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
+                    <Info className="h-3.5 w-3.5" />
+                  </span>
                   <span>{t("header.aboutLegal")}</span>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={async () => {
-                    const guard = useAppStore.getState().navigationGuard;
-                    if (guard) {
-                      guard(() => {
-                        useAppStore.getState().setNavigationGuard(null);
-                        onLockSession();
+
+                <DropdownMenuSeparator className="my-1.5" />
+
+                {/* Circular Footer Action Buttons: Sign Out & Exit App */}
+                <div className="grid grid-cols-2 gap-2 px-1 pt-1 pb-0.5">
+                  <DropdownMenuItem
+                    onSelect={async () => {
+                      const guard = useAppStore.getState().navigationGuard;
+                      if (guard) {
+                        guard(() => {
+                          useAppStore.getState().setNavigationGuard(null);
+                          onLockSession();
+                        });
+                        return;
+                      }
+                      const confirmed = await confirmAction({
+                        title: `${t("header.signOut")}?`,
+                        description: t("header.signOutConfirmDesc"),
+                        confirmLabel: t("header.signOut"),
+                        variant: "destructive",
                       });
-                      return;
-                    }
-                    const confirmed = await confirmAction({
-                      title: `${t("header.signOut")}?`,
-                      description: t("header.signOutConfirmDesc"),
-                      confirmLabel: t("header.signOut"),
-                      variant: "destructive",
-                    });
-                    if (confirmed) onLockSession();
-                  }}
-                  className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span>{t("header.signOut")}</span>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={async () => {
-                    const confirmed = await confirmAction({
-                      title: t("header.exitAppConfirmTitle"),
-                      description: t("header.exitAppConfirmDesc"),
-                      confirmLabel: t("header.exitApp"),
-                      variant: "destructive",
-                    });
-                    if (!confirmed) return;
-                    try {
-                      await api.exitApp();
-                    } catch {
-                      window.close();
-                    }
-                  }}
-                  className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                >
-                  <Power className="h-4 w-4" />
-                  <span>{t("header.exitApp")}</span>
-                </DropdownMenuItem>
+                      if (confirmed) onLockSession();
+                    }}
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-xl py-2 px-2 cursor-pointer focus:bg-amber-500/10"
+                  >
+                    <span className="h-10 w-10 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30 group-hover:bg-amber-500 group-hover:text-white group-focus:bg-amber-500 group-focus:text-white shadow-sm flex items-center justify-center transition-all duration-150">
+                      <LogOut className="h-4 w-4" />
+                    </span>
+                    <span className="text-[10.5px] font-medium text-muted-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 text-center leading-tight">
+                      {t("header.signOut")}
+                    </span>
+                  </DropdownMenuItem>
+
+                  <DropdownMenuItem
+                    onSelect={async () => {
+                      const confirmed = await confirmAction({
+                        title: t("header.exitAppConfirmTitle"),
+                        description: t("header.exitAppConfirmDesc"),
+                        confirmLabel: t("header.exitApp"),
+                        variant: "destructive",
+                      });
+                      if (!confirmed) return;
+                      try {
+                        await api.exitApp();
+                      } catch {
+                        window.close();
+                      }
+                    }}
+                    className="group flex flex-col items-center justify-center gap-1.5 rounded-xl py-2 px-2 cursor-pointer focus:bg-destructive/10"
+                  >
+                    <span className="h-10 w-10 rounded-full bg-destructive/15 text-destructive ring-1 ring-destructive/30 group-hover:bg-destructive group-hover:text-destructive-foreground group-focus:bg-destructive group-focus:text-destructive-foreground shadow-sm flex items-center justify-center transition-all duration-150">
+                      <Power className="h-4 w-4" />
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-destructive/90 group-hover:text-destructive text-center leading-tight">
+                      {t("header.exitAppShort")}
+                    </span>
+                  </DropdownMenuItem>
+                </div>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -1750,14 +1656,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           </div>
         </main>
 
-        {/* BOTTOM LIVE PLAYER BAR (Full-width or Floating Dock) */}
+        {/* BOTTOM LIVE PLAYER BAR (Full-width Extended or Floating Dock) */}
         <footer
           data-tour="live-bar"
           aria-label={t("shell.liveBarAria")}
-          className={`absolute z-30 flex items-center justify-between gap-4 shrink-0 overflow-hidden transition-all duration-300 ${
+          className={`absolute z-30 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center shrink-0 overflow-hidden transition-all duration-300 ${
             liveBarDock
-              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-3rem),940px)] h-14 px-4 rounded-2xl border border-white/25 shadow-2xl"
-              : "inset-x-0 bottom-0 h-16 px-4"
+              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-2.5rem),1040px)] h-14 px-3.5 gap-3 rounded-2xl border border-white/25 shadow-2xl"
+              : "inset-x-0 bottom-0 h-16 px-4 gap-4"
           } ${liveBarGlass ? liveBarStyle.barClass : liveBarStyle.solidBarClass}`}
         >
         {/* Subtle mirror top highlight sheen (only in Glass mode) */}
@@ -1782,7 +1688,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         )}
 
         {/* LEFT: Now Playing / On-Air Info (click to jump to active module) */}
-        <div className="flex items-center gap-3 min-w-0 flex-1 max-w-[34%]">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={handleJumpToLiveSource}
@@ -1792,7 +1698,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 ? t("liveBar.jumpToSource")
                 : t("liveBar.noActiveBroadcast")
             }
-            className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 transition-colors enabled:hover:bg-white/10 disabled:cursor-default"
+            className="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-xl px-1.5 py-1 -mx-1.5 transition-colors enabled:hover:bg-white/10 disabled:cursor-default"
           >
             {!hasMediaOverlay && isLiveActive && source === "song" ? (
               <SongAvatar
@@ -1800,11 +1706,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 color={songTypeColor}
                 isMix={songIsMix}
                 size="md"
-                className="h-10 w-10 rounded-xl border border-white/25 shadow-md"
+                className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl border border-white/25 shadow-md`}
               />
             ) : (
               <div
-                className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
+                className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
                   (isLiveActive || hasMediaOverlay) && panicMode === "normal"
                     ? "bg-white/20 shadow-inner"
                     : "bg-white/10"
@@ -1812,23 +1718,23 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               >
                 {hasMediaOverlay ? (
                   mediaOverlay?.kind === "youtube" ? (
-                    <Youtube className="h-5 w-5" />
+                    <Youtube className="h-4.5 w-4.5" />
                   ) : (
-                    <Film className="h-5 w-5" />
+                    <Film className="h-4.5 w-4.5" />
                   )
                 ) : !isLiveActive ? (
-                  <MonitorOff className="h-5 w-5 opacity-70" />
+                  <MonitorOff className="h-4.5 w-4.5 opacity-70" />
                 ) : source === "alert" ? (
-                  <Bell className="h-5 w-5" />
+                  <Bell className="h-4.5 w-4.5" />
                 ) : source === "bible" ? (
-                  <BookOpen className="h-5 w-5" />
+                  <BookOpen className="h-4.5 w-4.5" />
                 ) : (
-                  <Music className="h-5 w-5" />
+                  <Music className="h-4.5 w-4.5" />
                 )}
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span
                   className={`h-2 w-2 rounded-full shrink-0 ${
                     (isLiveActive || hasMediaOverlay) && panicMode === "normal"
@@ -1846,7 +1752,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       : songTitle || currentSlide?.title || t("header.liveBadge")}
                 </span>
                 {panicMode !== "normal" && (
-                  <span className="rounded-full bg-black/30 border border-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide shrink-0 text-white">
+                  <span className="rounded-full bg-black/30 border border-white/20 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide shrink-0 text-white">
                     {panicMode === "blackout"
                       ? t("liveBar.badgeBlackout")
                       : panicMode === "clear_text"
@@ -1890,7 +1796,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </div>
           </button>
 
-          {setlistPlayback && isLiveActive && (
+          {setlistPlayback && isLiveActive && !liveBarDock && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -1912,7 +1818,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         </div>
 
         {/* CENTER: Player Transport + Media Sync + Live Output Panic Controls */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center justify-center gap-1.5 shrink-0">
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -1930,7 +1836,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </TooltipContent>
           </Tooltip>
 
-          <div className="h-6 w-px bg-current/20 mx-1" />
+          <div className="h-5 w-px bg-current/20 mx-0.5" />
 
           <Tooltip>
             <TooltipTrigger asChild>
@@ -1974,7 +1880,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         ? t("shell.pauseAutoplay")
                         : t("shell.startAutoplay")
                   }
-                  className="h-10 w-10 rounded-full flex items-center justify-center bg-white text-slate-900 hover:scale-105 active:scale-95 disabled:opacity-40 shadow-md transition-all"
+                  className={`${
+                    liveBarDock ? "h-9 w-9" : "h-10 w-10"
+                  } rounded-full flex items-center justify-center bg-white text-slate-900 hover:scale-105 active:scale-95 disabled:opacity-40 shadow-md transition-all`}
                 >
                   {(hasMediaOverlay ? mediaOverlay?.playing : autoplayActive) ? (
                     <Pause className="h-4 w-4 fill-current" />
@@ -2025,7 +1933,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           {hasMediaOverlay && mediaOverlay && (
             <>
-              <div className="h-6 w-px bg-current/20 mx-1" />
+              <div className="h-5 w-px bg-current/20 mx-0.5" />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -2062,83 +1970,97 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </>
           )}
 
-          <div className="h-6 w-px bg-current/20 mx-1.5" />
+          <div className="h-5 w-px bg-current/20 mx-1" />
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("shell.blackoutAria")}
-                aria-pressed={panicMode === "blackout"}
-                onClick={() => togglePanicMode("blackout")}
-                className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
-                  panicMode === "blackout"
-                    ? "bg-red-500 border-red-300 text-white shadow-sm"
-                    : "bg-black/15 border-white/20 hover:bg-black/25"
-                }`}
-              >
-                <Square className="h-3.5 w-3.5 fill-current" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>{t("shell.blackoutTooltip")}</span>
-              <ShortcutKbd combo={shortcuts.toggle_blackout} />
-            </TooltipContent>
-          </Tooltip>
+          <div
+            className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 shrink-0 ${
+              liveBarDock ? "p-0.5" : "p-1"
+            }`}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("shell.blackoutAria")}
+                  aria-pressed={panicMode === "blackout"}
+                  onClick={() => togglePanicMode("blackout")}
+                  className={`${
+                    liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                  } rounded-full flex items-center justify-center transition-all ${
+                    panicMode === "blackout"
+                      ? "bg-red-500 text-white shadow-sm"
+                      : "hover:bg-white/15"
+                  }`}
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>{t("shell.blackoutTooltip")}</span>
+                <ShortcutKbd combo={shortcuts.toggle_blackout} />
+              </TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("shell.clearTextAria")}
-                aria-pressed={panicMode === "clear_text"}
-                onClick={() => togglePanicMode("clear_text")}
-                className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
-                  panicMode === "clear_text"
-                    ? "bg-amber-500 border-amber-300 text-white shadow-sm"
-                    : "bg-black/15 border-white/20 hover:bg-black/25"
-                }`}
-              >
-                <EyeOff className="h-3.5 w-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>{t("shell.clearTextTooltip")}</span>
-              <ShortcutKbd combo={shortcuts.toggle_clear_text} />
-            </TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("shell.clearTextAria")}
+                  aria-pressed={panicMode === "clear_text"}
+                  onClick={() => togglePanicMode("clear_text")}
+                  className={`${
+                    liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                  } rounded-full flex items-center justify-center transition-all ${
+                    panicMode === "clear_text"
+                      ? "bg-amber-500 text-white shadow-sm"
+                      : "hover:bg-white/15"
+                  }`}
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>{t("shell.clearTextTooltip")}</span>
+                <ShortcutKbd combo={shortcuts.toggle_clear_text} />
+              </TooltipContent>
+            </Tooltip>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("shell.clearScreenAria")}
-                aria-pressed={panicMode === "screensaver"}
-                onClick={clearScreen}
-                className={`h-8 w-8 rounded-full border flex items-center justify-center transition-all ${
-                  panicMode === "screensaver"
-                    ? "bg-black/30 border-white/40"
-                    : "bg-black/15 border-white/20 hover:bg-black/25"
-                }`}
-              >
-                <MonitorOff className="h-3.5 w-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>{t("shell.clearScreenTooltip")}</span>
-              <ShortcutKbd combo={shortcuts.clear_screen} />
-            </TooltipContent>
-          </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("shell.clearScreenAria")}
+                  aria-pressed={panicMode === "screensaver"}
+                  onClick={clearScreen}
+                  className={`${
+                    liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                  } rounded-full flex items-center justify-center transition-all ${
+                    panicMode === "screensaver"
+                      ? "bg-white/25 text-white shadow-sm"
+                      : "hover:bg-white/15"
+                  }`}
+                >
+                  <MonitorOff className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>{t("shell.clearScreenTooltip")}</span>
+                <ShortcutKbd combo={shortcuts.clear_screen} />
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
 
-        {/* RIGHT: Independent Compact Song Audio & Video Pills (only if song has them) + Monitor Selector + Displays */}
-        <div className="flex items-center justify-end gap-1.5 flex-1 max-w-[36%]">
+        {/* RIGHT: Compact Song Audio & Video Controls + Live Tools (Lower Third, Stage Message, Countdown) */}
+        <div className="flex items-center justify-end gap-1.5 min-w-0">
           {songAudioState && (
             <div
-              className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 text-white shrink-0"
+              className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 text-white shrink-0 ${
+                liveBarDock ? "p-0.5 pl-1.5" : "p-1 pl-2"
+              }`}
               title={t("shell.songAudioTitle", { filename: songAudioState.filename })}
             >
-              <Music className="h-3 w-3 opacity-80 ml-0.5 shrink-0" />
+              <Music className="h-3.5 w-3.5 opacity-80 shrink-0" />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -2149,16 +2071,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
                       )
                     }
-                    className={`h-6 w-6 rounded-full flex items-center justify-center transition-all ${
+                    className={`${
+                      liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                    } rounded-full flex items-center justify-center transition-all ${
                       songAudioState.playing
                         ? "bg-emerald-400 text-slate-950 shadow-sm"
                         : "bg-white/15 hover:bg-white/25 text-white"
                     }`}
                   >
                     {songAudioState.playing ? (
-                      <Pause className="h-3 w-3 fill-current" />
+                      <Pause className="h-3.5 w-3.5 fill-current" />
                     ) : (
-                      <Play className="h-3 w-3 fill-current ml-0.5" />
+                      <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
                     )}
                   </button>
                 </TooltipTrigger>
@@ -2176,10 +2100,12 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipContent>
               </Tooltip>
 
-              <span className="hidden 2xl:inline text-[10px] font-mono tabular-nums opacity-90 px-0.5 select-none">
-                {formatMediaTime(songAudioState.currentTime)}
-                {songAudioState.duration > 0 ? `/${formatMediaTime(songAudioState.duration)}` : ""}
-              </span>
+              {!liveBarDock && (
+                <span className="hidden 2xl:inline text-[10px] font-mono tabular-nums opacity-90 px-0.5 select-none">
+                  {formatMediaTime(songAudioState.currentTime)}
+                  {songAudioState.duration > 0 ? `/${formatMediaTime(songAudioState.duration)}` : ""}
+                </span>
+              )}
 
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -2191,12 +2117,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_mute" })
                       )
                     }
-                    className="h-6 w-6 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+                    className={`${
+                      liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                    } rounded-full flex items-center justify-center hover:bg-white/20 transition-colors`}
                   >
                     {songAudioState.muted ? (
-                      <VolumeX className="h-3 w-3 opacity-75" />
+                      <VolumeX className="h-3.5 w-3.5 opacity-75" />
                     ) : (
-                      <Volume2 className="h-3 w-3" />
+                      <Volume2 className="h-3.5 w-3.5" />
                     )}
                   </button>
                 </TooltipTrigger>
@@ -2209,16 +2137,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           {songVideoState && (
             <div
-              className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 px-1.5 py-0.5 text-white shrink-0"
+              className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 text-white shrink-0 ${
+                liveBarDock ? "p-0.5 pl-1.5" : "p-1 pl-2"
+              }`}
               title={t("shell.songVideoTitle", {
                 kind: songVideoState.kind === "youtube" ? "YouTube" : t("shell.mediaVideo"),
                 label: songVideoState.label,
               })}
             >
               {songVideoState.kind === "youtube" ? (
-                <Youtube className="h-3 w-3 text-red-400 ml-0.5 shrink-0" />
+                <Youtube className="h-3.5 w-3.5 text-red-400 shrink-0" />
               ) : (
-                <Film className="h-3 w-3 opacity-80 ml-0.5 shrink-0" />
+                <Film className="h-3.5 w-3.5 opacity-80 shrink-0" />
               )}
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -2236,16 +2166,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
                       )
                     }
-                    className={`h-6 w-6 rounded-full flex items-center justify-center transition-all ${
+                    className={`${
+                      liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                    } rounded-full flex items-center justify-center transition-all ${
                       songVideoState.playing
                         ? "bg-sky-400 text-slate-950 shadow-sm"
                         : "bg-white/15 hover:bg-white/25 text-white"
                     }`}
                   >
                     {songVideoState.playing ? (
-                      <Pause className="h-3 w-3 fill-current" />
+                      <Pause className="h-3.5 w-3.5 fill-current" />
                     ) : (
-                      <Play className="h-3 w-3 fill-current ml-0.5" />
+                      <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
                     )}
                   </button>
                 </TooltipTrigger>
@@ -2278,12 +2210,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           new CustomEvent("himnario:song-video-cmd", { detail: "toggle_mute" })
                         )
                       }
-                      className="h-6 w-6 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
+                      className={`${
+                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                      } rounded-full flex items-center justify-center hover:bg-white/20 transition-colors`}
                     >
                       {songVideoState.muted ? (
-                        <VolumeX className="h-3 w-3 opacity-75" />
+                        <VolumeX className="h-3.5 w-3.5 opacity-75" />
                       ) : (
-                        <Volume2 className="h-3 w-3" />
+                        <Volume2 className="h-3.5 w-3.5" />
                       )}
                     </button>
                   </TooltipTrigger>
@@ -2295,10 +2229,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </div>
           )}
 
-          {monitors.length > 1 && (
+          {(songAudioState || songVideoState) && (
+            <div className="h-5 w-px bg-current/20 mx-0.5 shrink-0" />
+          )}
+
+          {!liveBarDock && monitors.length > 1 && (
             <select
               title={t("shell.monitorSelectTitle")}
-              className="h-8 max-w-[145px] rounded-full border border-white/25 bg-black/25 px-2.5 text-[11px] text-white outline-none hover:bg-black/35 transition-colors"
+              className="hidden 2xl:block h-8 max-w-[130px] rounded-full border border-white/20 bg-black/25 px-2.5 text-[11px] text-white outline-none hover:bg-black/35 transition-colors shrink-0"
               value={preferences.projectorMonitor ?? ""}
               onChange={async (e) => {
                 const monitorName = e.target.value || null;
@@ -2321,69 +2259,230 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </select>
           )}
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={handleToggleProjector}
-                aria-label={t("shell.toggleProjectorAria")}
-                className={`relative h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
-                  projectorOpen
-                    ? "bg-emerald-500/30 border-emerald-300/70 text-white shadow-sm"
-                    : "bg-white/10 border-white/20 text-white/75 hover:bg-white/20 hover:text-white"
-                }`}
-              >
-                <Monitor className="h-4 w-4" />
-                <span
-                  className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-slate-900/50 ${
-                    projectorOpen
-                      ? "bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
-                      : "bg-white/35"
-                  }`}
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>
-                {projectorOpen
-                  ? t("shell.projectorActiveTooltip")
-                  : t("shell.projectorClosedTooltip")}
-              </span>
-              <ShortcutKbd combo={shortcuts.toggle_projector} />
-            </TooltipContent>
-          </Tooltip>
+          {/* Live Tools Pill: Lower Third (Aviso), Stage Message (Mensaje), Countdown (Cronómetro) */}
+          <div
+            data-tour="live-tools"
+            className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 shrink-0 ${
+              liveBarDock ? "p-0.5" : "p-1"
+            }`}
+          >
+            {/* Lower Third (Aviso / Cintillo) */}
+            <Popover
+              open={lowerThirdOpen}
+              onOpenChange={(open) => {
+                setLowerThirdOpen(open);
+                if (open) {
+                  setStageMessageOpen(false);
+                  setCountdownOpen(false);
+                }
+              }}
+              align="end"
+              sideOffset={liveBarDock ? 14 : 18}
+              className="w-[340px]"
+              trigger={
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("header.lowerThird")}
+                      aria-pressed={Boolean(lowerThird?.active) || lowerThirdOpen}
+                      onClick={() => {
+                        setStageMessageOpen(false);
+                        setCountdownOpen(false);
+                        setLowerThirdOpen((prev) => !prev);
+                      }}
+                      className={`relative ${
+                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                      } rounded-full flex items-center justify-center transition-all ${
+                        lowerThird?.active
+                          ? "bg-amber-400 text-slate-950 shadow-sm"
+                          : lowerThirdOpen
+                            ? "bg-white/25 text-white"
+                            : "hover:bg-white/15"
+                      }`}
+                    >
+                      <Megaphone className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {lowerThird?.active
+                      ? t("header.lowerThirdActive")
+                      : t("header.lowerThird")}
+                  </TooltipContent>
+                </Tooltip>
+              }
+            >
+              <LowerThirdPopoverContent onClose={() => setLowerThirdOpen(false)} />
+            </Popover>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={handleToggleStage}
-                aria-label={t("shell.toggleStageAria")}
-                className={`relative h-9 w-9 rounded-full border flex items-center justify-center transition-all ${
-                  stageOpen
-                    ? "bg-emerald-500/30 border-emerald-300/70 text-white shadow-sm"
-                    : "bg-white/10 border-white/20 text-white/75 hover:bg-white/20 hover:text-white"
-                }`}
-              >
-                <Tv className="h-4 w-4" />
-                <span
-                  className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-slate-900/50 ${
-                    stageOpen
-                      ? "bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
-                      : "bg-white/35"
+            {/* Private Stage Message (Mensaje a escenario) */}
+            <Popover
+              open={stageMessageOpen}
+              onOpenChange={(open) => {
+                setStageMessageOpen(open);
+                if (open) {
+                  setLowerThirdOpen(false);
+                  setCountdownOpen(false);
+                }
+              }}
+              align="end"
+              sideOffset={liveBarDock ? 14 : 18}
+              className="w-[340px]"
+              trigger={
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("header.stageMessage")}
+                      aria-pressed={Boolean(stageMessage?.active) || stageMessageOpen}
+                      onClick={() => {
+                        setLowerThirdOpen(false);
+                        setCountdownOpen(false);
+                        setStageMessageOpen((prev) => !prev);
+                      }}
+                      className={`relative ${
+                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                      } rounded-full flex items-center justify-center transition-all ${
+                        stageMessage?.active
+                          ? "bg-emerald-400 text-slate-950 shadow-sm"
+                          : stageMessageOpen
+                            ? "bg-white/25 text-white"
+                            : "hover:bg-white/15"
+                      }`}
+                    >
+                      <MessageSquareText className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {stageMessage?.active
+                      ? t("header.stageMessageActive")
+                      : t("header.stageMessage")}
+                  </TooltipContent>
+                </Tooltip>
+              }
+            >
+              <StageMessagePopoverContent onClose={() => setStageMessageOpen(false)} />
+            </Popover>
+
+            {/* Screensaver Countdown Timer (Cronómetro) */}
+            <Popover
+              open={countdownOpen}
+              onOpenChange={(open) => {
+                setCountdownOpen(open);
+                if (open) {
+                  setLowerThirdOpen(false);
+                  setStageMessageOpen(false);
+                }
+              }}
+              align="end"
+              sideOffset={liveBarDock ? 14 : 18}
+              className="w-[330px]"
+              trigger={
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("header.countdown")}
+                      aria-pressed={Boolean(countdown?.active) || countdownOpen}
+                      onClick={() => {
+                        setLowerThirdOpen(false);
+                        setStageMessageOpen(false);
+                        setCountdownOpen((prev) => !prev);
+                      }}
+                      className={`relative ${
+                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                      } rounded-full flex items-center justify-center transition-all ${
+                        countdown?.active
+                          ? "bg-sky-400 text-slate-950 shadow-sm"
+                          : countdownOpen
+                            ? "bg-white/25 text-white"
+                            : "hover:bg-white/15"
+                      }`}
+                    >
+                      <Timer className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {countdown?.active
+                      ? t("header.countdownActive")
+                      : t("header.countdown")}
+                  </TooltipContent>
+                </Tooltip>
+              }
+            >
+              <CountdownPopoverContent onClose={() => setCountdownOpen(false)} />
+            </Popover>
+          </div>
+
+          {/* Displays Pill: External Projector & Stage Return */}
+          <div
+            data-tour="displays"
+            className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 shrink-0 ${
+              liveBarDock ? "p-0.5" : "p-1"
+            }`}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={handleToggleProjector}
+                  aria-label={projectorOpen ? t("header.projectorOpen") : t("header.projectorClosed")}
+                  aria-pressed={projectorOpen}
+                  className={`relative ${
+                    liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                  } rounded-full flex items-center justify-center transition-all ${
+                    projectorOpen
+                      ? "bg-primary text-primary-foreground shadow-sm ring-1 ring-white/35"
+                      : "hover:bg-white/15"
                   }`}
-                />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="flex items-center gap-2">
-              <span>
-                {stageOpen
-                  ? t("shell.stageActiveTooltip")
-                  : t("shell.stageClosedTooltip")}
-              </span>
-              <ShortcutKbd combo={shortcuts.toggle_stage} />
-            </TooltipContent>
-          </Tooltip>
+                >
+                  <Monitor className="h-3.5 w-3.5" />
+                  {projectorOpen && (
+                    <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-slate-900/70" />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>
+                  {projectorOpen
+                    ? t("shell.projectorActiveTooltip")
+                    : t("shell.projectorClosedTooltip")}
+                </span>
+                <ShortcutKbd combo={shortcuts.toggle_projector} />
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={handleToggleStage}
+                  aria-label={t("header.stage")}
+                  aria-pressed={stageOpen}
+                  className={`relative ${
+                    liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                  } rounded-full flex items-center justify-center transition-all ${
+                    stageOpen
+                      ? "bg-primary text-primary-foreground shadow-sm ring-1 ring-white/35"
+                      : "hover:bg-white/15"
+                  }`}
+                >
+                  <Tv className="h-3.5 w-3.5" />
+                  {stageOpen && (
+                    <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-slate-900/70" />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                <span>
+                  {stageOpen
+                    ? t("shell.stageActiveTooltip")
+                    : t("shell.stageClosedTooltip")}
+                </span>
+                <ShortcutKbd combo={shortcuts.toggle_stage} />
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
         </footer>
       </div>
