@@ -559,6 +559,17 @@ export interface ProjectorStyleInput {
   backgroundBlur: number;
 }
 
+export interface BackgroundAsset {
+  uuid: string;
+  userUuid: string;
+  name: string;
+  kind: "image" | "video";
+  filePath: string;
+  relativePath: string;
+  isSystem: boolean;
+  updatedAt: string;
+}
+
 export interface DashboardStats {
   totalSongs: number;
   totalSongTypes: number;
@@ -679,6 +690,8 @@ export interface LiveMediaOverlay {
   /** Pan offsets in percentage (-50..50) when zoomed in */
   panX?: number;
   panY?: number;
+  /** Solid backdrop color behind contained or transparent PNG images (default #000000) */
+  backgroundColor?: string;
 }
 
 export interface LiveLowerThird {
@@ -696,6 +709,24 @@ export interface LiveStageMessage {
   text: string;
   active: boolean;
   sentAtEpochMs?: number;
+}
+
+export type LiveReactionKind =
+  | "fireworks"
+  | "confetti"
+  | "hearts"
+  | "sparkles"
+  | "amen"
+  | "glory"
+  | "hallelujah"
+  | "christ_comes"
+  | "birthday"
+  | "applause";
+
+export interface LiveReactionOverlay {
+  id: number;
+  kind: LiveReactionKind;
+  durationMs: number;
 }
 
 export type CountdownFinishAction = "show_message" | "hide_to_screensaver" | "keep_zero";
@@ -828,6 +859,7 @@ export interface LiveProjectionPayload {
   lowerThird?: LiveLowerThird | null;
   stageMessage?: LiveStageMessage | null;
   countdown?: LiveCountdown | null;
+  reaction?: LiveReactionOverlay | null;
   screensaverLogo?: LiveScreensaverLogo | null;
   nextSetlistItem?: LiveNextSetlistItem | null;
   slideTransition?: SlideTransitionStyle;

@@ -1,4 +1,5 @@
 const FADE_CLASSES = ["scroll-fade-top", "scroll-fade-bottom", "scroll-fade-both"] as const;
+const FADE_X_CLASSES = ["scroll-fade-left", "scroll-fade-right", "scroll-fade-x-both"] as const;
 
 function updateElementScrollFade(el: HTMLElement): void {
   const role = el.getAttribute("role");
@@ -40,6 +41,34 @@ function updateElementScrollFade(el: HTMLElement): void {
   }
 }
 
+function updateElementHorizontalScrollFade(el: HTMLElement): void {
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  if (maxScroll <= 4) {
+    el.classList.remove(...FADE_X_CLASSES);
+    return;
+  }
+
+  const canScrollLeft = el.scrollLeft > 4;
+  const canScrollRight = maxScroll - el.scrollLeft > 4;
+
+  const target =
+    canScrollLeft && canScrollRight
+      ? "scroll-fade-x-both"
+      : canScrollLeft
+        ? "scroll-fade-left"
+        : canScrollRight
+          ? "scroll-fade-right"
+          : null;
+
+  for (const cls of FADE_X_CLASSES) {
+    if (cls === target) {
+      if (!el.classList.contains(cls)) el.classList.add(cls);
+    } else if (el.classList.contains(cls)) {
+      el.classList.remove(cls);
+    }
+  }
+}
+
 /**
  * Automatically applies subtle top/bottom alpha scroll-fade masks to all
  * `.overflow-y-auto` containers whenever they actually have content overflowing
@@ -58,6 +87,10 @@ export function initGlobalScrollFades(): () => void {
     for (let i = 0; i < nodes.length; i++) {
       updateElementScrollFade(nodes[i]);
     }
+    const xNodes = document.querySelectorAll<HTMLElement>("[data-scroll-fade-x]");
+    for (let i = 0; i < xNodes.length; i++) {
+      updateElementHorizontalScrollFade(xNodes[i]);
+    }
   };
 
   const scheduleScan = () => {
@@ -67,8 +100,13 @@ export function initGlobalScrollFades(): () => void {
 
   const onScroll = (e: Event) => {
     const target = e.target;
-    if (target instanceof HTMLElement && target.classList.contains("overflow-y-auto")) {
-      updateElementScrollFade(target);
+    if (target instanceof HTMLElement) {
+      if (target.classList.contains("overflow-y-auto")) {
+        updateElementScrollFade(target);
+      }
+      if (target.hasAttribute("data-scroll-fade-x")) {
+        updateElementHorizontalScrollFade(target);
+      }
     }
   };
 

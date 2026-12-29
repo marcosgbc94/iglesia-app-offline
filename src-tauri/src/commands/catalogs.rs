@@ -260,6 +260,40 @@ pub async fn delete_projector_style(state: State<'_, AppState>, style_uuid: Stri
 }
 
 #[tauri::command]
+pub async fn list_background_assets(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<crate::domain::BackgroundAsset>> {
+    state.with_session(|conn, user| {
+        let library_root = state.resolve_media_dir(conn, &user.uuid);
+        catalog::list_background_assets(conn, &library_root)
+    })
+}
+
+#[tauri::command]
+pub async fn create_background_asset(
+    state: State<'_, AppState>,
+    name: String,
+    kind: String,
+    source_path: String,
+) -> AppResult<crate::domain::BackgroundAsset> {
+    state.with_session(|conn, user| {
+        let library_root = state.resolve_media_dir(conn, &user.uuid);
+        catalog::create_background_asset(conn, user, &library_root, &name, &kind, &source_path)
+    })
+}
+
+#[tauri::command]
+pub async fn delete_background_asset(
+    state: State<'_, AppState>,
+    asset_uuid: String,
+) -> AppResult<()> {
+    state.with_session(|conn, user| {
+        let library_root = state.resolve_media_dir(conn, &user.uuid);
+        catalog::delete_background_asset(conn, user, &library_root, &asset_uuid)
+    })
+}
+
+#[tauri::command]
 pub async fn list_keyboard_shortcuts(state: State<'_, AppState>) -> AppResult<Vec<KeyboardShortcut>> {
     state.with_session(|conn, user| catalog::list_keyboard_shortcuts(conn, &user.uuid))
 }

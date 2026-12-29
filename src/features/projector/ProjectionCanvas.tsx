@@ -3,6 +3,7 @@ import { toIntlLocale, useT } from "@/i18n";
 import { computeAutoFitFontSize, wrapTextByMaxChars } from "@/lib/slides";
 import { stripChords } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
+import { LiveReactionCanvas } from "@/components/live/LiveReactionCanvas";
 import { useLowPowerMode } from "@/lib/usePowerStatus";
 import {
   resolveExternalBarSlots,
@@ -833,6 +834,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
     slideCounterCorner: showSlideCounter ? overlayLayout.slideCounterCorner : null,
     hasHeader: panicMode === "normal" && Boolean(currentSlide && headerText),
     hasCredits: panicMode === "normal" && Boolean(currentSlide && shouldShowFooterCredits),
+    headerPlacement: currentSlide?.kind === "bible" ? "top-corner" : "balanced",
   });
 
   const showAutoplayTimer = Boolean(
@@ -973,6 +975,11 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
     return resolveMediaAssetUrl(style.backgroundPath);
   }, [style.backgroundType, style.backgroundPath]);
 
+  const frameAssetUrl = useMemo(
+    () => (style.frameEnabled ? resolveMediaAssetUrl(style.framePath) : null),
+    [style.frameEnabled, style.framePath]
+  );
+
   const containerBgStyle: React.CSSProperties =
     panicMode === "blackout" ? { backgroundColor: "#000000" } : buildBackgroundCss(style);
 
@@ -1057,7 +1064,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
   return (
     <div
       ref={containerRef}
-      className={`relative w-full h-full overflow-hidden flex items-center justify-center ${resolveProjectionFontClass(
+      className={`relative isolate w-full h-full overflow-hidden flex items-center justify-center ${resolveProjectionFontClass(
         style.fontFamily
       )} ${className}`}
       style={containerBgStyle}
@@ -1102,6 +1109,18 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
             }}
           />
         )}
+
+      {/* Built-in Stretched Decorative PNG Frame */}
+      {panicMode !== "blackout" && style.frameEnabled && frameAssetUrl && (
+        <img
+          src={frameAssetUrl}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          className="pointer-events-none select-none absolute inset-0 z-[5] w-full h-full object-fill"
+          style={{ opacity: style.frameOpacity }}
+        />
+      )}
 
       {/* Foreground Content: Single Top Bar (3 slots) + Central Stage + Single Bottom Bar (3 slots) */}
       {showLiveStageFrame && (
@@ -1478,8 +1497,8 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
                 );
               })()}
 
-            {/* Screensaver Countdown Timer or Live Clock */}
-            {panicMode === "screensaver" && isCountdownVisible && cd && (() => {
+            {/* Countdown Timer or Live Clock (Screensaver + over Local Video / YouTube / Media) */}
+            {(panicMode === "screensaver" || (panicMode === "normal" && Boolean(payload.mediaOverlay))) && isCountdownVisible && cd && (() => {
               const isClock = cd.mode === "clock";
               const remainingSec = isClock ? 1 : (cdRemaining ?? 0);
               const showFinishMessage =
@@ -1532,9 +1551,9 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
                   : 0.5;
               return (
                 <div
-                  className={`pointer-events-none absolute z-20 flex flex-col items-center justify-center text-center projection-slide-fade ${
+                  className={`pointer-events-none absolute z-40 flex flex-col items-center justify-center text-center projection-slide-fade ${
                     cd.showBackground
-                      ? style.backgroundType === "video" || cdBgOpacity < 0.05
+                      ? style.backgroundType === "video" || Boolean(payload.mediaOverlay) || cdBgOpacity < 0.05
                         ? "rounded-3xl px-8 py-5"
                         : "rounded-3xl backdrop-blur-md px-8 py-5"
                       : "px-6"
@@ -1557,7 +1576,7 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
                     maxWidth: "88%",
                   }}
                 >
-                  {payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
+                  {panicMode === "screensaver" && payload.screensaverLogo?.dataUrl && payload.screensaverLogo.position === "center" && (
                     <img
                       src={payload.screensaverLogo.dataUrl}
                       alt={t("projectionCanvas.churchLogoAlt")}
@@ -1642,8 +1661,10 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
             : null;
         return (
           <div
-            className={`absolute inset-x-0 bottom-0 z-20 px-[4%] py-[2%] border-t border-white/15 flex items-center gap-3 overflow-hidden projection-slide-fade ${
-              style.backgroundType === "video" ? "bg-black/85" : "bg-black/80 backdrop-blur-md"
+            className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 px-[4%] py-[2%] border-t border-white/15 flex items-center gap-3 overflow-hidden projection-slide-fade ${
+              style.backgroundType === "video" || Boolean(payload.mediaOverlay)
+                ? "bg-black/85"
+                : "bg-black/80 backdrop-blur-md"
             }`}
           >
             {pushProgressPct !== null && (
@@ -1681,6 +1702,11 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
           visorTarget={visorTarget}
           suspended={panicMode !== "normal" || Boolean(videoPaused)}
         />
+      )}
+
+      {/* Transient Celebratory Reaction Overlay (External Projector ONLY) */}
+      {visorTarget === "projector" && panicMode !== "blackout" && payload.reaction && (
+        <LiveReactionCanvas key={payload.reaction.id} reaction={payload.reaction} />
       )}
 
       {/* Optional Bottom Edge Slide Progress Bar (External Projector) */}

@@ -45,7 +45,11 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
 import { AlertsLiveToolsStrip } from "@/features/projector/VisorBottomStrip";
-import { ProjectionStyleControls, StyleTabActions } from "@/features/projector/ProjectionStyleControls";
+import {
+  ProjectionStyleControls,
+  RoundColorPicker,
+  StyleTabActions,
+} from "@/features/projector/ProjectionStyleControls";
 import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
 import type { VisorTarget } from "@/lib/visorStyles";
 import {
@@ -128,6 +132,7 @@ export const AlertsWorkspace: React.FC = () => {
   const [mediaItems, setMediaItems] = useState<EphemeralMediaItem[]>([]);
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
   const [mediaFit, setMediaFit] = useState<"contain" | "cover">("contain");
+  const [mediaBgColor, setMediaBgColor] = useState("#000000");
   const [mediaLoop, setMediaLoop] = useState(false);
   const [mediaZoom, setMediaZoom] = useState(1);
   const [mediaPanX, setMediaPanX] = useState(0);
@@ -397,6 +402,7 @@ export const AlertsWorkspace: React.FC = () => {
       zoom: override?.zoom ?? mediaZoom,
       panX: override?.panX ?? mediaPanX,
       panY: override?.panY ?? mediaPanY,
+      backgroundColor: mediaBgColor,
     });
   };
 
@@ -512,6 +518,7 @@ export const AlertsWorkspace: React.FC = () => {
         zoom: mediaZoom,
         panX: mediaPanX,
         panY: mediaPanY,
+        backgroundColor: mediaBgColor,
       },
     };
   }, [
@@ -519,6 +526,7 @@ export const AlertsWorkspace: React.FC = () => {
     isSelectedMediaLive,
     livePayload,
     mediaFit,
+    mediaBgColor,
     mediaLoop,
     mediaZoom,
     mediaPanX,
@@ -1533,6 +1541,53 @@ export const AlertsWorkspace: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Background color for transparent PNG / contained images */}
+                {selectedMedia.kind === "image" && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-xs">{t("mediaChannel.backgroundColor")}</Label>
+                      <span className="text-[10px] font-mono uppercase text-muted-foreground">
+                        {mediaBgColor}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 rounded-xl border bg-background/70 px-2.5 py-1.5">
+                      <RoundColorPicker
+                        value={mediaBgColor}
+                        onChange={(val) => {
+                          setMediaBgColor(val);
+                          if (isSelectedMediaLive) updateMediaOverlay({ backgroundColor: val });
+                        }}
+                        title={t("mediaChannel.backgroundColor")}
+                      />
+                      <div className="flex items-center gap-1.5 flex-1">
+                        {["#000000", "#ffffff", "#0f172a", "#1e293b", "#f8fafc"].map((swatch) => (
+                          <button
+                            key={swatch}
+                            type="button"
+                            aria-label={swatch}
+                            title={swatch}
+                            onClick={() => {
+                              setMediaBgColor(swatch);
+                              if (isSelectedMediaLive) {
+                                updateMediaOverlay({ backgroundColor: swatch });
+                              }
+                            }}
+                            className={`h-5 w-5 rounded-full border transition-transform hover:scale-110 ${
+                              mediaBgColor.toLowerCase() === swatch
+                                ? "ring-2 ring-primary ring-offset-1 ring-offset-background border-primary"
+                                : "border-black/25 dark:border-white/25"
+                            }`}
+                            style={{ backgroundColor: swatch }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground leading-snug">
+                      {t("mediaChannel.backgroundColorHint")}
+                    </p>
+                  </div>
+                )}
+
                 {/* Zoom & Pan controls (100% – 300%) */}
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1901,13 +1956,11 @@ export const AlertsWorkspace: React.FC = () => {
                 }
               />
               {rightPaneTab === "styles" ? (
-                <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
-                  <ProjectionStyleControls
-                    context="alerts"
-                    target={styleTarget}
-                    onTargetChange={setStyleTarget}
-                  />
-                </div>
+                <ProjectionStyleControls
+                  context="alerts"
+                  target={styleTarget}
+                  onTargetChange={setStyleTarget}
+                />
               ) : (
               <>
               <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-4 space-y-3.5">

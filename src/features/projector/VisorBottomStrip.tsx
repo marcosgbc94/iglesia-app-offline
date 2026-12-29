@@ -5,6 +5,7 @@ import {
   Clock,
   Megaphone,
   MessageSquareText,
+  Sparkles,
   Timer,
 } from "lucide-react";
 import { useT } from "@/i18n";
@@ -14,6 +15,7 @@ import { Popover } from "@/components/ui/popover";
 import {
   CountdownPopoverContent,
   LowerThirdPopoverContent,
+  ReactionPopoverContent,
   StageMessagePopoverContent,
 } from "@/components/live/LiveToolsOverlay";
 
@@ -143,23 +145,26 @@ export const SlideNeighborsStrip: React.FC<SlideNeighborsStripProps> = ({
   );
 };
 
-type QuickToolKey = "lowerThird" | "stageMessage" | "countdown";
+type QuickToolKey = "lowerThird" | "stageMessage" | "countdown" | "reactions";
 
 export const AlertsLiveToolsStrip: React.FC = () => {
   const { t } = useT();
   const lowerThird = useProjectionStore((s) => s.lowerThird);
   const stageMessage = useProjectionStore((s) => s.stageMessage);
   const countdown = useProjectionStore((s) => s.countdown);
+  const reaction = useProjectionStore((s) => s.reaction);
 
   const [openTool, setOpenTool] = useState<QuickToolKey | null>(null);
 
   const isLowerThirdActive = Boolean(lowerThird?.active);
   const isStageMsgActive = Boolean(stageMessage?.active);
   const isCountdownActive = Boolean(countdown?.active);
+  const isReactionActive = Boolean(reaction);
   const isClockMode = countdown?.mode === "clock";
 
   return (
-    <div className="relative z-10 px-3.5 pt-2.5 pb-2.5 grid grid-cols-3 gap-2.5 shrink-0">
+    <div className="alerts-tools-container relative z-10 px-3.5 pt-2.5 pb-2.5 shrink-0">
+      <div className="alerts-tools-grid">
       {/* 1. Lower Third / Cintillo */}
       <Popover
         open={openTool === "lowerThird"}
@@ -307,6 +312,53 @@ export const AlertsLiveToolsStrip: React.FC = () => {
       >
         <CountdownPopoverContent onClose={() => setOpenTool(null)} />
       </Popover>
+
+      {/* 4. Reactions (External Projector only) */}
+      <Popover
+        open={openTool === "reactions"}
+        onOpenChange={(open) => setOpenTool(open ? "reactions" : null)}
+        align="end"
+        className="w-[336px] p-3.5"
+        trigger={
+          <button
+            type="button"
+            onClick={() =>
+              setOpenTool((prev) => (prev === "reactions" ? null : "reactions"))
+            }
+            className={`group w-full rounded-xl border px-3 py-2 text-left transition-all flex items-center gap-2.5 min-w-0 cursor-pointer active:scale-[0.99] ${
+              isReactionActive
+                ? "border-pink-500/45 bg-pink-500/[0.08] hover:bg-pink-500/[0.12]"
+                : "border-border/70 bg-muted/30 hover:bg-muted/55 hover:border-pink-500/40"
+            }`}
+          >
+            <div
+              className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                isReactionActive
+                  ? "bg-pink-500/20 text-pink-500"
+                  : "bg-background/80 border border-border/60 text-pink-500/85 group-hover:text-pink-500"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-semibold text-foreground truncate">
+                  {t("localVisor.quickReactions")}
+                </span>
+                {isReactionActive && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-pink-500 animate-pulse shrink-0" />
+                )}
+              </div>
+              <p className="text-[10px] text-muted-foreground truncate mt-0.5">
+                {isReactionActive ? t("localVisor.toolActive") : t("localVisor.toolReady")}
+              </p>
+            </div>
+          </button>
+        }
+      >
+        <ReactionPopoverContent onClose={() => setOpenTool(null)} />
+      </Popover>
+      </div>
     </div>
   );
 };

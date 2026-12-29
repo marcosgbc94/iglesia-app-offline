@@ -1,43 +1,48 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  CopyPlus,
   ExternalLink,
   Eye,
   Film,
-  FolderOpen,
   Image as ImageIcon,
+  Info,
   LayoutGrid,
   Monitor,
   MoreVertical,
   Palette,
   RotateCcw,
+  Save,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Tv,
-  X,
 } from "lucide-react";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
-import { useT } from "@/i18n";
+import { toIntlLocale, useT } from "@/i18n";
 import { api } from "@/lib/tauriApi";
 import {
   ALL_BUILTIN_THEMES,
   BUILTIN_BACKGROUND_IMAGES,
   BUILTIN_BACKGROUND_VIDEOS,
-  BUILTIN_GRADIENT_THEMES,
-  BUILTIN_IMAGE_THEMES,
-  BUILTIN_STYLE_PRESETS,
-  BUILTIN_VIDEO_THEMES,
+  BUILTIN_FRAMES,
   PROJECTION_FONTS,
   applyModuleStyleToPreferences,
-  decodeGradientPath,
+  buildPatchFromCustomTheme,
+  decodeCustomThemeMeta,
+  encodeCustomThemeMeta,
   getAllowedBackgroundModes,
+  getAllowedBackgroundModesForScope,
   getAllowedTargetsForModule,
+  getThemeScopeForProfile,
   isImageAssetPath,
   isVideoAssetPath,
   resetModuleStyleInPreferences,
+  resolveMediaAssetUrl,
   resolveModuleStyle,
+  serializeThemeSnapshot,
   styleMatchesBuiltinTheme,
   styleMatchesCustomPreset,
   type BackgroundMode,
+  type BuiltinStylePreset,
   type VisorStyleConfig,
   type VisorTarget,
 } from "@/lib/visorStyles";
@@ -48,6 +53,15 @@ import { runWithLoading } from "@/stores/useLoadingStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,9 +87,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { ProjectorPreferences, ProjectorStylePreset } from "@/types/models";
+import type { BackgroundAsset, ProjectorPreferences, ProjectorStylePreset } from "@/types/models";
 
-const RoundColorPicker: React.FC<{
+export const RoundColorPicker: React.FC<{
   value: string;
   onChange: (value: string) => void;
   size?: "sm" | "md";
@@ -93,9 +107,268 @@ const RoundColorPicker: React.FC<{
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      aria-label={title ?? value}
     />
   </span>
 );
+
+export const BackgroundMediaSelect: React.FC<{
+  kind: "image" | "video";
+  value: string;
+  userAssets: BackgroundAsset[];
+  onChange: (path: string) => void;
+}> = React.memo(({ kind, value, userAssets, onChange }) => {
+  const { t } = useT();
+  const isVideo = kind === "video";
+  const builtinList = isVideo ? BUILTIN_BACKGROUND_VIDEOS : BUILTIN_BACKGROUND_IMAGES;
+  const label = isVideo
+    ? t("stylesExtra.bgVideoSelectLabel")
+    : t("stylesExtra.bgImageSelectLabel");
+
+  return (
+    <div className="space-y-1.5 pt-1 border-t border-border/60">
+      <Label className="text-[11px]">{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="h-8 w-full text-xs">
+          <SelectValue placeholder={label} />
+        </SelectTrigger>
+        <SelectContent>
+          {userAssets.length > 0 && (
+            <>
+              <SelectGroup>
+                <SelectLabel className="text-[10px]">
+                  {isVideo ? t("stylesExtra.myVideosGroup") : t("stylesExtra.myImagesGroup")}
+                </SelectLabel>
+                {userAssets.map((asset) => (
+                  <SelectItem key={asset.uuid} value={asset.filePath} className="text-xs">
+                    <span className="inline-flex items-center gap-2">
+                      {isVideo ? (
+                        <Film className="h-3 w-3 text-emerald-500 shrink-0" />
+                      ) : (
+                        <ImageIcon className="h-3 w-3 text-emerald-500 shrink-0" />
+                      )}
+                      <span>{asset.name}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+              <SelectSeparator />
+            </>
+          )}
+          <SelectGroup>
+            <SelectLabel className="text-[10px]">
+              {isVideo
+                ? t("stylesExtra.builtinVideosGroup")
+                : t("stylesExtra.builtinImagesGroup")}
+            </SelectLabel>
+            {builtinList.map((item) => (
+              <SelectItem key={item.id} value={item.path} className="text-xs">
+                <span className="inline-flex items-center gap-2">
+                  {isVideo ? (
+                    <Film className="h-3 w-3 text-muted-foreground shrink-0" />
+                  ) : (
+                    <ImageIcon className="h-3 w-3 text-muted-foreground shrink-0" />
+                  )}
+                  <span>{t(item.labelKey)}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+});
+BackgroundMediaSelect.displayName = "BackgroundMediaSelect";
+
+export const ScreensaverLogoInfoBanner: React.FC = React.memo(() => {
+  const { t } = useT();
+  const screensaverLogo = useProjectionStore((s) => s.screensaverLogo);
+  const activeUser = useAppStore((s) => s.activeUser);
+  const openSettingsSection = useAppStore((s) => s.openSettingsSection);
+  const isAdmin = activeUser?.role === "Administrator";
+
+  if (!screensaverLogo?.dataUrl) return null;
+
+  return (
+    <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 flex items-start gap-2 text-[10.5px] leading-snug">
+      <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+      <div className="min-w-0 flex-1 text-muted-foreground">
+        {t("stylesExtra.logoPosInfoPrefix")}{" "}
+        {isAdmin ? (
+          <button
+            type="button"
+            onClick={() => openSettingsSection("church")}
+            className="font-semibold text-primary hover:underline"
+          >
+            {t("stylesExtra.logoPosInfoLink")}
+          </button>
+        ) : (
+          <strong className="text-foreground">{t("stylesExtra.logoPosInfoLink")}</strong>
+        )}
+        .
+      </div>
+    </div>
+  );
+});
+ScreensaverLogoInfoBanner.displayName = "ScreensaverLogoInfoBanner";
+
+export const QuickThemeSaveDialog: React.FC<{
+  mode: "create" | "update" | "save_as" | null;
+  scopeLabel: string;
+  name: string;
+  saving: boolean;
+  inputId: string;
+  onNameChange: (val: string) => void;
+  onClose: () => void;
+  onSubmit: (e?: React.FormEvent) => void;
+}> = ({ mode, scopeLabel, name, saving, inputId, onNameChange, onClose, onSubmit }) => {
+  const { t } = useT();
+  return (
+    <Dialog
+      open={mode !== null}
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose();
+      }}
+    >
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>
+            {mode === "update"
+              ? t("stylesExtra.updateThemeBtn")
+              : mode === "save_as"
+                ? t("stylesExtra.saveAsNewThemeBtn")
+                : t("stylesExtra.saveThemeBtn")}
+          </DialogTitle>
+          <DialogDescription>
+            {t("stylesExtra.quickThemeModalDesc", { scope: scopeLabel })}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form className="space-y-4" onSubmit={onSubmit}>
+          <div className="space-y-1.5">
+            <Label htmlFor={inputId}>{t("stylesExtra.themeNameLabel")}</Label>
+            <Input
+              id={inputId}
+              leftIcon={<Palette />}
+              value={name}
+              onChange={(e) => onNameChange(e.target.value)}
+              placeholder={t("stylesExtra.themeNamePlaceholder")}
+              required
+              autoFocus
+            />
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" size="sm" disabled={saving || !name.trim()}>
+              <Save className="h-3.5 w-3.5" />{" "}
+              {saving
+                ? t("common.saving")
+                : mode === "update"
+                  ? t("stylesExtra.updateThemeBtn")
+                  : t("stylesExtra.saveThemeBtn")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export const ThemePresetSelectContent: React.FC<{
+  customThemes: ProjectorStylePreset[];
+  builtinThemes: BuiltinStylePreset[];
+}> = ({ customThemes, builtinThemes }) => {
+  const { t } = useT();
+  const modeGroups: { mode: BackgroundMode; label: string; items: BuiltinStylePreset[] }[] = (
+    [
+      { mode: "solid" as const, typeKey: "stylesExtra.themesSolid" as const },
+      { mode: "gradient" as const, typeKey: "stylesExtra.themesGradient" as const },
+      { mode: "image" as const, typeKey: "stylesExtra.themesImage" as const },
+      { mode: "video" as const, typeKey: "stylesExtra.themesVideo" as const },
+    ] as const
+  )
+    .map(({ mode, typeKey }) => ({
+      mode,
+      label: t("stylesExtra.themesOfType", { type: t(typeKey) }),
+      items: builtinThemes.filter((p) => p.backgroundType === mode),
+    }))
+    .filter((g) => g.items.length > 0);
+
+  return (
+    <SelectContent>
+      {customThemes.length > 0 && (
+        <>
+          <SelectGroup>
+            <SelectLabel className="text-[10px]">{t("stylesExtra.myThemesGroup")}</SelectLabel>
+            {customThemes.map((style) => {
+              const meta = decodeCustomThemeMeta(style);
+              const grad = style.backgroundType === "gradient" ? meta : null;
+              return (
+                <SelectItem key={style.uuid} value={`custom:${style.uuid}`} className="text-xs">
+                  <span className="inline-flex items-center gap-2">
+                    {style.backgroundType === "video" ? (
+                      <Film className="h-3 w-3 text-primary shrink-0" />
+                    ) : style.backgroundType === "image" ? (
+                      <ImageIcon className="h-3 w-3 text-primary shrink-0" />
+                    ) : (
+                      <span
+                        className="h-3 w-3 rounded-full border border-black/20 shrink-0"
+                        style={
+                          grad
+                            ? {
+                                backgroundImage: `linear-gradient(${grad.gradientAngle}deg, ${style.backgroundColor}, ${grad.gradientEndColor})`,
+                              }
+                            : { backgroundColor: style.backgroundColor }
+                        }
+                      />
+                    )}
+                    <span>{style.name}</span>
+                  </span>
+                </SelectItem>
+              );
+            })}
+          </SelectGroup>
+          {modeGroups.length > 0 && <SelectSeparator />}
+        </>
+      )}
+      {modeGroups.map((group, idx) => (
+        <React.Fragment key={group.mode}>
+          {idx > 0 && <SelectSeparator />}
+          <SelectGroup>
+            <SelectLabel className="text-[10px]">{group.label}</SelectLabel>
+            {group.items.map((preset) => (
+              <SelectItem key={preset.id} value={preset.id} className="text-xs">
+                <span className="inline-flex items-center gap-2">
+                  {preset.backgroundType === "video" ? (
+                    <Film className="h-3 w-3 text-muted-foreground shrink-0" />
+                  ) : preset.backgroundType === "image" ? (
+                    <ImageIcon className="h-3 w-3 text-muted-foreground shrink-0" />
+                  ) : (
+                    <span
+                      className="h-3 w-3 rounded-full border border-black/20 shrink-0"
+                      style={
+                        preset.backgroundType === "gradient"
+                          ? {
+                              backgroundImage: `linear-gradient(${preset.gradientAngle}deg, ${preset.backgroundColor}, ${preset.gradientEndColor})`,
+                            }
+                          : { backgroundColor: preset.backgroundColor }
+                      }
+                    />
+                  )}
+                  <span>{t(preset.labelKey)}</span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </React.Fragment>
+      ))}
+    </SelectContent>
+  );
+};
 
 export const VideoTransitionSelect: React.FC<{
   value: "crossfade" | "trim" | "cut";
@@ -237,6 +510,102 @@ export const StyleTabActions: React.FC<StyleTabActionsProps> = ({ context, targe
   );
 };
 
+interface DecorativeFrameControlsProps {
+  enabled: boolean;
+  framePath: string | null;
+  opacity: number;
+  onChange: (patch: Partial<VisorStyleConfig>, immediate?: boolean) => void;
+}
+
+export const DecorativeFrameControls: React.FC<DecorativeFrameControlsProps> = ({
+  enabled,
+  framePath,
+  opacity,
+  onChange,
+}) => {
+  const { t } = useT();
+  const activePath = framePath || BUILTIN_FRAMES[0].path;
+
+  return (
+    <div className="pt-2 border-t border-border/60 space-y-2">
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/70 px-2.5 py-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium">{t("stylesExtra.frameToggleTitle")}</div>
+          <p className="text-[10px] text-muted-foreground leading-snug">
+            {t("stylesExtra.frameToggleDesc")}
+          </p>
+        </div>
+        <Switch
+          checked={enabled}
+          onCheckedChange={(checked) =>
+            onChange(
+              {
+                frameEnabled: checked,
+                framePath: activePath,
+              },
+              true
+            )
+          }
+        />
+      </div>
+
+      {enabled && (
+        <div className="space-y-2">
+          <Label className="text-[10.5px] text-muted-foreground">
+            {t("stylesExtra.framePresetLabel")}
+          </Label>
+          <div className="grid grid-cols-3 gap-1.5">
+            {BUILTIN_FRAMES.map((frame) => {
+              const selected = activePath === frame.path;
+              const thumbSrc = resolveMediaAssetUrl(frame.path);
+              return (
+                <button
+                  key={frame.id}
+                  type="button"
+                  onClick={() => onChange({ framePath: frame.path, frameEnabled: true }, true)}
+                  className={`group rounded-xl border p-1.5 text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                    selected
+                      ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                      : "border-border/70 bg-background/60 hover:border-primary/50"
+                  }`}
+                >
+                  <div className="relative w-full aspect-video rounded-md overflow-hidden bg-slate-950">
+                    {thumbSrc && (
+                      <img
+                        src={thumbSrc}
+                        alt={t(frame.labelKey)}
+                        decoding="async"
+                        className="w-full h-full object-fill"
+                      />
+                    )}
+                  </div>
+                  <span className="text-[10px] font-medium truncate text-foreground/90 w-full text-center">
+                    {t(frame.labelKey)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
+              <span>{t("stylesExtra.frameOpacityLabel")}</span>
+              <span className="font-mono tabular-nums">{Math.round(opacity * 100)}%</span>
+            </div>
+            <Slider
+              min={10}
+              max={100}
+              step={5}
+              value={[Math.round(opacity * 100)]}
+              onValueChange={([val]) => onChange({ frameOpacity: val / 100 })}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 interface ProjectionStyleControlsProps {
   context: "hymnal" | "bible" | "alerts";
   target?: VisorTarget;
@@ -250,12 +619,15 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
   onTargetChange,
   extraItems,
 }) => {
-  const { t } = useT();
+  const { t, locale } = useT();
   const {
     preferences,
     setPreferences,
     customStyles,
     loadCustomStyles,
+    setCustomStyles,
+    backgroundAssets,
+    loadBackgroundAssets,
     maxCharsPerLine,
     maxLinesPerSlide,
   } = useProjectionStore();
@@ -264,7 +636,19 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
   const [uncontrolledTarget, setUncontrolledTarget] = useState<VisorTarget>("internal");
   const target = controlledTarget ?? uncontrolledTarget;
   const setTarget = onTargetChange ?? setUncontrolledTarget;
+  const [selectedCustomThemeUuid, setSelectedCustomThemeUuid] = useState<string | null>(null);
+  const [baselineThemeSnapshot, setBaselineThemeSnapshot] = useState<string | null>(null);
+  const [quickThemeMode, setQuickThemeMode] = useState<"create" | "update" | "save_as" | null>(
+    null
+  );
+  const [quickThemeName, setQuickThemeName] = useState("");
+  const [savingQuickTheme, setSavingQuickTheme] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setSelectedCustomThemeUuid(null);
+    setBaselineThemeSnapshot(null);
+  }, [context, target]);
 
   useEffect(() => {
     if (!allowedTargets.includes(target)) {
@@ -278,7 +662,8 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
 
   useEffect(() => {
     void loadCustomStyles();
-  }, [loadCustomStyles]);
+    void loadBackgroundAssets();
+  }, [loadCustomStyles, loadBackgroundAssets]);
 
   // Flush any pending debounced preference save on unmount so slider edits are never lost
   useEffect(() => {
@@ -345,31 +730,37 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
     }
   };
 
-  const updateCurrentStyle = (patch: Partial<VisorStyleConfig>, immediate = false) => {
+  const currentScope = useMemo(
+    () => getThemeScopeForProfile(context, effectiveTarget),
+    [context, effectiveTarget]
+  );
+
+  const currentThemeSnapshot = useMemo(
+    () => serializeThemeSnapshot(currentStyle, currentScope),
+    [currentStyle, currentScope]
+  );
+
+  useEffect(() => {
+    if (baselineThemeSnapshot === null) {
+      setBaselineThemeSnapshot(currentThemeSnapshot);
+    }
+  }, [baselineThemeSnapshot, currentThemeSnapshot]);
+
+  const hasUnsavedThemeChanges =
+    baselineThemeSnapshot !== null && currentThemeSnapshot !== baselineThemeSnapshot;
+
+  const updateCurrentStyle = (
+    patch: Partial<VisorStyleConfig>,
+    immediate = false,
+    resetBaseline = false
+  ) => {
     const latest = useProjectionStore.getState().preferences;
     const next = applyModuleStyleToPreferences(latest, context, effectiveTarget, patch);
-    persistPrefs(next, immediate);
-  };
-
-  const resolveBuiltinMediaLabel = (path: string): string => {
-    const vid = BUILTIN_BACKGROUND_VIDEOS.find((v) => v.path === path);
-    if (vid) return t(vid.labelKey);
-    const img = BUILTIN_BACKGROUND_IMAGES.find((im) => im.path === path);
-    if (img) return t(img.labelKey);
-    return path.split(/[\\/]/).pop() ?? path;
-  };
-
-  const handlePickMedia = async (kind: "image" | "video") => {
-    const selected = await openFileDialog({
-      multiple: false,
-      filters:
-        kind === "image"
-          ? [{ name: t("stylesExtra.imagesFilter"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
-          : [{ name: t("stylesExtra.videosFilter"), extensions: ["mp4", "webm", "mov", "mkv"] }],
-    });
-    if (typeof selected === "string" && selected) {
-      updateCurrentStyle({ backgroundType: kind, backgroundPath: selected }, true);
+    if (resetBaseline) {
+      const nextStyle = resolveModuleStyle(next, context, effectiveTarget);
+      setBaselineThemeSnapshot(serializeThemeSnapshot(nextStyle, currentScope));
     }
+    persistPrefs(next, immediate);
   };
 
   const allowedBuiltinThemes = useMemo(
@@ -378,59 +769,75 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
   );
 
   const allowedCustomThemes = useMemo(
-    () => customStyles.filter((s) => allowedBgModes.includes(s.backgroundType)),
-    [customStyles, allowedBgModes]
+    () =>
+      customStyles.filter(
+        (s) =>
+          decodeCustomThemeMeta(s).scope === currentScope &&
+          allowedBgModes.includes(s.backgroundType)
+      ),
+    [customStyles, allowedBgModes, currentScope]
   );
 
-  const matchedBuiltinPreset = allowedBuiltinThemes.find((p) =>
-    styleMatchesBuiltinTheme(currentStyle, p)
-  );
+  const matchedCustomStyle = useMemo(() => {
+    const matchOpts = { ignoreFrame: effectiveTarget === "stage" };
+    if (selectedCustomThemeUuid) {
+      const explicit = allowedCustomThemes.find((s) => s.uuid === selectedCustomThemeUuid);
+      if (explicit && styleMatchesCustomPreset(currentStyle, explicit, matchOpts)) {
+        return explicit;
+      }
+    }
+    return allowedCustomThemes.find((s) => styleMatchesCustomPreset(currentStyle, s, matchOpts));
+  }, [allowedCustomThemes, selectedCustomThemeUuid, currentStyle, effectiveTarget]);
 
-  const matchedCustomStyle = !matchedBuiltinPreset
-    ? allowedCustomThemes.find((s) => styleMatchesCustomPreset(currentStyle, s))
+  const matchedBuiltinPreset = !matchedCustomStyle
+    ? allowedBuiltinThemes.find((p) => styleMatchesBuiltinTheme(currentStyle, p))
     : undefined;
 
-  const activePresetId = matchedBuiltinPreset
-    ? matchedBuiltinPreset.id
-    : matchedCustomStyle
-      ? `custom:${matchedCustomStyle.uuid}`
-      : "custom";
+  const activePresetId = matchedCustomStyle
+    ? `custom:${matchedCustomStyle.uuid}`
+    : selectedCustomThemeUuid &&
+        allowedCustomThemes.some((s) => s.uuid === selectedCustomThemeUuid)
+      ? `custom:${selectedCustomThemeUuid}`
+      : matchedBuiltinPreset
+        ? matchedBuiltinPreset.id
+        : "";
+
+  const activeUserTheme = useMemo(() => {
+    if (selectedCustomThemeUuid) {
+      const found = customStyles.find(
+        (s) => s.uuid === selectedCustomThemeUuid && decodeCustomThemeMeta(s).scope === currentScope
+      );
+      if (found) return found;
+    }
+    return matchedCustomStyle ?? null;
+  }, [selectedCustomThemeUuid, customStyles, currentScope, matchedCustomStyle]);
+
+  const scopeLabel =
+    currentScope === "projector"
+      ? t("stylesExtra.scopeProjectorLabel")
+      : currentScope === "internal"
+        ? t("stylesExtra.scopeInternalLabel")
+        : currentScope === "stage"
+          ? t("stylesExtra.scopeStageLabel")
+          : t("stylesExtra.scopeScreensaverLabel");
 
   const applyCustomThemeToCurrent = (saved: ProjectorStylePreset) => {
-    const bgType = allowedBgModes.includes(saved.backgroundType) ? saved.backgroundType : "solid";
-    if (bgType === "gradient") {
-      const { gradientEndColor, gradientAngle } = decodeGradientPath(saved.backgroundPath);
-      updateCurrentStyle(
-        {
-          backgroundType: "gradient",
-          backgroundPath: null,
-          backgroundColor: saved.backgroundColor,
-          gradientEndColor,
-          gradientAngle,
-          textColor: saved.textColor,
-          accentColor: saved.accentColor,
-        },
-        true
-      );
-      return;
-    }
-    updateCurrentStyle(
-      {
-        backgroundType: bgType,
-        backgroundPath:
-          bgType === "image" || bgType === "video" ? (saved.backgroundPath ?? null) : null,
-        backgroundColor: saved.backgroundColor,
-        backgroundOverlayOpacity: saved.backgroundOverlayOpacity,
-        backgroundBlur: saved.backgroundBlur,
-        textColor: saved.textColor,
-        accentColor: saved.accentColor,
-      },
-      true
-    );
+    const meta = decodeCustomThemeMeta(saved);
+    if (meta.scope !== currentScope) return;
+    setSelectedCustomThemeUuid(saved.uuid);
+    updateCurrentStyle(buildPatchFromCustomTheme(saved, currentScope), true, true);
   };
 
   const handleSelectPreset = (presetId: string) => {
     if (presetId === "custom") return;
+    if (presetId.startsWith("asset:")) {
+      const uuid = presetId.slice(6);
+      const asset = backgroundAssets.find((a) => a.uuid === uuid);
+      if (!asset || !allowedBgModes.includes(asset.kind)) return;
+      setSelectedCustomThemeUuid(null);
+      updateCurrentStyle({ backgroundType: asset.kind, backgroundPath: asset.filePath }, true);
+      return;
+    }
     if (presetId.startsWith("custom:")) {
       const uuid = presetId.slice(7);
       const saved = customStyles.find((s) => s.uuid === uuid);
@@ -441,6 +848,7 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
 
     const preset = allowedBuiltinThemes.find((p) => p.id === presetId);
     if (!preset) return;
+    setSelectedCustomThemeUuid(null);
     updateCurrentStyle(
       {
         backgroundType: preset.backgroundType,
@@ -455,32 +863,121 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
         backgroundBlur: preset.backgroundBlur ?? 0,
         textColor: preset.textColor,
         accentColor: preset.accentColor,
+        fontFamily: preset.fontFamily ?? "Montserrat",
+        bold: preset.bold ?? true,
+        shadowEnabled: preset.shadowEnabled,
+        shadowColor: preset.shadowColor ?? "#000000",
+        strokeEnabled: preset.strokeEnabled,
       },
+      true,
       true
     );
   };
 
-  const activeMode = currentStyle.backgroundType;
-  const modeBuiltins =
-    activeMode === "solid"
-      ? BUILTIN_STYLE_PRESETS
-      : activeMode === "gradient"
-        ? BUILTIN_GRADIENT_THEMES
-        : activeMode === "image"
-          ? BUILTIN_IMAGE_THEMES
-          : BUILTIN_VIDEO_THEMES;
-  const modeCustoms = allowedCustomThemes.filter((s) => s.backgroundType === activeMode);
-  const modeLabelPlural =
-    activeMode === "solid"
-      ? t("stylesExtra.themesSolid")
-      : activeMode === "gradient"
-        ? t("stylesExtra.themesGradient")
-        : activeMode === "image"
-          ? t("stylesExtra.themesImage")
-          : t("stylesExtra.themesVideo");
+  const openQuickThemeModal = (mode: "create" | "update" | "save_as") => {
+    setQuickThemeMode(mode);
+    if (mode === "update" && activeUserTheme) {
+      setQuickThemeName(activeUserTheme.name);
+    } else {
+      setQuickThemeName("");
+    }
+  };
+
+  const handleSubmitQuickTheme = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (savingQuickTheme || !quickThemeMode) return;
+    const clean = quickThemeName.trim();
+    if (!clean) return;
+    const scopeModes = getAllowedBackgroundModesForScope(currentScope);
+    const finalBgType = scopeModes.includes(currentStyle.backgroundType)
+      ? currentStyle.backgroundType
+      : "solid";
+    const allowFrame = currentScope !== "stage";
+    const storedPath = encodeCustomThemeMeta({
+      scope: currentScope,
+      mediaPath:
+        finalBgType === "image" || finalBgType === "video"
+          ? (currentStyle.backgroundPath ?? null)
+          : null,
+      gradientEndColor: currentStyle.gradientEndColor,
+      gradientAngle: currentStyle.gradientAngle,
+      frameEnabled: allowFrame && currentStyle.frameEnabled,
+      framePath:
+        allowFrame && currentStyle.frameEnabled
+          ? currentStyle.framePath || BUILTIN_FRAMES[0].path
+          : null,
+      frameOpacity: currentStyle.frameOpacity,
+    });
+
+    setSavingQuickTheme(true);
+    try {
+      const isUpdate = quickThemeMode === "update" && Boolean(activeUserTheme);
+      const saved = await api.saveProjectorStyle({
+        uuid: isUpdate && activeUserTheme ? activeUserTheme.uuid : undefined,
+        name: clean,
+        backgroundColor: currentStyle.backgroundColor,
+        textColor: currentStyle.textColor,
+        accentColor: currentStyle.accentColor,
+        fontFamily: currentStyle.fontFamily || "Montserrat",
+        songBaseFontSize: currentStyle.fontSize || 56,
+        bibleBaseFontSize: currentStyle.fontSize || 46,
+        bold: currentStyle.bold,
+        shadowEnabled: currentStyle.shadowEnabled,
+        shadowColor: currentStyle.shadowColor || "#000000",
+        strokeEnabled: currentStyle.strokeEnabled,
+        strokeColor: currentStyle.strokeColor || "#000000",
+        strokeWidth: currentStyle.strokeWidth || 2,
+        backgroundType: finalBgType,
+        backgroundPath: storedPath,
+        backgroundOverlayOpacity: currentStyle.backgroundOverlayOpacity,
+        backgroundBlur: currentStyle.backgroundBlur,
+      });
+      setCustomStyles(
+        [...customStyles.filter((s) => s.uuid !== saved.uuid), saved].sort((a, b) =>
+          a.name.localeCompare(b.name, toIntlLocale(locale))
+        )
+      );
+      setSelectedCustomThemeUuid(saved.uuid);
+      setBaselineThemeSnapshot(currentThemeSnapshot);
+      setQuickThemeMode(null);
+      setQuickThemeName("");
+      notifySuccess(
+        isUpdate ? t("stylesExtra.themeUpdatedTitle") : t("stylesExtra.themeSavedTitle"),
+        t("stylesExtra.themeSavedDesc", { name: saved.name })
+      );
+    } catch (err) {
+      showErrorDialog(t("stylesExtra.saveThemeError"), err);
+    } finally {
+      setSavingQuickTheme(false);
+    }
+  };
+
+  const handleDeleteCustomStyle = async (style: ProjectorStylePreset) => {
+    const ok = await confirmAction({
+      title: t("stylesExtra.deleteThemeTitle", { name: style.name }),
+      description: t("stylesExtra.deleteThemeDesc"),
+      confirmLabel: t("common.delete"),
+      variant: "destructive",
+    });
+    if (!ok) return;
+    try {
+      await api.deleteProjectorStyle(style.uuid);
+      setCustomStyles(customStyles.filter((s) => s.uuid !== style.uuid));
+      if (selectedCustomThemeUuid === style.uuid) {
+        setSelectedCustomThemeUuid(null);
+      }
+      notifySuccess(
+        t("stylesExtra.themeDeletedTitle"),
+        t("stylesExtra.themeDeletedDesc", { name: style.name })
+      );
+    } catch (err) {
+      showErrorDialog(t("stylesExtra.deleteThemeError"), err);
+    }
+  };
 
   return (
-    <div className="space-y-3">
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
       {/* Full-width Target Selector (Visor Interno / Externo / Retorno) */}
       <div
         role="tablist"
@@ -512,12 +1009,33 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
         })}
       </div>
 
+      {/* TOP-LEVEL THEME SELECTOR (outside accordions) */}
+      <div className="space-y-1.5 rounded-xl border border-border/75 bg-muted/25 p-2.5">
+        <Label className="text-[11px] font-semibold flex items-center gap-1.5">
+          <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span>{t("stylesExtra.themeLabel")}</span>
+        </Label>
+        <Select value={activePresetId} onValueChange={handleSelectPreset}>
+          <SelectTrigger className="h-8 w-full text-xs bg-background">
+            <SelectValue placeholder={t("stylesExtra.chooseThemeAnyPlaceholder")} />
+          </SelectTrigger>
+          <ThemePresetSelectContent
+            customThemes={allowedCustomThemes}
+            builtinThemes={allowedBuiltinThemes}
+          />
+        </Select>
+      </div>
+
+      <div className="px-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+        {t("stylesExtra.themeSettingsGroup")}
+      </div>
+
       <Accordion type="multiple" defaultValue={["background"]}>
-        {/* 1. BACKGROUND & THEMES */}
+        {/* 1. BACKGROUND */}
         <AccordionItem value="background">
           <AccordionTrigger>
             <Palette className="h-3.5 w-3.5 text-primary" />
-            <span>{t("stylesExtra.bgAndThemesSection")}</span>
+            <span>{t("stylesExtra.bgOnlySection")}</span>
           </AccordionTrigger>
           <AccordionContent className="space-y-3">
             {/* Background Type Grid (compact sub-tabs, smaller than parent target tabs) */}
@@ -568,102 +1086,21 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
               })}
             </div>
 
-            {/* Theme Presets filtered to active background type */}
-            <div className="space-y-1.5 pt-1 border-t border-border/60">
-              <Label className="text-[11px]">
-                {t("stylesExtra.themesOfType", { type: modeLabelPlural })}
-              </Label>
-              <Select value={activePresetId} onValueChange={handleSelectPreset}>
-                <SelectTrigger className="h-8 w-full text-xs">
-                  <SelectValue
-                    placeholder={t("stylesExtra.chooseThemePlaceholder", {
-                      type: modeLabelPlural,
-                    })}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {activePresetId === "custom" && (
-                    <>
-                      <SelectItem value="custom" className="text-xs font-medium">
-                        {t("stylesExtra.customTheme")}
-                      </SelectItem>
-                      <SelectSeparator />
-                    </>
-                  )}
-                  <SelectGroup>
-                    <SelectLabel className="text-[10px]">
-                      {t("stylesExtra.builtinGroup")}
-                    </SelectLabel>
-                    {modeBuiltins.map((preset) => (
-                      <SelectItem key={preset.id} value={preset.id} className="text-xs">
-                        <span className="inline-flex items-center gap-2">
-                          {preset.backgroundType === "video" ? (
-                            <Film className="h-3 w-3 text-muted-foreground shrink-0" />
-                          ) : preset.backgroundType === "image" ? (
-                            <ImageIcon className="h-3 w-3 text-muted-foreground shrink-0" />
-                          ) : (
-                            <span
-                              className="h-3 w-3 rounded-full border border-black/20 shrink-0"
-                              style={
-                                preset.backgroundType === "gradient"
-                                  ? {
-                                      backgroundImage: `linear-gradient(${preset.gradientAngle}deg, ${preset.backgroundColor}, ${preset.gradientEndColor})`,
-                                    }
-                                  : { backgroundColor: preset.backgroundColor }
-                              }
-                            />
-                          )}
-                          <span>{t(preset.labelKey)}</span>
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                  {modeCustoms.length > 0 && (
-                    <>
-                      <SelectSeparator />
-                      <SelectGroup>
-                        <SelectLabel className="text-[10px]">
-                          {t("stylesExtra.myThemesGroup")}
-                        </SelectLabel>
-                        {modeCustoms.map((style) => {
-                          const grad =
-                            style.backgroundType === "gradient"
-                              ? decodeGradientPath(style.backgroundPath)
-                              : null;
-                          return (
-                            <SelectItem
-                              key={style.uuid}
-                              value={`custom:${style.uuid}`}
-                              className="text-xs"
-                            >
-                              <span className="inline-flex items-center gap-2">
-                                {style.backgroundType === "video" ? (
-                                  <Film className="h-3 w-3 text-primary shrink-0" />
-                                ) : style.backgroundType === "image" ? (
-                                  <ImageIcon className="h-3 w-3 text-primary shrink-0" />
-                                ) : (
-                                  <span
-                                    className="h-3 w-3 rounded-full border border-black/20 shrink-0"
-                                    style={
-                                      grad
-                                        ? {
-                                            backgroundImage: `linear-gradient(${grad.gradientAngle}deg, ${style.backgroundColor}, ${grad.gradientEndColor})`,
-                                          }
-                                        : { backgroundColor: style.backgroundColor }
-                                    }
-                                  />
-                                )}
-                                <span>{style.name}</span>
-                              </span>
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectGroup>
-                    </>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
+            {/* Background Image / Video Selector (only in image or video mode) */}
+            {(currentStyle.backgroundType === "image" ||
+              currentStyle.backgroundType === "video") && (
+              <BackgroundMediaSelect
+                kind={currentStyle.backgroundType}
+                value={currentStyle.backgroundPath ?? ""}
+                userAssets={backgroundAssets.filter((a) => a.kind === currentStyle.backgroundType)}
+                onChange={(path) =>
+                  updateCurrentStyle(
+                    { backgroundType: currentStyle.backgroundType, backgroundPath: path },
+                    true
+                  )
+                }
+              />
+            )}
 
             {/* Gradient fine-tuning */}
             {currentStyle.backgroundType === "gradient" && (
@@ -706,51 +1143,10 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
               </div>
             )}
 
-            {/* Image / Video fine-tuning */}
+            {/* Image / Video fine-tuning (select from existing themes only; no uploads here) */}
             {(currentStyle.backgroundType === "image" ||
               currentStyle.backgroundType === "video") && (
               <div className="space-y-2.5 pt-2 border-t border-border/60">
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outlinePrimary"
-                    className="h-7 text-[11px] shrink-0"
-                    onClick={() =>
-                      void handlePickMedia(
-                        currentStyle.backgroundType === "video" ? "video" : "image"
-                      )
-                    }
-                  >
-                    <FolderOpen className="h-3 w-3" />
-                    {currentStyle.backgroundType === "video"
-                      ? t("stylesExtra.uploadVideo")
-                      : t("stylesExtra.uploadImage")}
-                  </Button>
-                  {currentStyle.backgroundPath && (
-                    <>
-                      <span className="text-[10.5px] text-muted-foreground truncate flex-1 font-mono">
-                        {resolveBuiltinMediaLabel(currentStyle.backgroundPath)}
-                      </span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6 shrink-0"
-                        title={t("stylesExtra.removeFileTitle")}
-                        onClick={() =>
-                          updateCurrentStyle(
-                            { backgroundType: "solid", backgroundPath: null },
-                            true
-                          )
-                        }
-                      >
-                        <X className="h-3 w-3" />
-                      </Button>
-                    </>
-                  )}
-                </div>
-
                 <div className="space-y-2.5">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
@@ -817,76 +1213,39 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
               </div>
             )}
 
-            {/* Colors (Fondo / Texto / Acento o Acordes) */}
-            <div className="pt-2 border-t border-border/60 space-y-1.5">
-              <Label className="text-[11px]">{t("stylesExtra.colorsLabel")}</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {currentStyle.backgroundType === "solid" && (
-                  <label
-                    className="flex-1 min-w-[90px] rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:border-primary/50 transition-colors"
-                    title={t("stylesExtra.bgColorTooltip", {
-                      color: currentStyle.backgroundColor.toUpperCase(),
-                    })}
-                  >
-                    <RoundColorPicker
-                      size="sm"
-                      value={currentStyle.backgroundColor}
-                      onChange={(val) => updateCurrentStyle({ backgroundColor: val })}
-                      title={t("stylesExtra.bgColorLabel")}
-                    />
-                    <span className="text-[11px] font-medium truncate">
-                      {t("stylesExtra.bgColorLabel")}
-                    </span>
-                  </label>
-                )}
+            {/* Decorative PNG Frame (built-in presets only) */}
+            <DecorativeFrameControls
+              enabled={currentStyle.frameEnabled}
+              framePath={currentStyle.framePath}
+              opacity={currentStyle.frameOpacity}
+              onChange={updateCurrentStyle}
+            />
+
+            {/* Solid background color */}
+            {currentStyle.backgroundType === "solid" && (
+              <div className="pt-2 border-t border-border/60">
                 <label
-                  className="flex-1 min-w-[90px] rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:border-primary/50 transition-colors"
-                  title={t("stylesExtra.textColorTooltip", {
-                    color: currentStyle.textColor.toUpperCase(),
+                  className="rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center gap-2 cursor-pointer hover:border-primary/50 transition-colors"
+                  title={t("stylesExtra.bgColorTooltip", {
+                    color: currentStyle.backgroundColor.toUpperCase(),
                   })}
                 >
                   <RoundColorPicker
                     size="sm"
-                    value={currentStyle.textColor}
-                    onChange={(val) => updateCurrentStyle({ textColor: val })}
-                    title={t("stylesExtra.textColorLabel")}
+                    value={currentStyle.backgroundColor}
+                    onChange={(val) => updateCurrentStyle({ backgroundColor: val })}
+                    title={t("stylesExtra.bgColorLabel")}
                   />
                   <span className="text-[11px] font-medium truncate">
-                    {t("stylesExtra.textColorLabel")}
-                  </span>
-                </label>
-                <label
-                  className="flex-1 min-w-[90px] rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:border-primary/50 transition-colors"
-                  title={t("stylesExtra.accentColorTooltip", {
-                    label:
-                      effectiveTarget === "stage"
-                        ? t("stylesExtra.chordsLabel")
-                        : t("stylesExtra.accentLabel"),
-                    color: currentStyle.accentColor.toUpperCase(),
-                  })}
-                >
-                  <RoundColorPicker
-                    size="sm"
-                    value={currentStyle.accentColor}
-                    onChange={(val) => updateCurrentStyle({ accentColor: val })}
-                    title={
-                      effectiveTarget === "stage"
-                        ? t("stylesExtra.chordsLabel")
-                        : t("stylesExtra.accentLabel")
-                    }
-                  />
-                  <span className="text-[11px] font-medium truncate">
-                    {effectiveTarget === "stage"
-                      ? t("stylesExtra.chordsLabel")
-                      : t("stylesExtra.accentLabel")}
+                    {t("stylesExtra.bgColorLabel")}
                   </span>
                 </label>
               </div>
-            </div>
+            )}
           </AccordionContent>
         </AccordionItem>
 
-        {/* 2. TYPOGRAPHY */}
+        {/* 2. TYPOGRAPHY & EFFECTS */}
         <AccordionItem value="typography">
           <AccordionTrigger>
             <Sparkles className="h-3.5 w-3.5 text-primary" />
@@ -910,6 +1269,51 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <label
+                className="rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:border-primary/50 transition-colors"
+                title={t("stylesExtra.textColorTooltip", {
+                  color: currentStyle.textColor.toUpperCase(),
+                })}
+              >
+                <RoundColorPicker
+                  size="sm"
+                  value={currentStyle.textColor}
+                  onChange={(val) => updateCurrentStyle({ textColor: val })}
+                  title={t("stylesExtra.textColorLabel")}
+                />
+                <span className="text-[11px] font-medium truncate">
+                  {t("stylesExtra.textColorLabel")}
+                </span>
+              </label>
+              <label
+                className="rounded-xl border bg-background/70 px-2.5 py-1.5 flex items-center gap-1.5 cursor-pointer hover:border-primary/50 transition-colors"
+                title={t("stylesExtra.accentColorTooltip", {
+                  label:
+                    effectiveTarget === "stage"
+                      ? t("stylesExtra.chordsLabel")
+                      : t("stylesExtra.accentLabel"),
+                  color: currentStyle.accentColor.toUpperCase(),
+                })}
+              >
+                <RoundColorPicker
+                  size="sm"
+                  value={currentStyle.accentColor}
+                  onChange={(val) => updateCurrentStyle({ accentColor: val })}
+                  title={
+                    effectiveTarget === "stage"
+                      ? t("stylesExtra.chordsLabel")
+                      : t("stylesExtra.accentLabel")
+                  }
+                />
+                <span className="text-[11px] font-medium truncate">
+                  {effectiveTarget === "stage"
+                    ? t("stylesExtra.chordsLabel")
+                    : t("stylesExtra.accentLabel")}
+                </span>
+              </label>
             </div>
 
             <div className="space-y-1">
@@ -997,6 +1401,12 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
             )}
           </AccordionContent>
         </AccordionItem>
+
+        <div className="pt-3 mt-1 border-t border-border/60">
+          <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            {t("stylesExtra.visorSettingsGroup")}
+          </div>
+        </div>
 
         {/* 3. LINE WRAPPING */}
         <AccordionItem value="wrapping">
@@ -1316,11 +1726,85 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
                 </div>
               </label>
             )}
+
+            <ScreensaverLogoInfoBanner />
           </AccordionContent>
         </AccordionItem>
 
         {extraItems}
       </Accordion>
+      </div>
+
+      {/* Pinned Footer matching the Project button height & alignment */}
+      <div className="p-3 pt-2 shrink-0 border-t border-border/60 space-y-1.5">
+        {activeUserTheme ? (
+          <>
+            <div className="text-[10.5px] text-muted-foreground truncate">
+              {t("stylesExtra.activeUserThemeLabel", { name: activeUserTheme.name })}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                disabled={!hasUnsavedThemeChanges}
+                className="flex-1 min-w-0 h-8 text-xs"
+                onClick={() => openQuickThemeModal("update")}
+              >
+                <Save className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t("stylesExtra.updateThemeBtn")}</span>
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="outlinePrimary"
+                disabled={!hasUnsavedThemeChanges}
+                className="h-8 w-8 shrink-0"
+                title={t("stylesExtra.saveAsNewThemeBtn")}
+                aria-label={t("stylesExtra.saveAsNewThemeBtn")}
+                onClick={() => openQuickThemeModal("save_as")}
+              >
+                <CopyPlus className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant="destructive"
+                className="h-8 w-8 shrink-0"
+                title={t("stylesExtra.deleteThemeBtn")}
+                aria-label={t("stylesExtra.deleteThemeBtn")}
+                onClick={() => void handleDeleteCustomStyle(activeUserTheme)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            disabled={!hasUnsavedThemeChanges}
+            className="w-full h-8 text-xs"
+            onClick={() => openQuickThemeModal("create")}
+          >
+            <Save className="h-3.5 w-3.5" /> {t("stylesExtra.saveThemeBtn")}
+          </Button>
+        )}
+      </div>
+
+      {/* Quick Save / Update / Save As Theme Name Modal */}
+      <QuickThemeSaveDialog
+        mode={quickThemeMode}
+        scopeLabel={scopeLabel}
+        name={quickThemeName}
+        saving={savingQuickTheme}
+        inputId="module-quick-theme-name"
+        onNameChange={setQuickThemeName}
+        onClose={() => {
+          setQuickThemeMode(null);
+          setQuickThemeName("");
+        }}
+        onSubmit={handleSubmitQuickTheme}
+      />
     </div>
   );
 };

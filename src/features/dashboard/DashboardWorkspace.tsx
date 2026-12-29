@@ -359,6 +359,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               ) : (
                 <div
                   ref={songShelfRef}
+                  data-scroll-fade-x
                   className="flex items-start gap-3.5 overflow-x-auto pb-2 pt-1"
                   style={{ contain: "layout paint", willChange: "scroll-position" }}
                 >

@@ -245,7 +245,7 @@ fn test_auth_roles_permissions_and_recovery() {
         &church_acc,
         SongFilter {
             query: Some("gracia del senor".into()),
-            search_field: None,
+            search_field: Some("content".into()),
             song_type_uuid: None,
             music_genre_uuid: None,
             language_uuid: None,
@@ -266,7 +266,7 @@ fn test_auth_roles_permissions_and_recovery() {
         &church_acc,
         SongFilter {
             query: Some("blime".into()),
-            search_field: None,
+            search_field: Some("content".into()),
             song_type_uuid: None,
             music_genre_uuid: None,
             language_uuid: None,

@@ -2,17 +2,28 @@ import { describe, expect, it } from "vitest";
 import {
   _setBuiltinBackgroundsBaseDirForTests,
   ALL_STYLE_PROFILE_ENTRIES,
+  BUILTIN_FRAMES,
+  BUILTIN_STYLE_PRESETS,
   applyModuleStyleToPreferences,
   buildExportedStylesBundle,
+  buildPatchFromCustomTheme,
   computeBuiltinBackgroundsDir,
+  decodeCustomThemeMeta,
+  encodeCustomThemeMeta,
+  extractScreensaverOverlays,
+  getAllowedBackgroundModesForScope,
+  getThemeScopeForProfile,
   parseAndApplyImportedStylesBundle,
   resetModuleStyleInPreferences,
   resolveMediaAssetUrl,
   resolveModuleStyle,
   resolveSlideProgressBarColors,
+  serializeThemeSnapshot,
   stripWindowsExtendedPrefix,
+  styleMatchesBuiltinTheme,
+  styleMatchesCustomPreset,
 } from "./visorStyles";
-import type { ProjectorPreferences } from "@/types/models";
+import type { ProjectorPreferences, ProjectorStylePreset } from "@/types/models";
 
 const BASE_PREFS: ProjectorPreferences = {
   userUuid: "u-1",
@@ -381,5 +392,199 @@ describe("visorStyles export/import JSON bundle", () => {
     const imported = parseAndApplyImportedStylesBundle(JSON.stringify(bundle), BASE_PREFS);
     expect(resolveModuleStyle(imported.nextPreferences, "hymnal", "projector").showSlideProgressBar).toBe(true);
     expect(resolveModuleStyle(imported.nextPreferences, "bible", "projector").showSlideProgressBar).toBe(false);
+  });
+});
+
+describe("visorStyles custom theme scopes, snapshots, and matching", () => {
+  it("maps module × target to compatible theme scopes and allowed background modes", () => {
+    expect(getThemeScopeForProfile("hymnal", "projector")).toBe("projector");
+    expect(getThemeScopeForProfile("bible", "projector")).toBe("projector");
+    expect(getThemeScopeForProfile("alerts", "projector")).toBe("projector");
+    expect(getThemeScopeForProfile("hymnal", "internal")).toBe("internal");
+    expect(getThemeScopeForProfile("bible", "internal")).toBe("internal");
+    expect(getThemeScopeForProfile("hymnal", "stage")).toBe("stage");
+    expect(getThemeScopeForProfile("screensaver", "projector")).toBe("screensaver");
+    expect(getThemeScopeForProfile("screensaver", "stage")).toBe("screensaver");
+
+    expect(getAllowedBackgroundModesForScope("projector")).toEqual([
+      "solid",
+      "gradient",
+      "image",
+      "video",
+    ]);
+    expect(getAllowedBackgroundModesForScope("screensaver")).toEqual([
+      "solid",
+      "gradient",
+      "image",
+      "video",
+    ]);
+    expect(getAllowedBackgroundModesForScope("internal")).toEqual(["solid", "gradient"]);
+    expect(getAllowedBackgroundModesForScope("stage")).toEqual(["solid", "gradient"]);
+  });
+
+  it("roundtrips custom theme metadata including frames and screensaver title/subtitle/image overlays", () => {
+    const baseScreensaver = resolveModuleStyle(BASE_PREFS, "screensaver", "projector");
+    const customizedScreensaver = {
+      ...baseScreensaver,
+      backgroundType: "video" as const,
+      backgroundPath: "/backgrounds/oceanos.mp4",
+      frameEnabled: true,
+      framePath: BUILTIN_FRAMES[0].path,
+      frameOpacity: 0.85,
+      screensaverTextEnabled: true,
+      screensaverText: "Bienvenidos al Culto",
+      screensaverSubtitleEnabled: true,
+      screensaverSubtitle: "Domingo 10:30 hrs",
+      screensaverImageEnabled: true,
+      screensaverImagePath: "C:/Docs/logo.png",
+    };
+
+    const encoded = encodeCustomThemeMeta({
+      scope: "screensaver",
+      mediaPath: customizedScreensaver.backgroundPath,
+      gradientEndColor: "#1e293b",
+      gradientAngle: 135,
+      frameEnabled: customizedScreensaver.frameEnabled,
+      framePath: customizedScreensaver.framePath,
+      frameOpacity: customizedScreensaver.frameOpacity,
+      screensaverOverlays: extractScreensaverOverlays(customizedScreensaver),
+    });
+
+    const preset: ProjectorStylePreset = {
+      uuid: "theme-ss-1",
+      userUuid: "u-1",
+      name: "Culto Dominical",
+      backgroundColor: "#090d16",
+      textColor: "#ffffff",
+      accentColor: "#f59e0b",
+      fontFamily: "Montserrat",
+      songBaseFontSize: 56,
+      bibleBaseFontSize: 56,
+      bold: true,
+      shadowEnabled: true,
+      shadowColor: "#000000",
+      strokeEnabled: false,
+      strokeColor: "#000000",
+      strokeWidth: 2,
+      backgroundType: "video",
+      backgroundPath: encoded,
+      backgroundOverlayOpacity: 0.35,
+      backgroundBlur: 0,
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+
+    const decoded = decodeCustomThemeMeta(preset);
+    expect(decoded.scope).toBe("screensaver");
+    expect(decoded.mediaPath).toBe("/backgrounds/oceanos.mp4");
+    expect(decoded.frameEnabled).toBe(true);
+    expect(decoded.screensaverOverlays?.screensaverText).toBe("Bienvenidos al Culto");
+    expect(decoded.screensaverOverlays?.screensaverSubtitle).toBe("Domingo 10:30 hrs");
+    expect(decoded.screensaverOverlays?.screensaverImagePath).toBe("C:/Docs/logo.png");
+
+    const patch = buildPatchFromCustomTheme(preset, "screensaver");
+    expect(patch.screensaverText).toBe("Bienvenidos al Culto");
+    expect(patch.screensaverSubtitle).toBe("Domingo 10:30 hrs");
+    expect(patch.frameEnabled).toBe(true);
+    expect(
+      styleMatchesCustomPreset(customizedScreensaver, preset, { ignoreTextColors: true })
+    ).toBe(true);
+    expect(
+      styleMatchesCustomPreset(
+        { ...customizedScreensaver, screensaverText: "Otro título" },
+        preset,
+        { ignoreTextColors: true }
+      )
+    ).toBe(false);
+  });
+
+  it("detects snapshot changes accurately and resets cleanly when a toggle is reverted", () => {
+    const base = resolveModuleStyle(BASE_PREFS, "hymnal", "projector");
+    const snapInitial = serializeThemeSnapshot(base, "projector");
+
+    const withFrame = { ...base, frameEnabled: true, framePath: BUILTIN_FRAMES[0].path };
+    const snapWithFrame = serializeThemeSnapshot(withFrame, "projector");
+    expect(snapWithFrame).not.toBe(snapInitial);
+
+    const frameReverted = { ...withFrame, frameEnabled: false };
+    expect(serializeThemeSnapshot(frameReverted, "projector")).toBe(snapInitial);
+
+    const withBiggerFont = { ...base, fontSize: base.fontSize + 10 };
+    expect(serializeThemeSnapshot(withBiggerFont, "projector")).not.toBe(snapInitial);
+
+    // Built-in theme should not match when a decorative frame is enabled
+    const classicNight = BUILTIN_STYLE_PRESETS[0];
+    const nightStyle = {
+      ...base,
+      backgroundType: "solid" as const,
+      backgroundColor: classicNight.backgroundColor,
+      textColor: classicNight.textColor,
+      accentColor: classicNight.accentColor,
+      frameEnabled: false,
+    };
+    expect(styleMatchesBuiltinTheme(nightStyle, classicNight)).toBe(true);
+    expect(styleMatchesBuiltinTheme({ ...nightStyle, frameEnabled: true }, classicNight)).toBe(
+      false
+    );
+  });
+
+  it("preserves custom theme scopes, frames, built-in media, and screensaver overlays across JSON export/import", () => {
+    const ssBase = resolveModuleStyle(BASE_PREFS, "screensaver", "projector");
+    const ssPreset: ProjectorStylePreset = {
+      uuid: "cp-1",
+      userUuid: "u-1",
+      name: "Salvapantallas Culto",
+      backgroundColor: "#090d16",
+      textColor: "#ffffff",
+      accentColor: "#f59e0b",
+      fontFamily: "Montserrat",
+      songBaseFontSize: 56,
+      bibleBaseFontSize: 56,
+      bold: true,
+      shadowEnabled: true,
+      shadowColor: "#000000",
+      strokeEnabled: false,
+      strokeColor: "#000000",
+      strokeWidth: 2,
+      backgroundType: "video",
+      backgroundPath: encodeCustomThemeMeta({
+        scope: "screensaver",
+        mediaPath: "/backgrounds/oceanos.mp4",
+        gradientEndColor: "#1e293b",
+        gradientAngle: 135,
+        frameEnabled: true,
+        framePath: BUILTIN_FRAMES[0].path,
+        frameOpacity: 0.9,
+        screensaverOverlays: extractScreensaverOverlays({
+          ...ssBase,
+          screensaverTextEnabled: true,
+          screensaverText: "Iglesia Central",
+          screensaverSubtitleEnabled: true,
+          screensaverSubtitle: "Bienvenidos",
+          screensaverImageEnabled: true,
+          screensaverImagePath: "C:/Private/secret.png",
+        }),
+      }),
+      backgroundOverlayOpacity: 0.4,
+      backgroundBlur: 0,
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+
+    const bundle = buildExportedStylesBundle(BASE_PREFS, { customPresets: [ssPreset] });
+    const imported = parseAndApplyImportedStylesBundle(JSON.stringify(bundle), BASE_PREFS);
+    expect(imported.customPresets).toHaveLength(1);
+    const restored = imported.customPresets[0];
+    expect(restored.backgroundType).toBe("video");
+    const meta = decodeCustomThemeMeta({
+      backgroundType: restored.backgroundType,
+      backgroundPath: restored.backgroundPath,
+    });
+    expect(meta.scope).toBe("screensaver");
+    expect(meta.mediaPath).toBe("/backgrounds/oceanos.mp4");
+    expect(meta.frameEnabled).toBe(true);
+    expect(meta.framePath).toBe(BUILTIN_FRAMES[0].path);
+    expect(meta.screensaverOverlays?.screensaverText).toBe("Iglesia Central");
+    expect(meta.screensaverOverlays?.screensaverSubtitle).toBe("Bienvenidos");
+    // Private local disk image stripped on export for portability
+    expect(meta.screensaverOverlays?.screensaverImagePath).toBeNull();
   });
 });

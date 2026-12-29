@@ -198,7 +198,10 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = React.memo(
   if (overlay.kind === "image") {
     if (suspended) return null;
     return (
-      <div className="absolute inset-0 z-30 bg-black flex items-center justify-center overflow-hidden">
+      <div
+        className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden"
+        style={{ backgroundColor: overlay.backgroundColor || "#000000" }}
+      >
         <img
           src={overlay.url}
           alt={overlay.label}

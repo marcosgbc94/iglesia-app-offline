@@ -45,7 +45,8 @@
     "targets": "all",
     "resources": {
       "../public/backgrounds/*": "backgrounds/",
-      "../public/backgrounds/images/*": "backgrounds/images/"
+      "../public/backgrounds/images/*": "backgrounds/images/",
+      "../public/frames/*": "frames/"
     },
     "icon": [
       "icons/32x32.png",

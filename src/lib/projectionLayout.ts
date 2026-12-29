@@ -149,8 +149,16 @@ export function resolveExternalBarSlots(params: {
   slideCounterCorner: CornerPosition | null;
   hasHeader: boolean;
   hasCredits: boolean;
+  /** "top-corner" pins the header to top-left (or top-right if top-left is taken) instead of centering when top-right is empty. */
+  headerPlacement?: "balanced" | "top-corner";
 }): ExternalBarSlots {
-  const { liveLogoCorner, slideCounterCorner, hasHeader, hasCredits } = params;
+  const {
+    liveLogoCorner,
+    slideCounterCorner,
+    hasHeader,
+    hasCredits,
+    headerPlacement = "balanced",
+  } = params;
 
   const top: ExternalBarSlots["top"] = { left: null, center: null, right: null };
   const bottom: ExternalBarSlots["bottom"] = { left: null, center: null, right: null };
@@ -167,9 +175,17 @@ export function resolveExternalBarSlots(params: {
   else if (slideCounterCorner === "bottom-left" && bottom.left === null) bottom.left = "counter";
   else if (slideCounterCorner === "bottom-right" && bottom.right === null) bottom.right = "counter";
 
-  // 3. Place top header in the most balanced available top slot
+  // 3. Place top header in the most balanced available top slot (or pinned to a top corner for Bible reference)
   if (hasHeader) {
-    if (top.left === null && top.right !== null) {
+    if (headerPlacement === "top-corner") {
+      if (top.left === null) {
+        top.left = "header";
+      } else if (top.right === null) {
+        top.right = "header";
+      } else {
+        top.center = "header";
+      }
+    } else if (top.left === null && top.right !== null) {
       top.left = "header";
     } else {
       top.center = "header";

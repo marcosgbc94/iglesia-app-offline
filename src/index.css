@@ -316,6 +316,33 @@ html[data-accent-gradient="true"] .live-bar-accent-solid {
   );
 }
 
+.scroll-fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0px, black 24px, black 100%);
+  mask-image: linear-gradient(to right, transparent 0px, black 24px, black 100%);
+}
+
+.scroll-fade-right {
+  -webkit-mask-image: linear-gradient(to right, black 0px, black calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, black 0px, black calc(100% - 28px), transparent 100%);
+}
+
+.scroll-fade-x-both {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    black 24px,
+    black calc(100% - 28px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0px,
+    black 24px,
+    black calc(100% - 28px),
+    transparent 100%
+  );
+}
+
 /* Smooth shadcn/ui overlay & drawer animations (no external plugin required) */
 @keyframes ui-fade-in {
   from {
@@ -588,4 +615,19 @@ html[data-accent-gradient="true"] .live-bar-accent-solid {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.5);
+}
+
+/* Responsive alerts quick-tools strip: 2 cols on compact/narrow visor panes, 4 cols when wide */
+.alerts-tools-container {
+  container-type: inline-size;
+}
+.alerts-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@container (min-width: 680px) {
+  .alerts-tools-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

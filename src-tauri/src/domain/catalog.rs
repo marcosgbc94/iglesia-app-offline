@@ -214,6 +214,19 @@ pub struct ProjectorStyleInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BackgroundAsset {
+    pub uuid: String,
+    pub user_uuid: String,
+    pub name: String,
+    pub kind: String,
+    pub file_path: String,
+    pub relative_path: String,
+    pub is_system: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SystemParameter {
     pub key: String,
     pub category: String,

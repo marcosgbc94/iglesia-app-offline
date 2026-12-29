@@ -164,5 +164,25 @@ describe("projectionLayout", () => {
       expect(slots.hasTopBar).toBe(false);
       expect(slots.hasBottomBar).toBe(false);
     });
+
+    it("pins Bible reference to top-left corner even when top-right is empty, and falls back to top-right when top-left is occupied", () => {
+      const leftCorner = resolveExternalBarSlots({
+        liveLogoCorner: null,
+        slideCounterCorner: null,
+        hasHeader: true,
+        hasCredits: false,
+        headerPlacement: "top-corner",
+      });
+      expect(leftCorner.top).toEqual({ left: "header", center: null, right: null });
+
+      const rightCorner = resolveExternalBarSlots({
+        liveLogoCorner: "top-left",
+        slideCounterCorner: null,
+        hasHeader: true,
+        hasCredits: false,
+        headerPlacement: "top-corner",
+      });
+      expect(rightCorner.top).toEqual({ left: "logo", center: null, right: "header" });
+    });
   });
 });

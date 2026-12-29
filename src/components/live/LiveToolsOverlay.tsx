@@ -17,6 +17,7 @@ import {
   Radio,
   Search,
   Settings,
+  Sparkles,
   Square,
   Timer,
   X,
@@ -53,6 +54,7 @@ import type {
   Alert,
   BibleVerse,
   CountdownFinishAction,
+  LiveReactionKind,
   Setlist,
   SongSummary,
 } from "@/types/models";
@@ -579,6 +581,7 @@ interface PopoverPanelProps {
 export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const { t } = useT();
   const lowerThird = useProjectionStore((s) => s.lowerThird);
+  const projectorOpen = useProjectionStore((s) => s.projectorOpen);
   const setLowerThird = useProjectionStore((s) => s.setLowerThird);
   const [bannerText, setBannerText] = useState(lowerThird?.text ?? "");
   const [fontSize, setFontSize] = useState<number>(lowerThird?.fontSize ?? 28);
@@ -621,6 +624,7 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
 
   const handleShowBanner = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!projectorOpen) return;
     const clean = bannerText.trim();
     if (!clean) return;
     const clampedSecs = Math.max(3, Math.min(300, Math.round(durationSec || 10)));
@@ -804,6 +808,12 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
         </div>
       )}
 
+      {!projectorOpen && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-700 dark:text-amber-300">
+          {t("liveTools.projectorRequiredHint")}
+        </div>
+      )}
+
       {/* Footer Actions */}
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {lowerThird?.active && (
@@ -811,7 +821,7 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
             {t("liveTools.ltHide")}
           </Button>
         )}
-        <Button type="submit" size="sm" disabled={!bannerText.trim()}>
+        <Button type="submit" size="sm" disabled={!bannerText.trim() || !projectorOpen}>
           {mode === "timed" ? <Timer className="h-3 w-3" /> : <Play className="h-3 w-3" />}
           {mode === "timed"
             ? t("liveTools.ltShowTimed", { seconds: Math.max(3, Math.min(300, Math.round(durationSec || 10))) })
@@ -825,6 +835,7 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
 export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const { t } = useT();
   const stageMessage = useProjectionStore((s) => s.stageMessage);
+  const stageOpen = useProjectionStore((s) => s.stageOpen);
   const setStageMessage = useProjectionStore((s) => s.setStageMessage);
   const [msgText, setMsgText] = useState(stageMessage?.text ?? "");
 
@@ -839,6 +850,7 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!stageOpen) return;
     const clean = msgText.trim();
     if (!clean) return;
     setStageMessage({ text: clean, active: true, sentAtEpochMs: Date.now() });
@@ -906,13 +918,19 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
         </div>
       </div>
 
+      {!stageOpen && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-700 dark:text-amber-300">
+          {t("liveTools.stageRequiredHint")}
+        </div>
+      )}
+
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {stageMessage?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleClear}>
             {t("liveTools.smClear")}
           </Button>
         )}
-        <Button type="submit" size="sm" disabled={!msgText.trim()}>
+        <Button type="submit" size="sm" disabled={!msgText.trim() || !stageOpen}>
           <Play className="h-3 w-3" />
           {t("liveTools.smSend")}
         </Button>
@@ -924,6 +942,7 @@ export const StageMessagePopoverContent: React.FC<PopoverPanelProps> = ({ onClos
 export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const { t } = useT();
   const countdown = useProjectionStore((s) => s.countdown);
+  const projectorOpen = useProjectionStore((s) => s.projectorOpen);
   const setCountdown = useProjectionStore((s) => s.setCountdown);
   const setPanicMode = useProjectionStore((s) => s.setPanicMode);
 
@@ -1074,6 +1093,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
   };
 
   const startCountdownWithMinutes = (mins: number) => {
+    if (!projectorOpen) return;
     const safeMins = Math.max(1, Math.min(180, Math.round(mins)));
     const totalMs = safeMins * 60 * 1000;
     setCountdown({
@@ -1091,7 +1111,10 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       textColor,
       accentColor,
     });
-    setPanicMode("screensaver");
+    const { mediaOverlay, panicMode } = useProjectionStore.getState();
+    if (!(mediaOverlay && panicMode === "normal")) {
+      setPanicMode("screensaver");
+    }
     notifySuccess(
       t("liveTools.cdStartedTitle"),
       t("liveTools.cdStartedDesc", { minutes: safeMins })
@@ -1100,6 +1123,7 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
   };
 
   const startLiveClock = () => {
+    if (!projectorOpen) return;
     setCountdown({
       mode: "clock",
       label: clockLabel.trim(),
@@ -1114,7 +1138,10 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
       textColor,
       accentColor,
     });
-    setPanicMode("screensaver");
+    const { mediaOverlay, panicMode } = useProjectionStore.getState();
+    if (!(mediaOverlay && panicMode === "normal")) {
+      setPanicMode("screensaver");
+    }
     notifySuccess(t("liveTools.clockStartedTitle"), t("liveTools.clockStartedDesc"));
     onClose();
   };
@@ -1468,13 +1495,19 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
         </Accordion>
       </div>
 
+      {!projectorOpen && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-700 dark:text-amber-300">
+          {t("liveTools.projectorRequiredHint")}
+        </div>
+      )}
+
       <div className="flex items-center justify-end gap-1.5 pt-1">
         {countdown?.active && (
           <Button type="button" size="sm" variant="destructive" onClick={handleStopCountdown}>
             {countdown.mode === "clock" ? t("liveTools.clockHideBtn") : t("liveTools.cdStopBtn")}
           </Button>
         )}
-        <Button type="submit" size="sm">
+        <Button type="submit" size="sm" disabled={!projectorOpen}>
           {mode === "clock" ? (
             <>
               <Clock className="h-3 w-3" />
@@ -1489,5 +1522,171 @@ export const CountdownPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }
         </Button>
       </div>
     </form>
+  );
+};
+
+interface ReactionPresetDef {
+  kind: LiveReactionKind;
+  emoji: string;
+  labelKey:
+    | "liveTools.reactionFireworks"
+    | "liveTools.reactionConfetti"
+    | "liveTools.reactionHearts"
+    | "liveTools.reactionSparkles"
+    | "liveTools.reactionAmen"
+    | "liveTools.reactionGlory"
+    | "liveTools.reactionHallelujah"
+    | "liveTools.reactionChristComes"
+    | "liveTools.reactionBirthday"
+    | "liveTools.reactionApplause";
+  accentClass: string;
+}
+
+const REACTION_PRESETS: ReactionPresetDef[] = [
+  {
+    kind: "fireworks",
+    emoji: "🎆",
+    labelKey: "liveTools.reactionFireworks",
+    accentClass: "hover:border-amber-500/60 hover:bg-amber-500/10",
+  },
+  {
+    kind: "confetti",
+    emoji: "🎉",
+    labelKey: "liveTools.reactionConfetti",
+    accentClass: "hover:border-sky-500/60 hover:bg-sky-500/10",
+  },
+  {
+    kind: "hearts",
+    emoji: "❤️",
+    labelKey: "liveTools.reactionHearts",
+    accentClass: "hover:border-rose-500/60 hover:bg-rose-500/10",
+  },
+  {
+    kind: "sparkles",
+    emoji: "✨",
+    labelKey: "liveTools.reactionSparkles",
+    accentClass: "hover:border-yellow-500/60 hover:bg-yellow-500/10",
+  },
+  {
+    kind: "amen",
+    emoji: "🙌",
+    labelKey: "liveTools.reactionAmen",
+    accentClass: "hover:border-emerald-500/60 hover:bg-emerald-500/10",
+  },
+  {
+    kind: "glory",
+    emoji: "🙏",
+    labelKey: "liveTools.reactionGlory",
+    accentClass: "hover:border-amber-400/60 hover:bg-amber-400/10",
+  },
+  {
+    kind: "hallelujah",
+    emoji: "🕊️",
+    labelKey: "liveTools.reactionHallelujah",
+    accentClass: "hover:border-cyan-500/60 hover:bg-cyan-500/10",
+  },
+  {
+    kind: "christ_comes",
+    emoji: "👑",
+    labelKey: "liveTools.reactionChristComes",
+    accentClass: "hover:border-fuchsia-500/60 hover:bg-fuchsia-500/10",
+  },
+  {
+    kind: "birthday",
+    emoji: "🎂",
+    labelKey: "liveTools.reactionBirthday",
+    accentClass: "hover:border-pink-500/60 hover:bg-pink-500/10",
+  },
+  {
+    kind: "applause",
+    emoji: "👏",
+    labelKey: "liveTools.reactionApplause",
+    accentClass: "hover:border-violet-500/60 hover:bg-violet-500/10",
+  },
+];
+
+export const ReactionPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
+  const { t } = useT();
+  const reaction = useProjectionStore((s) => s.reaction);
+  const projectorOpen = useProjectionStore((s) => s.projectorOpen);
+  const triggerReaction = useProjectionStore((s) => s.triggerReaction);
+  const clearReaction = useProjectionStore((s) => s.clearReaction);
+
+  return (
+    <div className="space-y-3">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+            <Sparkles className="h-3.5 w-3.5 text-pink-500 shrink-0" />
+            <span>{t("liveTools.reactionTitle")}</span>
+            {reaction && (
+              <span className="rounded-full bg-pink-500/15 text-pink-500 px-1.5 py-0.5 text-[10px] font-semibold">
+                {t("liveTools.reactionActiveBadge")}
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            {t("liveTools.reactionSubtitle")}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("common.close")}
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Built-in Reaction Grid */}
+      <div className="grid grid-cols-2 gap-1.5">
+        {REACTION_PRESETS.map((preset) => {
+          const isActive = reaction?.kind === preset.kind;
+          return (
+            <button
+              key={preset.kind}
+              type="button"
+              disabled={!projectorOpen}
+              onClick={() => {
+                if (!projectorOpen) return;
+                triggerReaction(preset.kind);
+              }}
+              className={`group flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all enabled:active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed ${
+                isActive
+                  ? "border-pink-500/70 bg-pink-500/12 text-foreground shadow-sm ring-1 ring-pink-500/25"
+                  : `border-border/75 bg-muted/30 text-foreground ${
+                      projectorOpen ? preset.accentClass : ""
+                    }`
+              }`}
+            >
+              <span
+                className="text-lg leading-none select-none transition-transform group-enabled:group-hover:scale-110 shrink-0"
+                aria-hidden="true"
+              >
+                {preset.emoji}
+              </span>
+              <span className="text-[11.5px] font-semibold truncate">{t(preset.labelKey)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {!projectorOpen && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-700 dark:text-amber-300">
+          {t("liveTools.projectorRequiredHint")}
+        </div>
+      )}
+
+      {reaction && (
+        <div className="flex items-center justify-end pt-0.5">
+          <Button type="button" size="sm" variant="destructive" onClick={clearReaction}>
+            <Square className="h-3 w-3 fill-current" />
+            {t("liveTools.reactionStopBtn")}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 };

@@ -401,6 +401,25 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             creado_en TEXT NOT NULL,
             ultimo_error TEXT
         );
+
+        CREATE TABLE IF NOT EXISTS assets_fondo (
+            uuid TEXT PRIMARY KEY,
+            usuario_uuid TEXT NOT NULL,
+            nombre TEXT NOT NULL,
+            tipo TEXT NOT NULL,
+            ruta_relativa TEXT NOT NULL,
+            es_sistema INTEGER NOT NULL DEFAULT 0,
+            creado_por TEXT,
+            fecha_creacion TEXT NOT NULL,
+            modificado_por TEXT,
+            fecha_modificacion TEXT NOT NULL,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            actualizado_en TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_assets_fondo_vigencia ON assets_fondo(vigencia, activo, tipo);
         "#,
     )?;
 

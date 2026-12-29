@@ -45,6 +45,7 @@ import {
   ShieldCheck,
   SkipBack,
   SkipForward,
+  Sparkles,
   Speaker,
   Square,
   Sun,
@@ -144,6 +145,7 @@ import {
   CountdownPopoverContent,
   GlobalCommandPalette,
   LowerThirdPopoverContent,
+  ReactionPopoverContent,
   StageMessagePopoverContent,
 } from "@/components/live/LiveToolsOverlay";
 import {
@@ -151,7 +153,7 @@ import {
   hasCompletedTour,
   markTourCompleted,
 } from "@/components/live/OnboardingTour";
-import { SongAvatar } from "@/components/songs/SongAvatar";
+import { SongAvatar, getContrastingTextColor } from "@/components/songs/SongAvatar";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   comboHasModifier,
@@ -231,6 +233,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     setLowerThird,
     stageMessage,
     countdown,
+    reaction,
     screensaverLogo,
     songAudioState,
     songVideoState,
@@ -313,6 +316,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const [lowerThirdOpen, setLowerThirdOpen] = useState(false);
   const [stageMessageOpen, setStageMessageOpen] = useState(false);
   const [countdownOpen, setCountdownOpen] = useState(false);
+  const [reactionOpen, setReactionOpen] = useState(false);
   const [shortcutsGuideOpen, setShortcutsGuideOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [aboutLegalOpen, setAboutLegalOpen] = useState(false);
@@ -1893,9 +1897,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         <footer
           data-tour="live-bar"
           aria-label={t("shell.liveBarAria")}
-          className={`absolute z-30 grid grid-cols-[minmax(120px,1fr)_auto_minmax(max-content,1fr)] items-center shrink-0 overflow-hidden transition-all duration-300 ${
+          className={`absolute z-30 grid grid-cols-[minmax(120px,0.72fr)_auto_minmax(max-content,1fr)] items-center shrink-0 overflow-hidden transition-all duration-300 ${
             liveBarDock
-              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-2.5rem),1140px)] h-14 px-3 gap-2.5 rounded-2xl border border-white/25 shadow-2xl"
+              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-2.5rem),1220px)] h-14 px-3 gap-2.5 rounded-2xl border border-white/25 shadow-2xl"
               : "inset-x-0 bottom-0 h-16 px-4 gap-3"
           } ${liveBarGlass ? liveBarStyle.barClass : liveBarStyle.solidBarClass}`}
         >
@@ -1943,11 +1947,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               />
             ) : !hasMediaOverlay && isLiveActive && source === "bible" && bibleColor?.trim() ? (
               <div
-                className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl flex items-center justify-center shrink-0 bg-black/30 shadow-inner`}
+                className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl flex items-center justify-center shrink-0 border border-white/25 shadow-md`}
                 style={{
-                  backgroundImage: `linear-gradient(${bibleColor.trim()}2e, ${bibleColor.trim()}2e)`,
-                  border: `1px solid ${bibleColor.trim()}55`,
-                  color: bibleColor.trim(),
+                  backgroundColor: bibleColor.trim(),
+                  color: getContrastingTextColor(bibleColor.trim()),
                 }}
               >
                 <BookOpen className="h-4.5 w-4.5" />
@@ -2705,6 +2708,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 if (open) {
                   setStageMessageOpen(false);
                   setCountdownOpen(false);
+                  setReactionOpen(false);
                 }
               }}
               align="end"
@@ -2720,6 +2724,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       onClick={() => {
                         setStageMessageOpen(false);
                         setCountdownOpen(false);
+                        setReactionOpen(false);
                         setLowerThirdOpen((prev) => !prev);
                       }}
                       className={`relative ${
@@ -2754,6 +2759,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 if (open) {
                   setLowerThirdOpen(false);
                   setCountdownOpen(false);
+                  setReactionOpen(false);
                 }
               }}
               align="end"
@@ -2769,6 +2775,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       onClick={() => {
                         setLowerThirdOpen(false);
                         setCountdownOpen(false);
+                        setReactionOpen(false);
                         setStageMessageOpen((prev) => !prev);
                       }}
                       className={`relative ${
@@ -2803,6 +2810,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 if (open) {
                   setLowerThirdOpen(false);
                   setStageMessageOpen(false);
+                  setReactionOpen(false);
                 }
               }}
               align="end"
@@ -2818,6 +2826,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                       onClick={() => {
                         setLowerThirdOpen(false);
                         setStageMessageOpen(false);
+                        setReactionOpen(false);
                         setCountdownOpen((prev) => !prev);
                       }}
                       className={`relative ${
@@ -2842,6 +2851,57 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               }
             >
               <CountdownPopoverContent onClose={() => setCountdownOpen(false)} />
+            </Popover>
+
+            {/* Projector-only Reactions (Reacciones en vivo) */}
+            <Popover
+              open={reactionOpen}
+              onOpenChange={(open) => {
+                setReactionOpen(open);
+                if (open) {
+                  setLowerThirdOpen(false);
+                  setStageMessageOpen(false);
+                  setCountdownOpen(false);
+                }
+              }}
+              align="end"
+              sideOffset={liveBarDock ? 14 : 18}
+              className="w-[336px]"
+              trigger={
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("header.reactions")}
+                      aria-pressed={Boolean(reaction) || reactionOpen}
+                      onClick={() => {
+                        setLowerThirdOpen(false);
+                        setStageMessageOpen(false);
+                        setCountdownOpen(false);
+                        setReactionOpen((prev) => !prev);
+                      }}
+                      className={`relative ${
+                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                      } rounded-full flex items-center justify-center transition-all ${
+                        reaction
+                          ? "bg-pink-400 text-slate-950 shadow-sm"
+                          : reactionOpen
+                            ? "bg-white/25 text-white"
+                            : "hover:bg-white/15"
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {reaction
+                      ? t("header.reactionsActive")
+                      : t("header.reactions")}
+                  </TooltipContent>
+                </Tooltip>
+              }
+            >
+              <ReactionPopoverContent onClose={() => setReactionOpen(false)} />
             </Popover>
           </div>
 

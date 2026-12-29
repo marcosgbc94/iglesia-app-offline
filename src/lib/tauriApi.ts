@@ -5,6 +5,7 @@ import type {
   AlertInput,
   AudioOutputInfo,
   AutoBackupStatus,
+  BackgroundAsset,
   BootProgress,
   ContentPackageExportOptions,
   ContentPackageExportResult,
@@ -333,6 +334,11 @@ export const api = {
     invoke<ProjectorStylePreset>("save_projector_style", { input }),
   deleteProjectorStyle: (styleUuid: string) =>
     invoke<void>("delete_projector_style", { styleUuid }),
+  listBackgroundAssets: () => invoke<BackgroundAsset[]>("list_background_assets"),
+  createBackgroundAsset: (name: string, kind: "image" | "video", sourcePath: string) =>
+    invoke<BackgroundAsset>("create_background_asset", { name, kind, sourcePath }),
+  deleteBackgroundAsset: (assetUuid: string) =>
+    invoke<void>("delete_background_asset", { assetUuid }),
   listKeyboardShortcuts: () => invoke<KeyboardShortcut[]>("list_keyboard_shortcuts"),
   saveKeyboardShortcuts: (shortcuts: KeyboardShortcut[]) =>
     invoke<void>("save_keyboard_shortcuts", { shortcuts }),

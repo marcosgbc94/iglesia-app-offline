@@ -444,5 +444,7 @@ pub fn calculate_library_disk_usage(library_root: &Path) -> u64 {
         }
         total
     }
-    dir_size(&library_root.join("audio")) + dir_size(&library_root.join("video"))
+    dir_size(&library_root.join("audio"))
+        + dir_size(&library_root.join("video"))
+        + dir_size(&library_root.join("assets"))
 }

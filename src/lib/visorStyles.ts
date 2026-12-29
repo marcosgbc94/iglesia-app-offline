@@ -117,6 +117,10 @@ export interface VisorStyleConfig {
   screensaverImageOpacity: number;
   screensaverImagePosX: number;
   screensaverImagePosY: number;
+  /** Built-in decorative PNG frame stretched edge-to-edge */
+  frameEnabled: boolean;
+  framePath: string | null;
+  frameOpacity: number;
 }
 
 interface StoredStyleBundleV2 {
@@ -142,9 +146,12 @@ export const BUILTIN_BACKGROUND_VIDEOS: BuiltinBackgroundVideo[] = [
   { id: "ventisca", labelKey: "visorStyles.bgVideo_ventisca", path: "/backgrounds/ventisca.mp4" },
   { id: "animado_5", labelKey: "visorStyles.bgVideo_animado_5", path: "/backgrounds/animado_5.mp4" },
   { id: "aguas", labelKey: "visorStyles.bgVideo_aguas", path: "/backgrounds/aguas.mp4" },
+  { id: "aguas2", labelKey: "visorStyles.bgVideo_aguas2", path: "/backgrounds/aguas2.mp4" },
+  { id: "oceanos", labelKey: "visorStyles.bgVideo_oceanos", path: "/backgrounds/oceanos.mp4" },
   { id: "ovejas", labelKey: "visorStyles.bgVideo_ovejas", path: "/backgrounds/ovejas.mp4" },
   { id: "viento", labelKey: "visorStyles.bgVideo_viento", path: "/backgrounds/viento.mp4" },
   { id: "flor", labelKey: "visorStyles.bgVideo_flor", path: "/backgrounds/flor.mp4" },
+  { id: "flores", labelKey: "visorStyles.bgVideo_flores", path: "/backgrounds/flores.mp4" },
   { id: "playa", labelKey: "visorStyles.bgVideo_playa", path: "/backgrounds/playa.mp4" },
   { id: "rayos", labelKey: "visorStyles.bgVideo_rayos", path: "/backgrounds/rayos.mp4" },
 ];
@@ -160,6 +167,17 @@ export const BUILTIN_BACKGROUND_IMAGES: BuiltinBackgroundVideo[] = [
   { id: "img_particulas_2", labelKey: "visorStyles.bgImg_particulas_2", path: "/backgrounds/images/particulas_2.png" },
   { id: "img_particulas_3", labelKey: "visorStyles.bgImg_particulas_3", path: "/backgrounds/images/particulas_3.jpg" },
   { id: "img_vibras", labelKey: "visorStyles.bgImg_vibras", path: "/backgrounds/images/vibras.jpg" },
+];
+
+export const BUILTIN_FRAMES: BuiltinBackgroundVideo[] = [
+  { id: "frame_cuadro_normal", labelKey: "visorStyles.frame_cuadro_normal", path: "/frames/cuadro_normal.png" },
+  { id: "frame_cuadro_oro", labelKey: "visorStyles.frame_cuadro_oro", path: "/frames/cuadro_oro.png" },
+  { id: "frame_dorado_clasico", labelKey: "visorStyles.frame_dorado_clasico", path: "/frames/dorado_clasico.png" },
+  { id: "frame_minimalista_blanco", labelKey: "visorStyles.frame_minimalista_blanco", path: "/frames/minimalista_blanco.png" },
+  { id: "frame_esquinas_elegantes", labelKey: "visorStyles.frame_esquinas_elegantes", path: "/frames/esquinas_elegantes.png" },
+  { id: "frame_doble_linea_moderna", labelKey: "visorStyles.frame_doble_linea_moderna", path: "/frames/doble_linea_moderna.png" },
+  { id: "frame_pergamino_calido", labelKey: "visorStyles.frame_pergamino_calido", path: "/frames/pergamino_calido.png" },
+  { id: "frame_luz_celestial", labelKey: "visorStyles.frame_luz_celestial", path: "/frames/luz_celestial.png" },
 ];
 
 export const PROJECTION_FONTS = [
@@ -186,7 +204,10 @@ export interface BuiltinStylePreset {
   backgroundBlur?: number;
   textColor: string;
   accentColor: string;
+  fontFamily?: string;
+  bold?: boolean;
   shadowEnabled: boolean;
+  shadowColor?: string;
   strokeEnabled: boolean;
 }
 
@@ -373,26 +394,14 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#1e293b",
     gradientEndColor: "#0f172a",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.4,
+    backgroundOverlayOpacity: 0.42,
     backgroundBlur: 0,
     textColor: "#ffffff",
     accentColor: "#fde047",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "img_theme_montanas",
-    labelKey: "visorStyles.bgImg_montanas",
-    backgroundType: "image",
-    backgroundPath: "/backgrounds/images/montanas.jpg",
-    backgroundColor: "#0f172a",
-    gradientEndColor: "#1e293b",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.45,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#38bdf8",
-    shadowEnabled: true,
+    shadowColor: "#000000",
     strokeEnabled: false,
   },
   {
@@ -403,11 +412,14 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#020617",
     gradientEndColor: "#0f172a",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
+    backgroundOverlayOpacity: 0.32,
     backgroundBlur: 0,
     textColor: "#f8fafc",
-    accentColor: "#a5b4fc",
+    accentColor: "#93c5fd",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
+    shadowColor: "#020617",
     strokeEnabled: false,
   },
   {
@@ -418,11 +430,14 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#082f49",
     gradientEndColor: "#0c4a6e",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.4,
+    backgroundOverlayOpacity: 0.45,
     backgroundBlur: 0,
     textColor: "#ffffff",
     accentColor: "#7dd3fc",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
+    shadowColor: "#082f49",
     strokeEnabled: false,
   },
   {
@@ -433,86 +448,14 @@ export const BUILTIN_IMAGE_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#451a03",
     gradientEndColor: "#78350f",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
+    backgroundOverlayOpacity: 0.48,
     backgroundBlur: 0,
     textColor: "#fffbeb",
-    accentColor: "#fcd34d",
+    accentColor: "#fbbf24",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "img_theme_nubes",
-    labelKey: "visorStyles.bgImg_nubes",
-    backgroundType: "image",
-    backgroundPath: "/backgrounds/images/nubes.jpg",
-    backgroundColor: "#0f172a",
-    gradientEndColor: "#1e3a8a",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.4,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#bae6fd",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "img_theme_particulas",
-    labelKey: "visorStyles.bgImg_particulas",
-    backgroundType: "image",
-    backgroundPath: "/backgrounds/images/particulas.jpg",
-    backgroundColor: "#090d16",
-    gradientEndColor: "#1e1b4b",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#c4b5fd",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "img_theme_particulas_2",
-    labelKey: "visorStyles.bgImg_particulas_2",
-    backgroundType: "image",
-    backgroundPath: "/backgrounds/images/particulas_2.png",
-    backgroundColor: "#090d16",
-    gradientEndColor: "#172554",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#7dd3fc",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "img_theme_particulas_3",
-    labelKey: "visorStyles.bgImg_particulas_3",
-    backgroundType: "image",
-    backgroundPath: "/backgrounds/images/particulas_3.jpg",
-    backgroundColor: "#090d16",
-    gradientEndColor: "#3b0764",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#f0abfc",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "img_theme_vibras",
-    labelKey: "visorStyles.bgImg_vibras",
-    backgroundType: "image",
-    backgroundPath: "/backgrounds/images/vibras.jpg",
-    backgroundColor: "#1e1b4b",
-    gradientEndColor: "#4c1d95",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#f9a8d4",
-    shadowEnabled: true,
+    shadowColor: "#1c1917",
     strokeEnabled: false,
   },
 ];
@@ -530,7 +473,10 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
     backgroundBlur: 0,
     textColor: "#ffffff",
     accentColor: "#38bdf8",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
+    shadowColor: "#020617",
     strokeEnabled: false,
   },
   {
@@ -541,11 +487,14 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#0c4a6e",
     gradientEndColor: "#1e3a8a",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.4,
+    backgroundOverlayOpacity: 0.45,
     backgroundBlur: 0,
     textColor: "#ffffff",
     accentColor: "#bae6fd",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
+    shadowColor: "#0c4a6e",
     strokeEnabled: false,
   },
   {
@@ -556,41 +505,14 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#451a03",
     gradientEndColor: "#78350f",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
+    backgroundOverlayOpacity: 0.44,
     backgroundBlur: 0,
-    textColor: "#ffffff",
+    textColor: "#fffbeb",
     accentColor: "#fde047",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_ventisca",
-    labelKey: "visorStyles.bgVideo_ventisca",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/ventisca.mp4",
-    backgroundColor: "#0f172a",
-    gradientEndColor: "#334155",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.4,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#e0f2fe",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_animado",
-    labelKey: "visorStyles.bgVideo_animado_5",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/animado_5.mp4",
-    backgroundColor: "#1e1b4b",
-    gradientEndColor: "#312e81",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#f59e0b",
-    shadowEnabled: true,
+    shadowColor: "#1c1917",
     strokeEnabled: false,
   },
   {
@@ -601,86 +523,14 @@ export const BUILTIN_VIDEO_THEMES: BuiltinStylePreset[] = [
     backgroundColor: "#0c4a6e",
     gradientEndColor: "#0f172a",
     gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
+    backgroundOverlayOpacity: 0.42,
     backgroundBlur: 0,
     textColor: "#ffffff",
-    accentColor: "#38bdf8",
+    accentColor: "#67e8f9",
+    fontFamily: "Montserrat",
+    bold: true,
     shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_ovejas",
-    labelKey: "visorStyles.bgVideo_ovejas",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/ovejas.mp4",
-    backgroundColor: "#14532d",
-    gradientEndColor: "#1c1917",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.38,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#fde68a",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_viento",
-    labelKey: "visorStyles.bgVideo_viento",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/viento.mp4",
-    backgroundColor: "#0f172a",
-    gradientEndColor: "#1e293b",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#7dd3fc",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_flor",
-    labelKey: "visorStyles.bgVideo_flor",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/flor.mp4",
-    backgroundColor: "#4c0519",
-    gradientEndColor: "#831843",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.36,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#fbcfe8",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_playa",
-    labelKey: "visorStyles.bgVideo_playa",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/playa.mp4",
-    backgroundColor: "#0c4a6e",
-    gradientEndColor: "#155e75",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#fde68a",
-    shadowEnabled: true,
-    strokeEnabled: false,
-  },
-  {
-    id: "vid_theme_rayos",
-    labelKey: "visorStyles.bgVideo_rayos",
-    backgroundType: "video",
-    backgroundPath: "/backgrounds/rayos.mp4",
-    backgroundColor: "#0f172a",
-    gradientEndColor: "#1e1b4b",
-    gradientAngle: 135,
-    backgroundOverlayOpacity: 0.35,
-    backgroundBlur: 0,
-    textColor: "#ffffff",
-    accentColor: "#facc15",
-    shadowEnabled: true,
+    shadowColor: "#082f49",
     strokeEnabled: false,
   },
 ];
@@ -708,6 +558,314 @@ export function decodeGradientPath(path: string | null | undefined): {
     };
   }
   return { gradientEndColor: "#1e293b", gradientAngle: 135 };
+}
+
+export type CustomThemeScope = "projector" | "internal" | "stage" | "screensaver";
+
+export type ScreensaverOverlaysSnapshot = Pick<
+  VisorStyleConfig,
+  | "screensaverTextEnabled"
+  | "screensaverTextHideOnCountdown"
+  | "screensaverText"
+  | "screensaverTextFontFamily"
+  | "screensaverTextFontSize"
+  | "screensaverTextLineHeight"
+  | "screensaverTextColor"
+  | "screensaverTextGradientEnabled"
+  | "screensaverTextGradientEndColor"
+  | "screensaverTextGradientAngle"
+  | "screensaverTextCurve"
+  | "screensaverTextRotation"
+  | "screensaverTextBold"
+  | "screensaverTextShadow"
+  | "screensaverTextShadowColor"
+  | "screensaverTextStrokeEnabled"
+  | "screensaverTextStrokeColor"
+  | "screensaverTextStrokeWidth"
+  | "screensaverTextBgEnabled"
+  | "screensaverTextAlign"
+  | "screensaverTextPosX"
+  | "screensaverTextPosY"
+  | "screensaverSubtitleEnabled"
+  | "screensaverSubtitleHideOnCountdown"
+  | "screensaverSubtitle"
+  | "screensaverSubtitleFontFamily"
+  | "screensaverSubtitleFontSize"
+  | "screensaverSubtitleLineHeight"
+  | "screensaverSubtitleColor"
+  | "screensaverSubtitleGradientEnabled"
+  | "screensaverSubtitleGradientEndColor"
+  | "screensaverSubtitleGradientAngle"
+  | "screensaverSubtitleCurve"
+  | "screensaverSubtitleBold"
+  | "screensaverSubtitleShadow"
+  | "screensaverSubtitleShadowColor"
+  | "screensaverSubtitleStrokeEnabled"
+  | "screensaverSubtitleStrokeColor"
+  | "screensaverSubtitleStrokeWidth"
+  | "screensaverSubtitleBgEnabled"
+  | "screensaverSubtitleAlign"
+  | "screensaverSubtitlePosX"
+  | "screensaverSubtitlePosY"
+  | "screensaverImageEnabled"
+  | "screensaverImageHideOnCountdown"
+  | "screensaverImagePath"
+  | "screensaverImageSize"
+  | "screensaverImageOpacity"
+  | "screensaverImagePosX"
+  | "screensaverImagePosY"
+>;
+
+export function extractScreensaverOverlays(
+  style: VisorStyleConfig
+): ScreensaverOverlaysSnapshot {
+  return {
+    screensaverTextEnabled: style.screensaverTextEnabled,
+    screensaverTextHideOnCountdown: style.screensaverTextHideOnCountdown,
+    screensaverText: style.screensaverText,
+    screensaverTextFontFamily: style.screensaverTextFontFamily,
+    screensaverTextFontSize: style.screensaverTextFontSize,
+    screensaverTextLineHeight: style.screensaverTextLineHeight,
+    screensaverTextColor: style.screensaverTextColor,
+    screensaverTextGradientEnabled: style.screensaverTextGradientEnabled,
+    screensaverTextGradientEndColor: style.screensaverTextGradientEndColor,
+    screensaverTextGradientAngle: style.screensaverTextGradientAngle,
+    screensaverTextCurve: style.screensaverTextCurve,
+    screensaverTextRotation: style.screensaverTextRotation,
+    screensaverTextBold: style.screensaverTextBold,
+    screensaverTextShadow: style.screensaverTextShadow,
+    screensaverTextShadowColor: style.screensaverTextShadowColor,
+    screensaverTextStrokeEnabled: style.screensaverTextStrokeEnabled,
+    screensaverTextStrokeColor: style.screensaverTextStrokeColor,
+    screensaverTextStrokeWidth: style.screensaverTextStrokeWidth,
+    screensaverTextBgEnabled: style.screensaverTextBgEnabled,
+    screensaverTextAlign: style.screensaverTextAlign,
+    screensaverTextPosX: style.screensaverTextPosX,
+    screensaverTextPosY: style.screensaverTextPosY,
+    screensaverSubtitleEnabled: style.screensaverSubtitleEnabled,
+    screensaverSubtitleHideOnCountdown: style.screensaverSubtitleHideOnCountdown,
+    screensaverSubtitle: style.screensaverSubtitle,
+    screensaverSubtitleFontFamily: style.screensaverSubtitleFontFamily,
+    screensaverSubtitleFontSize: style.screensaverSubtitleFontSize,
+    screensaverSubtitleLineHeight: style.screensaverSubtitleLineHeight,
+    screensaverSubtitleColor: style.screensaverSubtitleColor,
+    screensaverSubtitleGradientEnabled: style.screensaverSubtitleGradientEnabled,
+    screensaverSubtitleGradientEndColor: style.screensaverSubtitleGradientEndColor,
+    screensaverSubtitleGradientAngle: style.screensaverSubtitleGradientAngle,
+    screensaverSubtitleCurve: style.screensaverSubtitleCurve,
+    screensaverSubtitleBold: style.screensaverSubtitleBold,
+    screensaverSubtitleShadow: style.screensaverSubtitleShadow,
+    screensaverSubtitleShadowColor: style.screensaverSubtitleShadowColor,
+    screensaverSubtitleStrokeEnabled: style.screensaverSubtitleStrokeEnabled,
+    screensaverSubtitleStrokeColor: style.screensaverSubtitleStrokeColor,
+    screensaverSubtitleStrokeWidth: style.screensaverSubtitleStrokeWidth,
+    screensaverSubtitleBgEnabled: style.screensaverSubtitleBgEnabled,
+    screensaverSubtitleAlign: style.screensaverSubtitleAlign,
+    screensaverSubtitlePosX: style.screensaverSubtitlePosX,
+    screensaverSubtitlePosY: style.screensaverSubtitlePosY,
+    screensaverImageEnabled: style.screensaverImageEnabled,
+    screensaverImageHideOnCountdown: style.screensaverImageHideOnCountdown,
+    screensaverImagePath: style.screensaverImagePath,
+    screensaverImageSize: style.screensaverImageSize,
+    screensaverImageOpacity: style.screensaverImageOpacity,
+    screensaverImagePosX: style.screensaverImagePosX,
+    screensaverImagePosY: style.screensaverImagePosY,
+  };
+}
+
+export interface CustomThemeMetadata {
+  scope: CustomThemeScope;
+  mediaPath: string | null;
+  gradientEndColor: string;
+  gradientAngle: number;
+  frameEnabled: boolean;
+  framePath: string | null;
+  frameOpacity: number;
+  screensaverOverlays?: ScreensaverOverlaysSnapshot | null;
+}
+
+const THEME_META_PREFIX = "themeMeta:";
+
+export function getThemeScopeForProfile(
+  module: StyleModule,
+  target: VisorTarget
+): CustomThemeScope {
+  if (module === "screensaver") return "screensaver";
+  if (target === "stage") return "stage";
+  if (target === "internal") return "internal";
+  return "projector";
+}
+
+export function getAllowedBackgroundModesForScope(scope: CustomThemeScope): BackgroundMode[] {
+  if (scope === "projector" || scope === "screensaver") {
+    return ["solid", "gradient", "image", "video"];
+  }
+  return ["solid", "gradient"];
+}
+
+export function encodeCustomThemeMeta(meta: CustomThemeMetadata): string {
+  return `${THEME_META_PREFIX}${JSON.stringify({
+    scope: meta.scope,
+    mediaPath: meta.mediaPath ?? null,
+    gradientEndColor: meta.gradientEndColor || "#1e293b",
+    gradientAngle: Number.isFinite(meta.gradientAngle) ? Math.round(meta.gradientAngle) : 135,
+    frameEnabled: Boolean(meta.frameEnabled),
+    framePath: meta.framePath ?? null,
+    frameOpacity: Number.isFinite(meta.frameOpacity)
+      ? Math.max(0.1, Math.min(1, meta.frameOpacity))
+      : 0.95,
+    ...(meta.scope === "screensaver" && meta.screensaverOverlays
+      ? { screensaverOverlays: meta.screensaverOverlays }
+      : {}),
+  })}`;
+}
+
+export function decodeCustomThemeMeta(
+  preset: Pick<ProjectorStylePreset, "backgroundType" | "backgroundPath">
+): CustomThemeMetadata {
+  const raw = preset.backgroundPath ?? null;
+  if (raw && raw.startsWith(THEME_META_PREFIX)) {
+    try {
+      const parsed = JSON.parse(raw.slice(THEME_META_PREFIX.length)) as Partial<CustomThemeMetadata>;
+      const validScope: CustomThemeScope =
+        parsed.scope === "projector" ||
+        parsed.scope === "internal" ||
+        parsed.scope === "stage" ||
+        parsed.scope === "screensaver"
+          ? parsed.scope
+          : "projector";
+      return {
+        scope: validScope,
+        mediaPath: typeof parsed.mediaPath === "string" && parsed.mediaPath ? parsed.mediaPath : null,
+        gradientEndColor:
+          typeof parsed.gradientEndColor === "string" && parsed.gradientEndColor
+            ? parsed.gradientEndColor
+            : "#1e293b",
+        gradientAngle: Number.isFinite(parsed.gradientAngle) ? Number(parsed.gradientAngle) : 135,
+        frameEnabled: Boolean(parsed.frameEnabled),
+        framePath: typeof parsed.framePath === "string" && parsed.framePath ? parsed.framePath : null,
+        frameOpacity: Number.isFinite(parsed.frameOpacity)
+          ? Math.max(0.1, Math.min(1, Number(parsed.frameOpacity)))
+          : 0.95,
+        screensaverOverlays:
+          validScope === "screensaver" &&
+          parsed.screensaverOverlays &&
+          typeof parsed.screensaverOverlays === "object"
+            ? (parsed.screensaverOverlays as ScreensaverOverlaysSnapshot)
+            : null,
+      };
+    } catch {
+      // Fall through to legacy decoding
+    }
+  }
+
+  const grad = decodeGradientPath(raw);
+  return {
+    scope: "projector",
+    mediaPath:
+      preset.backgroundType === "image" || preset.backgroundType === "video" ? raw : null,
+    gradientEndColor: grad.gradientEndColor,
+    gradientAngle: grad.gradientAngle,
+    frameEnabled: false,
+    framePath: null,
+    frameOpacity: 0.95,
+  };
+}
+
+export function buildPatchFromCustomTheme(
+  preset: ProjectorStylePreset,
+  targetScope: CustomThemeScope
+): Partial<VisorStyleConfig> {
+  const meta = decodeCustomThemeMeta(preset);
+  const allowedModes = getAllowedBackgroundModesForScope(targetScope);
+  const bgType = allowedModes.includes(preset.backgroundType) ? preset.backgroundType : "solid";
+  const allowFrame = targetScope !== "stage";
+
+  const base: Partial<VisorStyleConfig> = {
+    backgroundType: bgType,
+    backgroundColor: preset.backgroundColor,
+    gradientEndColor: meta.gradientEndColor,
+    gradientAngle: meta.gradientAngle,
+    backgroundPath:
+      bgType === "image" || bgType === "video" ? meta.mediaPath : null,
+    backgroundOverlayOpacity: preset.backgroundOverlayOpacity,
+    backgroundBlur: preset.backgroundBlur,
+    ...(allowFrame
+      ? {
+          frameEnabled: meta.frameEnabled,
+          framePath: meta.framePath,
+          frameOpacity: meta.frameOpacity,
+        }
+      : {}),
+  };
+
+  if (targetScope === "screensaver") {
+    return {
+      ...base,
+      ...(meta.screensaverOverlays ? meta.screensaverOverlays : {}),
+    };
+  }
+
+  return {
+    ...base,
+    textColor: preset.textColor,
+    accentColor: preset.accentColor,
+    fontFamily: preset.fontFamily || "Montserrat",
+    ...(preset.songBaseFontSize >= 24 && preset.songBaseFontSize <= 160
+      ? { fontSize: preset.songBaseFontSize }
+      : {}),
+    bold: Boolean(preset.bold),
+    shadowEnabled: Boolean(preset.shadowEnabled),
+    shadowColor: preset.shadowColor || "#000000",
+    strokeEnabled: Boolean(preset.strokeEnabled),
+    strokeColor: preset.strokeColor || "#000000",
+    strokeWidth: Math.max(1, Math.min(6, preset.strokeWidth || 2)),
+  };
+}
+
+export function serializeThemeSnapshot(
+  style: VisorStyleConfig,
+  scope: CustomThemeScope
+): string {
+  const base: Record<string, unknown> = {
+    bgType: style.backgroundType,
+    bg: style.backgroundColor.toLowerCase(),
+    gradEnd: style.backgroundType === "gradient" ? style.gradientEndColor.toLowerCase() : "",
+    gradAngle: style.backgroundType === "gradient" ? style.gradientAngle : 0,
+    media:
+      style.backgroundType === "image" || style.backgroundType === "video"
+        ? (style.backgroundPath ?? null)
+        : null,
+    overlay:
+      style.backgroundType === "image" || style.backgroundType === "video"
+        ? Math.round(style.backgroundOverlayOpacity * 100)
+        : 0,
+    blur:
+      style.backgroundType === "image" || style.backgroundType === "video"
+        ? style.backgroundBlur
+        : 0,
+    frame:
+      scope !== "stage" && style.frameEnabled
+        ? {
+            path: style.framePath || BUILTIN_FRAMES[0].path,
+            opacity: Math.round(style.frameOpacity * 100),
+          }
+        : null,
+  };
+  if (scope === "screensaver") {
+    base.overlays = extractScreensaverOverlays(style);
+  } else {
+    base.text = style.textColor.toLowerCase();
+    base.accent = style.accentColor.toLowerCase();
+    base.font = style.fontFamily;
+    base.fontSize = style.fontSize;
+    base.bold = Boolean(style.bold);
+    base.shadow = style.shadowEnabled ? style.shadowColor.toLowerCase() : null;
+    base.stroke = style.strokeEnabled
+      ? { color: style.strokeColor.toLowerCase(), width: style.strokeWidth }
+      : null;
+  }
+  return JSON.stringify(base);
 }
 
 let builtinBackgroundsBaseDir: string | null = null;
@@ -766,6 +924,21 @@ export function resolveMediaAssetUrl(path: string | null | undefined): string | 
       const sep = builtinBackgroundsBaseDir.includes("\\") ? "\\" : "/";
       const normalizedRel = sep === "\\" ? rel.replace(/\//g, "\\") : rel;
       const fullPath = `${builtinBackgroundsBaseDir}${sep}${normalizedRel}`;
+      try {
+        return convertFileSrc(fullPath);
+      } catch {
+        return encodeURI(path);
+      }
+    }
+    return encodeURI(path);
+  }
+  if (path.startsWith("/frames/")) {
+    if (builtinBackgroundsBaseDir) {
+      const rel = path.slice("/frames/".length);
+      const sep = builtinBackgroundsBaseDir.includes("\\") ? "\\" : "/";
+      const framesBase = builtinBackgroundsBaseDir.replace(/[\\/]backgrounds$/, `${sep}frames`);
+      const normalizedRel = sep === "\\" ? rel.replace(/\//g, "\\") : rel;
+      const fullPath = `${framesBase}${sep}${normalizedRel}`;
       try {
         return convertFileSrc(fullPath);
       } catch {
@@ -1018,6 +1191,9 @@ const BASE_DEFAULTS: VisorStyleConfig = {
   screensaverImageOpacity: 100,
   screensaverImagePosX: 50,
   screensaverImagePosY: 25,
+  frameEnabled: false,
+  framePath: BUILTIN_FRAMES[0].path,
+  frameOpacity: 1,
 };
 
 /**
@@ -1249,11 +1425,13 @@ export function styleMatchesBuiltinTheme(
     | "backgroundPath"
     | "textColor"
     | "accentColor"
+    | "frameEnabled"
   >,
   preset: BuiltinStylePreset,
   options?: { ignoreTextColors?: boolean }
 ): boolean {
   if (style.backgroundType !== preset.backgroundType) return false;
+  if (style.frameEnabled) return false;
   if (
     !options?.ignoreTextColors &&
     (style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
@@ -1275,39 +1453,87 @@ export function styleMatchesBuiltinTheme(
 }
 
 export function styleMatchesCustomPreset(
-  style: Pick<
-    VisorStyleConfig,
-    | "backgroundType"
-    | "backgroundColor"
-    | "gradientEndColor"
-    | "gradientAngle"
-    | "backgroundPath"
-    | "textColor"
-    | "accentColor"
-  >,
+  style: VisorStyleConfig,
   preset: ProjectorStylePreset,
-  options?: { ignoreTextColors?: boolean }
+  options?: { ignoreTextColors?: boolean; ignoreFrame?: boolean }
 ): boolean {
   if (style.backgroundType !== preset.backgroundType) return false;
-  if (
-    !options?.ignoreTextColors &&
-    (style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
-      style.accentColor.toLowerCase() !== preset.accentColor.toLowerCase())
-  ) {
-    return false;
+  const meta = decodeCustomThemeMeta(preset);
+
+  if (meta.scope === "screensaver" && meta.screensaverOverlays) {
+    if (
+      JSON.stringify(extractScreensaverOverlays(style)) !==
+      JSON.stringify(meta.screensaverOverlays)
+    ) {
+      return false;
+    }
   }
+
+  if (!options?.ignoreFrame) {
+    const styleFrameOn = Boolean(style.frameEnabled);
+    const metaFrameOn = Boolean(meta.frameEnabled);
+    if (styleFrameOn !== metaFrameOn) return false;
+    if (styleFrameOn) {
+      const styleFramePath = style.framePath || BUILTIN_FRAMES[0].path;
+      const metaFramePath = meta.framePath || BUILTIN_FRAMES[0].path;
+      if (styleFramePath !== metaFramePath) return false;
+      if (Math.round(style.frameOpacity * 100) !== Math.round(meta.frameOpacity * 100)) {
+        return false;
+      }
+    }
+  }
+
+  if (!options?.ignoreTextColors) {
+    if (
+      style.textColor.toLowerCase() !== preset.textColor.toLowerCase() ||
+      style.accentColor.toLowerCase() !== preset.accentColor.toLowerCase()
+    ) {
+      return false;
+    }
+    if ((style.fontFamily || "Montserrat") !== (preset.fontFamily || "Montserrat")) {
+      return false;
+    }
+    if (
+      preset.songBaseFontSize >= 24 &&
+      preset.songBaseFontSize <= 160 &&
+      style.fontSize !== preset.songBaseFontSize
+    ) {
+      return false;
+    }
+    if (Boolean(style.bold) !== Boolean(preset.bold)) return false;
+    if (Boolean(style.shadowEnabled) !== Boolean(preset.shadowEnabled)) return false;
+    if (
+      style.shadowEnabled &&
+      style.shadowColor.toLowerCase() !== (preset.shadowColor || "#000000").toLowerCase()
+    ) {
+      return false;
+    }
+    if (Boolean(style.strokeEnabled) !== Boolean(preset.strokeEnabled)) return false;
+    if (
+      style.strokeEnabled &&
+      (style.strokeColor.toLowerCase() !== (preset.strokeColor || "#000000").toLowerCase() ||
+        style.strokeWidth !== Math.max(1, Math.min(6, preset.strokeWidth || 2)))
+    ) {
+      return false;
+    }
+  }
+
   if (preset.backgroundType === "solid") {
     return style.backgroundColor.toLowerCase() === preset.backgroundColor.toLowerCase();
   }
   if (preset.backgroundType === "gradient") {
-    const { gradientEndColor, gradientAngle } = decodeGradientPath(preset.backgroundPath);
     return (
       style.backgroundColor.toLowerCase() === preset.backgroundColor.toLowerCase() &&
-      style.gradientEndColor.toLowerCase() === gradientEndColor.toLowerCase() &&
-      style.gradientAngle === gradientAngle
+      style.gradientEndColor.toLowerCase() === meta.gradientEndColor.toLowerCase() &&
+      style.gradientAngle === meta.gradientAngle
     );
   }
-  return (style.backgroundPath ?? null) === (preset.backgroundPath ?? null);
+  return (
+    (style.backgroundPath ?? null) === (meta.mediaPath ?? null) &&
+    Math.round(style.backgroundOverlayOpacity * 100) ===
+      Math.round(preset.backgroundOverlayOpacity * 100) &&
+    style.backgroundBlur === preset.backgroundBlur
+  );
 }
 
 export const ALL_STYLE_PROFILE_ENTRIES: {
@@ -1422,6 +1648,72 @@ function sanitizePortableBackground(
   }
   // Private local disk path or external URL -> fall back safely to solid
   return { backgroundType: "solid", backgroundPath: null };
+}
+
+function sanitizePortableMediaPath(rawPath: unknown): string | null {
+  if (typeof rawPath !== "string") return null;
+  const trimmed = rawPath.trim();
+  if (
+    trimmed.startsWith("/backgrounds/") &&
+    !trimmed.includes("..") &&
+    !/["'()\\<>\r\n]/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
+/**
+ * Sanitizes a custom theme preset's backgroundType & backgroundPath (including `themeMeta:` JSON)
+ * for portable JSON export/import: preserves scope, gradient, built-in frames, screensaver overlays,
+ * and built-in `/backgrounds/...` media while stripping private local disk paths.
+ */
+function sanitizePortableCustomPresetBackground(
+  bgType: BackgroundMode,
+  rawPath: unknown
+): { backgroundType: BackgroundMode; backgroundPath: string | null } {
+  const pathStr = typeof rawPath === "string" ? rawPath : null;
+  const meta = decodeCustomThemeMeta({ backgroundType: bgType, backgroundPath: pathStr });
+
+  let finalBgType: BackgroundMode = bgType;
+  let safeMediaPath: string | null = null;
+  if (bgType === "image" || bgType === "video") {
+    safeMediaPath = sanitizePortableMediaPath(meta.mediaPath);
+    if (!safeMediaPath) {
+      finalBgType = "solid";
+    }
+  }
+
+  const safeFramePath =
+    meta.frameEnabled &&
+    meta.framePath &&
+    BUILTIN_FRAMES.some((f) => f.path === meta.framePath)
+      ? meta.framePath
+      : null;
+
+  let safeOverlays: ScreensaverOverlaysSnapshot | null = null;
+  if (meta.scope === "screensaver" && meta.screensaverOverlays) {
+    safeOverlays = {
+      ...meta.screensaverOverlays,
+      screensaverImagePath: sanitizePortableMediaPath(
+        meta.screensaverOverlays.screensaverImagePath
+      ),
+    };
+  }
+
+  return {
+    backgroundType: finalBgType,
+    backgroundPath: encodeCustomThemeMeta({
+      scope: meta.scope,
+      mediaPath: safeMediaPath,
+      gradientEndColor: sanitizeHexColor(meta.gradientEndColor, "#1e293b"),
+      gradientAngle: sanitizeNumber(meta.gradientAngle, 0, 360, 135),
+      frameEnabled: Boolean(meta.frameEnabled && safeFramePath),
+      framePath: safeFramePath,
+      frameOpacity: sanitizeNumber(meta.frameOpacity, 0.1, 1, 0.95),
+      screensaverOverlays: safeOverlays,
+    }),
+  };
 }
 
 function sanitizeVisorStyleConfig(
@@ -1747,6 +2039,13 @@ function sanitizeVisorStyleConfig(
       95,
       base.screensaverImagePosY
     ),
+    frameEnabled: sanitizeBoolean(candidate.frameEnabled, base.frameEnabled),
+    framePath:
+      typeof candidate.framePath === "string" &&
+      BUILTIN_FRAMES.some((f) => f.path === candidate.framePath)
+        ? candidate.framePath
+        : base.framePath,
+    frameOpacity: sanitizeNumber(candidate.frameOpacity, 0.1, 1, base.frameOpacity),
   };
 }
 
@@ -1779,7 +2078,7 @@ export function buildExportedStylesBundle(
   const customPresets: Omit<ProjectorStyleInput, "uuid">[] | undefined =
     options?.customPresets && options.customPresets.length > 0
       ? options.customPresets.slice(0, MAX_IMPORTED_CUSTOM_PRESETS).map((p) => {
-          const { backgroundType, backgroundPath } = sanitizePortableBackground(
+          const { backgroundType, backgroundPath } = sanitizePortableCustomPresetBackground(
             p.backgroundType,
             p.backgroundPath
           );
@@ -1896,7 +2195,7 @@ export function parseAndApplyImportedStylesBundle(
         )
         .map((p) => {
           const rawBgType = sanitizeBackgroundMode(p.backgroundType, "solid");
-          const { backgroundType, backgroundPath } = sanitizePortableBackground(
+          const { backgroundType, backgroundPath } = sanitizePortableCustomPresetBackground(
             rawBgType,
             p.backgroundPath
           );

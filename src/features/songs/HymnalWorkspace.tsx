@@ -32,6 +32,7 @@ import {
   Save,
   Search,
   Send,
+  SlidersHorizontal,
   SquarePen,
   Trash2,
   Upload,
@@ -1553,8 +1554,9 @@ export const HymnalWorkspace: React.FC = () => {
             >
               <SelectTrigger
                 aria-label={t("hymnalExtra.searchFieldAria")}
-                className="h-8 w-auto min-w-[82px] max-w-[114px] shrink-0 rounded-none border-0 bg-transparent shadow-none focus:ring-0 focus:ring-offset-0 px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground gap-1"
+                className="h-8 w-auto min-w-[92px] max-w-[128px] shrink-0 rounded-none border-0 bg-transparent shadow-none focus:ring-0 focus:ring-offset-0 px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground gap-1.5"
               >
+                <SlidersHorizontal className="h-3 w-3 shrink-0 opacity-75" />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
@@ -1772,18 +1774,55 @@ export const HymnalWorkspace: React.FC = () => {
         </div>
 
         <div ref={hymnalSongListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
-          {filteredSongs.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Music className="h-5 w-5" />}
-              title={t("hymnalExtra.noSongsTitle")}
-              description={
-                canEdit
-                  ? t("hymnalExtra.noSongsDescEdit")
-                  : t("hymnalExtra.noSongsDescFilter")
-              }
-            />
-          ) : (
+          {filteredSongs.length === 0 ? (() => {
+            const hasActiveFilters =
+              Boolean(query.trim()) || quickFilter !== "all" || searchField !== "general";
+            const showNewSongBtn = !hasActiveFilters && !includeDeleted && songs.length === 0 && canEdit;
+            return (
+              <div className="h-full flex items-center justify-center p-3">
+                <EmptyState
+                  compact
+                  icon={<Music className="h-5 w-5" />}
+                  title={t("hymnalExtra.noSongsTitle")}
+                  description={
+                    hasActiveFilters
+                      ? t("hymnalExtra.noSongsDescFilter")
+                      : canEdit
+                        ? t("hymnalExtra.noSongsDescEdit")
+                        : t("hymnalExtra.noSongsDescFilter")
+                  }
+                  action={
+                    hasActiveFilters ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outlinePrimary"
+                        className="h-7 text-[11px]"
+                        onClick={() => {
+                          setQuery("");
+                          setSearchField("general");
+                          setQuickFilter("all");
+                          hymnalSearchInputRef.current?.focus();
+                        }}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> {t("hymnalExtra.clearFiltersBtn")}
+                      </Button>
+                    ) : showNewSongBtn ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outlinePrimary"
+                        className="h-7 text-[11px]"
+                        onClick={openEditorForNew}
+                      >
+                        <Plus className="h-3.5 w-3.5" /> {t("hymnal.newSong")}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            );
+          })() : (
             paginatedSongs.map((song) => {
               const selected = selectedSongUuid === song.uuid;
               const isChecked = checkedUuids.has(song.uuid);
@@ -2403,6 +2442,19 @@ export const HymnalWorkspace: React.FC = () => {
             icon={<Music className="h-6 w-6" />}
             title={t("hymnalExtra.emptyRightTitle")}
             description={t("hymnalExtra.emptyRightDesc")}
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outlinePrimary"
+                onClick={() => {
+                  hymnalSearchInputRef.current?.focus();
+                  hymnalSearchInputRef.current?.select();
+                }}
+              >
+                <Search className="h-4 w-4" /> {t("hymnalExtra.searchSongBtn")}
+              </Button>
+            }
           />
         </div>
       ) : (
@@ -3144,13 +3196,11 @@ export const HymnalWorkspace: React.FC = () => {
             />
 
         {rightPaneTab === "styles" ? (
-          <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
-            <ProjectionStyleControls
-              context="hymnal"
-              target={styleTarget}
-              onTargetChange={setStyleTarget}
-            />
-          </div>
+          <ProjectionStyleControls
+            context="hymnal"
+            target={styleTarget}
+            onTargetChange={setStyleTarget}
+          />
         ) : !activeSong ? (
           <div className="flex-1 flex items-center justify-center p-4">
             <EmptyState

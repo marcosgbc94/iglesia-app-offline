@@ -7,9 +7,10 @@ pub use parameters::{
     list_system_parameters, reset_system_parameters_to_default, save_system_parameters,
 };
 pub use preferences::{
-    delete_projector_style, get_effective_preferences, list_keyboard_shortcuts,
-    list_projector_styles, reset_preferences_to_church_default, save_keyboard_shortcuts,
-    save_preferences, save_projector_style,
+    create_background_asset, delete_background_asset, delete_projector_style,
+    ensure_background_assets_table, get_effective_preferences, list_background_assets,
+    list_keyboard_shortcuts, list_projector_styles, reset_preferences_to_church_default,
+    save_keyboard_shortcuts, save_preferences, save_projector_style,
 };
 pub use stats::{
     ensure_user_activity_table, generate_ccli_report, get_dashboard_stats,

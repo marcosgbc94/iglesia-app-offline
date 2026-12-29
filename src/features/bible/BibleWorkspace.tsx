@@ -14,9 +14,9 @@ import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
 import { SlideNeighborsStrip } from "@/features/projector/VisorBottomStrip";
 import { ProjectionStyleControls, StyleTabActions } from "@/features/projector/ProjectionStyleControls";
 import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
+import { getContrastingTextColor } from "@/components/songs/SongAvatar";
 import type { VisorTarget } from "@/lib/visorStyles";
 import { Button, RoundIconButton } from "@/components/ui/button";
-import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge, Input } from "@/components/ui/primitives";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
@@ -992,7 +992,7 @@ export const BibleWorkspace: React.FC = () => {
                       <span className="inline-flex items-center gap-1.5">
                         {b.color && (
                           <span
-                            className="h-2 w-2 rounded-full shrink-0"
+                            className="h-2 w-2 rounded-full shrink-0 ring-1 ring-black/15 dark:ring-white/20"
                             style={{ backgroundColor: b.color }}
                           />
                         )}
@@ -1068,12 +1068,25 @@ export const BibleWorkspace: React.FC = () => {
           {/* Open Readings List */}
           <div ref={bibleReadingsListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
             {bibleReadings.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<BookOpen className="h-5 w-5" />}
-                title={t("bibleExtra.noOpenReadingsTitle")}
-                description={t("bibleExtra.noOpenReadingsDesc")}
-              />
+              <div className="h-full flex items-center justify-center p-3">
+                <EmptyState
+                  compact
+                  icon={<BookOpen className="h-5 w-5" />}
+                  title={t("bibleExtra.noOpenReadingsTitle")}
+                  description={t("bibleExtra.noOpenReadingsDesc")}
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outlinePrimary"
+                      className="h-7 text-[11px]"
+                      onClick={handleNewReading}
+                    >
+                      <Plus className="h-3.5 w-3.5" /> {t("bible.addReading")}
+                    </Button>
+                  }
+                />
+              </div>
             ) : (
               paginatedReadings.map((reading, index) => {
                 const absoluteIndex = (readingPage - 1) * readingPageSize + index;
@@ -1162,19 +1175,26 @@ export const BibleWorkspace: React.FC = () => {
                     }`}
                   >
                     <div
-                      className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 ${
+                      className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs ${
                         readingColor
-                          ? ""
+                          ? "border"
                           : complete
                             ? "bg-primary/15 text-primary"
                             : "bg-muted text-muted-foreground"
                       }`}
                       style={
                         readingColor
-                          ? {
-                              backgroundColor: `${readingColor}22`,
-                              color: readingColor,
-                            }
+                          ? (() => {
+                              const fg = getContrastingTextColor(readingColor);
+                              return {
+                                backgroundColor: readingColor,
+                                color: fg,
+                                borderColor:
+                                  fg === "#0f172a"
+                                    ? "rgba(15, 23, 42, 0.16)"
+                                    : "rgba(255, 255, 255, 0.14)",
+                              };
+                            })()
                           : undefined
                       }
                     >
@@ -1222,6 +1242,11 @@ export const BibleWorkspace: React.FC = () => {
                   : t("bibleExtra.noActiveReadingTitle")
               }
               description={t("bibleExtra.noActiveReadingDesc")}
+              action={
+                <Button size="sm" variant="outlinePrimary" onClick={handleNewReading}>
+                  <Plus className="h-4 w-4" /> {t("bible.addReading")}
+                </Button>
+              }
             />
           </div>
         ) : (
@@ -1378,6 +1403,38 @@ export const BibleWorkspace: React.FC = () => {
                     />
                   );
                 })()}
+
+                {activeBible && (
+                  <div className="px-3.5 pb-3 shrink-0">
+                    <div className="rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <BookOpen className="h-3.5 w-3.5 text-primary shrink-0" />
+                          <span className="text-[11px] font-semibold text-foreground truncate">
+                            {t("bibleExtra.bibleInfoTitle")}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground shrink-0">·</span>
+                          <span className="text-[11px] font-medium text-foreground/90 truncate">
+                            {activeBible.name}
+                          </span>
+                        </div>
+                        {activeBible.isPublicDomain && (
+                          <Badge className="shrink-0">{t("common.publicDomain")}</Badge>
+                        )}
+                      </div>
+                      {activeBible.attribution && (
+                        <p className="text-[11px] text-muted-foreground leading-snug">
+                          {activeBible.attribution}
+                        </p>
+                      )}
+                      {activeBible.copyrightNotice && (
+                        <p className="text-[11px] text-muted-foreground leading-snug">
+                          {activeBible.copyrightNotice}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
             {/* RIGHT PANE: Floating flat rounded container with Verses | Styles tabs */}
@@ -1549,39 +1606,11 @@ export const BibleWorkspace: React.FC = () => {
                 />
 
                 {rightPaneTab === "styles" ? (
-                  <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
-                    <ProjectionStyleControls
-                      context="bible"
-                      target={styleTarget}
-                      onTargetChange={setStyleTarget}
-                      extraItems={
-                        activeBible ? (
-                          <AccordionItem value="bible_info">
-                            <AccordionTrigger>
-                              <BookOpen className="h-3.5 w-3.5 text-primary" />
-                              <span>{t("bibleExtra.bibleInfoTitle")}</span>
-                            </AccordionTrigger>
-                            <AccordionContent className="space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold truncate">{activeBible.name}</span>
-                                {activeBible.isPublicDomain && <Badge>{t("common.publicDomain")}</Badge>}
-                              </div>
-                              {activeBible.attribution && (
-                                <p className="text-[11px] text-muted-foreground">
-                                  {activeBible.attribution}
-                                </p>
-                              )}
-                              {activeBible.copyrightNotice && (
-                                <p className="text-[11px] text-muted-foreground">
-                                  {activeBible.copyrightNotice}
-                                </p>
-                              )}
-                            </AccordionContent>
-                          </AccordionItem>
-                        ) : undefined
-                      }
-                    />
-                  </div>
+                  <ProjectionStyleControls
+                    context="bible"
+                    target={styleTarget}
+                    onTargetChange={setStyleTarget}
+                  />
                 ) : (
                 <>
                 <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-3 space-y-2">

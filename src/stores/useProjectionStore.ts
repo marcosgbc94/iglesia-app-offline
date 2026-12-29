@@ -4,11 +4,14 @@ import { getSavedSlideTransition, saveSlideTransition } from "@/lib/theme";
 import { getActiveCustomLocaleTree, getCurrentLocale, useI18nStore } from "@/i18n";
 import type {
   AudioOutputInfo,
+  BackgroundAsset,
   LiveCountdown,
   LiveLowerThird,
   LiveMediaOverlay,
   LiveNextSetlistItem,
   LiveProjectionPayload,
+  LiveReactionKind,
+  LiveReactionOverlay,
   LiveScreensaverLogo,
   LiveStageMessage,
   PresentationSlide,
@@ -147,6 +150,8 @@ interface ProjectionState {
   quickQueue: { uuid: string; title: string }[];
   customStyles: ProjectorStylePreset[];
   customStylesLoaded: boolean;
+  backgroundAssets: BackgroundAsset[];
+  backgroundAssetsLoaded: boolean;
   maxCharsPerLine: number;
   maxLinesPerSlide: number;
   playMediaOnAllVisors: boolean;
@@ -154,6 +159,7 @@ interface ProjectionState {
   lowerThird: LiveLowerThird | null;
   stageMessage: LiveStageMessage | null;
   countdown: LiveCountdown | null;
+  reaction: LiveReactionOverlay | null;
   screensaverLogo: LiveScreensaverLogo | null;
   songAudioState: LiveSongAudioState | null;
   songVideoState: LiveSongVideoState | null;
@@ -172,6 +178,8 @@ interface ProjectionState {
   setLowerThird: (lowerThird: LiveLowerThird | null) => void;
   setStageMessage: (stageMessage: LiveStageMessage | null) => void;
   setCountdown: (countdown: LiveCountdown | null) => void;
+  triggerReaction: (kind: LiveReactionKind, durationMs?: number) => void;
+  clearReaction: () => void;
   setScreensaverLogo: (logo: LiveScreensaverLogo | null) => void;
   setSongAudioState: (audioState: LiveSongAudioState | null) => void;
   setSongVideoState: (videoState: LiveSongVideoState | null) => void;
@@ -179,6 +187,8 @@ interface ProjectionState {
   setAudioOutputInfo: (info: AudioOutputInfo | null) => void;
   loadCustomStyles: (force?: boolean) => Promise<void>;
   setCustomStyles: (styles: ProjectorStylePreset[]) => void;
+  loadBackgroundAssets: (force?: boolean) => Promise<void>;
+  setBackgroundAssets: (assets: BackgroundAsset[]) => void;
   setDisplayStatus: (projectorOpen: boolean, stageOpen: boolean) => void;
   setSetlistPlayback: (ctx: SetlistPlaybackContext | null) => void;
   projectSlides: (
@@ -214,6 +224,8 @@ interface ProjectionState {
   broadcastNow: () => void;
 }
 
+let reactionClearTimer: ReturnType<typeof setTimeout> | null = null;
+
 export const useProjectionStore = create<ProjectionState>((set, get) => ({
   source: "none",
   slides: [],
@@ -235,6 +247,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   quickQueue: [],
   customStyles: [],
   customStylesLoaded: false,
+  backgroundAssets: [],
+  backgroundAssetsLoaded: false,
   maxCharsPerLine: 30,
   maxLinesPerSlide: 5,
   playMediaOnAllVisors: false,
@@ -242,6 +256,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   lowerThird: null,
   stageMessage: null,
   countdown: null,
+  reaction: null,
   screensaverLogo: loadSavedScreensaverLogo(),
   songAudioState: null,
   songVideoState: null,
@@ -323,6 +338,35 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     get().broadcastNow();
   },
 
+  triggerReaction: (kind, durationMs = 4500) => {
+    if (reactionClearTimer) {
+      clearTimeout(reactionClearTimer);
+      reactionClearTimer = null;
+    }
+    const id = Date.now();
+    const safeDuration = Math.max(1500, Math.min(8000, durationMs));
+    set({ reaction: { id, kind, durationMs: safeDuration } });
+    get().broadcastNow();
+    reactionClearTimer = setTimeout(() => {
+      reactionClearTimer = null;
+      if (get().reaction?.id === id) {
+        set({ reaction: null });
+        get().broadcastNow();
+      }
+    }, safeDuration + 150);
+  },
+
+  clearReaction: () => {
+    if (reactionClearTimer) {
+      clearTimeout(reactionClearTimer);
+      reactionClearTimer = null;
+    }
+    if (get().reaction !== null) {
+      set({ reaction: null });
+      get().broadcastNow();
+    }
+  },
+
   setScreensaverLogo: (logo) => {
     try {
       if (logo) {
@@ -356,6 +400,18 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   },
 
   setCustomStyles: (styles) => set({ customStyles: styles, customStylesLoaded: true }),
+
+  loadBackgroundAssets: async (force = false) => {
+    if (get().backgroundAssetsLoaded && !force) return;
+    try {
+      const list = await api.listBackgroundAssets();
+      set({ backgroundAssets: list, backgroundAssetsLoaded: true });
+    } catch {
+      set({ backgroundAssetsLoaded: true });
+    }
+  },
+
+  setBackgroundAssets: (assets) => set({ backgroundAssets: assets, backgroundAssetsLoaded: true }),
 
   setDisplayStatus: (projectorOpen, stageOpen) => {
     const currentOverlay = get().mediaOverlay;
@@ -667,6 +723,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       lowerThird: state.lowerThird,
       stageMessage: state.stageMessage,
       countdown: state.countdown,
+      reaction: state.reaction,
       screensaverLogo: state.screensaverLogo,
       nextSetlistItem: nextItem,
       slideTransition: state.slideTransition,

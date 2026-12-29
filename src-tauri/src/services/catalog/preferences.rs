@@ -501,3 +501,228 @@ pub fn delete_projector_style(conn: &Connection, actor: &User, style_uuid: &str)
     );
     Ok(())
 }
+
+pub fn ensure_background_assets_table(conn: &Connection) -> AppResult<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS assets_fondo (
+            uuid TEXT PRIMARY KEY,
+            usuario_uuid TEXT NOT NULL,
+            nombre TEXT NOT NULL,
+            tipo TEXT NOT NULL,
+            ruta_relativa TEXT NOT NULL,
+            es_sistema INTEGER NOT NULL DEFAULT 0,
+            creado_por TEXT,
+            fecha_creacion TEXT NOT NULL,
+            modificado_por TEXT,
+            fecha_modificacion TEXT NOT NULL,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            actualizado_en TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_assets_fondo_vigencia ON assets_fondo(vigencia, activo, tipo);
+        "#,
+    )?;
+    Ok(())
+}
+
+pub fn list_background_assets(
+    conn: &Connection,
+    library_root: &std::path::Path,
+) -> AppResult<Vec<crate::domain::BackgroundAsset>> {
+    ensure_background_assets_table(conn)?;
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT uuid, usuario_uuid, nombre, tipo, ruta_relativa, es_sistema, actualizado_en
+        FROM assets_fondo
+        WHERE vigencia = 1 AND activo = 1
+        ORDER BY nombre COLLATE NOCASE ASC
+        "#,
+    )?;
+    let rows = stmt
+        .query_map([], |row| {
+            let relative_path: String = row.get(4)?;
+            let full_path = library_root.join(&relative_path);
+            let file_path = full_path.to_string_lossy().to_string();
+            Ok(crate::domain::BackgroundAsset {
+                uuid: row.get(0)?,
+                user_uuid: row.get(1)?,
+                name: row.get(2)?,
+                kind: row.get(3)?,
+                file_path,
+                relative_path,
+                is_system: row.get::<_, i64>(5)? != 0,
+                updated_at: row.get(6)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+pub fn create_background_asset(
+    conn: &Connection,
+    actor: &User,
+    library_root: &std::path::Path,
+    name: &str,
+    kind: &str,
+    source_path: &str,
+) -> AppResult<crate::domain::BackgroundAsset> {
+    ensure_background_assets_table(conn)?;
+    let clean_name = name.trim();
+    if clean_name.is_empty() {
+        return Err(AppError::Validation(
+            "El nombre del fondo es obligatorio.".to_string(),
+        ));
+    }
+    let clean_kind = match kind {
+        "image" | "video" => kind,
+        _ => {
+            return Err(AppError::Validation(
+                "El tipo de archivo debe ser imagen o video.".to_string(),
+            ))
+        }
+    };
+
+    let src = std::path::Path::new(source_path);
+    if !src.exists() || !src.is_file() {
+        return Err(AppError::Validation(
+            "El archivo seleccionado no existe.".to_string(),
+        ));
+    }
+
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let allowed_exts: &[&str] = if clean_kind == "image" {
+        &["png", "jpg", "jpeg", "webp", "gif"]
+    } else {
+        &["mp4", "webm", "mov", "mkv"]
+    };
+    if !allowed_exts.contains(&ext.as_str()) {
+        return Err(AppError::Validation(format!(
+            "Formato de archivo no soportado (.{ext})."
+        )));
+    }
+
+    let duplicate: Option<String> = conn
+        .query_row(
+            "SELECT uuid FROM assets_fondo WHERE lower(nombre) = lower(?1) AND tipo = ?2 AND vigencia = 1 LIMIT 1",
+            params![clean_name, clean_kind],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if duplicate.is_some() {
+        return Err(AppError::Validation(format!(
+            "Ya existe un fondo con el nombre \"{clean_name}\"."
+        )));
+    }
+
+    let new_id = Uuid::new_v4().to_string();
+    let assets_dir = library_root.join("assets").join("backgrounds");
+    std::fs::create_dir_all(&assets_dir)?;
+
+    let relative_path = format!("assets/backgrounds/{new_id}.{ext}");
+    let target_path = library_root.join(&relative_path);
+    std::fs::copy(src, &target_path)?;
+
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        INSERT INTO assets_fondo (
+            uuid, usuario_uuid, nombre, tipo, ruta_relativa, es_sistema,
+            creado_por, fecha_creacion, modificado_por, fecha_modificacion,
+            activo, vigencia, actualizado_en
+        ) VALUES (
+            ?1, ?2, ?3, ?4, ?5, 0,
+            ?2, ?6, ?2, ?6,
+            1, 1, ?6
+        )
+        "#,
+        params![
+            &new_id,
+            &actor.uuid,
+            clean_name,
+            clean_kind,
+            &relative_path,
+            &now,
+        ],
+    )?;
+
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "crear",
+        "asset_fondo",
+        &new_id,
+        clean_name,
+        None,
+    );
+
+    Ok(crate::domain::BackgroundAsset {
+        uuid: new_id,
+        user_uuid: actor.uuid.clone(),
+        name: clean_name.to_string(),
+        kind: clean_kind.to_string(),
+        file_path: target_path.to_string_lossy().to_string(),
+        relative_path,
+        is_system: false,
+        updated_at: now,
+    })
+}
+
+pub fn delete_background_asset(
+    conn: &Connection,
+    actor: &User,
+    library_root: &std::path::Path,
+    asset_uuid: &str,
+) -> AppResult<()> {
+    ensure_background_assets_table(conn)?;
+    let row: Option<(String, String, i64)> = conn
+        .query_row(
+            "SELECT nombre, ruta_relativa, es_sistema FROM assets_fondo WHERE uuid = ?1 AND vigencia = 1",
+            params![asset_uuid],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+
+    let Some((name, relative_path, is_system)) = row else {
+        return Ok(());
+    };
+    if is_system != 0 {
+        return Err(AppError::Validation(
+            "Los fondos del sistema no se pueden eliminar.".to_string(),
+        ));
+    }
+
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        UPDATE assets_fondo
+        SET vigencia = 0, activo = 0, eliminado_en = ?3, eliminado_por = ?2,
+            modificado_por = ?2, fecha_modificacion = ?3, actualizado_en = ?3
+        WHERE uuid = ?1
+        "#,
+        params![asset_uuid, &actor.uuid, &now],
+    )?;
+
+    let full_path = library_root.join(&relative_path);
+    if full_path.exists() {
+        let _ = std::fs::remove_file(&full_path);
+    }
+
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "eliminar_logico",
+        "asset_fondo",
+        asset_uuid,
+        &name,
+        None,
+    );
+    Ok(())
+}
