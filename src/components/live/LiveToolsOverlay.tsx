@@ -687,7 +687,7 @@ export const LowerThirdPopoverContent: React.FC<PopoverPanelProps> = ({ onClose 
       </div>
 
       {/* Mode Switcher: Permanent vs Timed Push */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 border border-border/60">
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1 border border-border/60">
         <button
           type="button"
           onClick={() => setMode("permanent")}

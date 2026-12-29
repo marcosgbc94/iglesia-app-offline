@@ -592,12 +592,13 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                     " AND ( \
                         COALESCE(fts.numero, '') LIKE ?{norm_like_idx} \
                         OR lower(COALESCE(c.codigo, '')) LIKE ?{raw_like_idx} \
-                        OR lower(COALESCE(c.numero, '')) LIKE ?{raw_like_idx} \
-                        OR lower(COALESCE(c.pagina, '')) LIKE ?{raw_like_idx} \
+                        OR (NOT EXISTS (SELECT 1 FROM cancion_fuentes cf_any WHERE cf_any.cancion_uuid = c.uuid) \
+                            AND (lower(COALESCE(c.numero, '')) LIKE ?{raw_like_idx} \
+                                 OR lower(COALESCE(c.pagina, '')) LIKE ?{raw_like_idx})) \
                         OR EXISTS ( \
                             SELECT 1 FROM cancion_fuentes cf \
                             WHERE cf.cancion_uuid = c.uuid \
-                              AND (lower(cf.texto_busqueda) LIKE ?{raw_like_idx} OR lower(cf.subtitulo_visible) LIKE ?{raw_like_idx}) \
+                              AND lower(cf.texto_busqueda) LIKE ?{raw_like_idx} \
                         ) \
                     ) "
                 ));
@@ -621,8 +622,9 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                         OR COALESCE(fts.autores, '') LIKE ?{norm_like_idx} \
                         OR COALESCE(fts.numero, '') LIKE ?{norm_like_idx} \
                         OR lower(COALESCE(c.codigo, '')) LIKE ?{raw_like_idx} \
-                        OR lower(COALESCE(c.numero, '')) LIKE ?{raw_like_idx} \
-                        OR lower(COALESCE(c.pagina, '')) LIKE ?{raw_like_idx} \
+                        OR (NOT EXISTS (SELECT 1 FROM cancion_fuentes cf_any WHERE cf_any.cancion_uuid = c.uuid) \
+                            AND (lower(COALESCE(c.numero, '')) LIKE ?{raw_like_idx} \
+                                 OR lower(COALESCE(c.pagina, '')) LIKE ?{raw_like_idx})) \
                         OR lower(COALESCE(tc.nombre, '')) LIKE ?{raw_like_idx} \
                         OR lower(COALESCE(gm.nombre, '')) LIKE ?{raw_like_idx} \
                         OR EXISTS ( \
@@ -633,7 +635,7 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                         OR EXISTS ( \
                             SELECT 1 FROM cancion_fuentes cf \
                             WHERE cf.cancion_uuid = c.uuid \
-                              AND (lower(cf.texto_busqueda) LIKE ?{raw_like_idx} OR lower(cf.subtitulo_visible) LIKE ?{raw_like_idx}) \
+                              AND lower(cf.texto_busqueda) LIKE ?{raw_like_idx} \
                         ) \
                     ) "
                 ));
