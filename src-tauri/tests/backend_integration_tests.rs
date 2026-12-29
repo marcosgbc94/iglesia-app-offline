@@ -224,6 +224,7 @@ fn test_auth_roles_permissions_and_recovery() {
         &church_acc,
         SongFilter {
             query: None,
+            search_field: None,
             song_type_uuid: None,
             music_genre_uuid: None,
             language_uuid: None,
@@ -244,6 +245,7 @@ fn test_auth_roles_permissions_and_recovery() {
         &church_acc,
         SongFilter {
             query: Some("gracia del senor".into()),
+            search_field: None,
             song_type_uuid: None,
             music_genre_uuid: None,
             language_uuid: None,
@@ -264,6 +266,7 @@ fn test_auth_roles_permissions_and_recovery() {
         &church_acc,
         SongFilter {
             query: Some("blime".into()),
+            search_field: None,
             song_type_uuid: None,
             music_genre_uuid: None,
             language_uuid: None,
@@ -427,8 +430,19 @@ fn test_local_media_security_and_video_never_cloud_synced() {
     fs::write(&src_video, b"fake-mp4-bytes").unwrap();
 
     // Even if sync_to_cloud is passed as true, video MUST NEVER be synced to cloud
-    let attached = media::attach_local_media(&conn, &lib_root, &song.uuid, "video", &src_video, true).unwrap();
+    let attached = media::attach_local_media(
+        &conn,
+        &setup.admin_user,
+        &lib_root,
+        &song.uuid,
+        "video",
+        &src_video,
+        Some("Video Oficial"),
+        true,
+    )
+    .unwrap();
     assert_eq!(attached.media_type, "video");
+    assert_eq!(attached.display_name.as_deref(), Some("Video Oficial"));
     assert!(!attached.sync_to_cloud);
     assert!(media::calculate_library_disk_usage(&lib_root) > 0);
 }
@@ -516,6 +530,8 @@ fn test_bible_adapters_both_formats_and_backup_zip() {
         Some("Español"),
         Some("Editorial Local"),
         Some("Uso local"),
+        None,
+        true,
         true,
     )
     .unwrap();
