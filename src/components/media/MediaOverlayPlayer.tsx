@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef } from "react";
+import { emit } from "@tauri-apps/api/event";
 import { Film, Monitor, Youtube } from "lucide-react";
 import { buildYoutubeEmbedUrl } from "@/lib/mediaUrl";
 import { useT } from "@/i18n";
@@ -8,6 +9,8 @@ import type { VisorTarget } from "@/lib/visorStyles";
 interface MediaOverlayPlayerProps {
   overlay: LiveMediaOverlay;
   visorTarget: VisorTarget;
+  /** Temporarily hides, pauses, and mutes the player (e.g. during blackout/clear_text or behind an expanded visor) without unmounting. */
+  suspended?: boolean;
 }
 
 /**
@@ -19,13 +22,15 @@ interface MediaOverlayPlayerProps {
  * - Audio plays ONCE across all windows: only on `projector` when external projector is open,
  *   or only on `internal` when external projector is closed. `stage` is always muted.
  */
-export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
+export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = React.memo(({
   overlay,
   visorTarget,
+  suspended = false,
 }) => {
   const { t } = useT();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const lastProgressEmitRef = useRef<number>(0);
 
   const shouldRenderPlayer =
     overlay.kind === "image" ||
@@ -33,7 +38,40 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
     !overlay.externalProjectorOpen ||
     overlay.playOnAllVisors;
 
+  const isProgressOwner =
+    !suspended &&
+    overlay.kind === "video" &&
+    shouldRenderPlayer &&
+    (overlay.externalProjectorOpen ? visorTarget === "projector" : visorTarget === "internal");
+
+  const reportVideoProgress = (
+    currentTime: number,
+    duration: number,
+    ended = false,
+    force = false
+  ) => {
+    if (!isProgressOwner) return;
+    const now = Date.now();
+    if (!force && now - lastProgressEmitRef.current < 350) return;
+    lastProgressEmitRef.current = now;
+    const detail = {
+      songUuid: overlay.songUuid ?? null,
+      url: overlay.url,
+      currentTime: Number.isFinite(currentTime) ? currentTime : 0,
+      duration: Number.isFinite(duration) ? duration : 0,
+      ended,
+    };
+    if (visorTarget === "internal") {
+      window.dispatchEvent(new CustomEvent("himnario:local-video-progress", { detail }));
+    } else if (visorTarget === "projector") {
+      void emit("himnario:local-video-progress", detail).catch(() => {});
+    }
+  };
+
+  const effectivePlaying = overlay.playing && !suspended;
+
   const shouldPlayAudio =
+    !suspended &&
     !overlay.muted &&
     (overlay.externalProjectorOpen
       ? visorTarget === "projector"
@@ -46,12 +84,12 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
     if (!el) return;
     el.muted = !shouldPlayAudio;
     el.volume = Math.max(0, Math.min(1, overlay.volume ?? 1));
-    if (overlay.playing) {
+    if (effectivePlaying) {
       void el.play().catch(() => {});
     } else {
       el.pause();
     }
-  }, [overlay.kind, overlay.playing, overlay.volume, shouldPlayAudio, shouldRenderPlayer, overlay.url]);
+  }, [overlay.kind, effectivePlaying, overlay.volume, shouldPlayAudio, shouldRenderPlayer, overlay.url]);
 
   useEffect(() => {
     if (overlay.kind !== "video" || !shouldRenderPlayer) return;
@@ -73,7 +111,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
       win.postMessage(
         JSON.stringify({
           event: "command",
-          func: overlay.playing ? "playVideo" : "pauseVideo",
+          func: effectivePlaying ? "playVideo" : "pauseVideo",
           args: [],
         }),
         "*"
@@ -95,7 +133,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
         "*"
       );
     } catch {}
-  }, [overlay.kind, overlay.playing, overlay.volume, shouldPlayAudio, shouldRenderPlayer]);
+  }, [overlay.kind, effectivePlaying, overlay.volume, shouldPlayAudio, shouldRenderPlayer]);
 
   const youtubeSrc = useMemo(() => {
     if (overlay.kind !== "youtube") return "";
@@ -103,6 +141,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
   }, [overlay.kind, overlay.url, overlay.seekVersion]);
 
   if (!shouldRenderPlayer) {
+    if (suspended) return null;
     return (
       <div
         className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 text-white px-6 pb-14 pt-6 text-center"
@@ -131,7 +170,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
 
   if (overlay.kind === "youtube") {
     return (
-      <div className="absolute inset-0 z-30 bg-black">
+      <div className={`absolute inset-0 z-30 bg-black ${suspended ? "hidden" : ""}`}>
         <iframe
           ref={iframeRef}
           key={`${overlay.url}-${overlay.seekVersion}`}
@@ -157,6 +196,7 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
       : undefined;
 
   if (overlay.kind === "image") {
+    if (suspended) return null;
     return (
       <div className="absolute inset-0 z-30 bg-black flex items-center justify-center overflow-hidden">
         <img
@@ -175,7 +215,11 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
   }
 
   return (
-    <div className="absolute inset-0 z-30 bg-black flex items-center justify-center overflow-hidden">
+    <div
+      className={`absolute inset-0 z-30 bg-black flex items-center justify-center overflow-hidden ${
+        suspended ? "hidden" : ""
+      }`}
+    >
       <video
         ref={videoRef}
         src={overlay.url}
@@ -188,8 +232,28 @@ export const MediaOverlayPlayer: React.FC<MediaOverlayPlayerProps> = ({
         playsInline
         loop={Boolean(overlay.loop)}
         muted={!shouldPlayAudio}
-        autoPlay={overlay.playing}
+        autoPlay={effectivePlaying}
+        onLoadedMetadata={(e) =>
+          reportVideoProgress(
+            e.currentTarget.currentTime || 0,
+            e.currentTarget.duration || 0,
+            false,
+            true
+          )
+        }
+        onTimeUpdate={(e) =>
+          reportVideoProgress(
+            e.currentTarget.currentTime || 0,
+            e.currentTarget.duration || 0,
+            false,
+            false
+          )
+        }
+        onEnded={(e) =>
+          reportVideoProgress(0, e.currentTarget.duration || 0, true, true)
+        }
       />
     </div>
   );
-};
+});
+MediaOverlayPlayer.displayName = "MediaOverlayPlayer";

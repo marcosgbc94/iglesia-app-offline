@@ -125,6 +125,7 @@ export interface SongLocalMedia {
   id: number;
   songUuid: string;
   mediaType: "audio" | "video";
+  displayName?: string | null;
   relativePath: string;
   originalFilename: string;
   sizeBytes: number;

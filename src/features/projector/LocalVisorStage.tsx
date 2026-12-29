@@ -60,7 +60,7 @@ interface LocalVisorStageProps {
   onToggleRecordTimings?: () => void;
 }
 
-export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
+export const LocalVisorStage: React.FC<LocalVisorStageProps> = React.memo(({
   mode,
   payload,
   scrollRatio = 0,
@@ -88,9 +88,15 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   const inlineVisorRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
-  const songAudioState = useProjectionStore((s) => s.songAudioState);
-  const songVideoState = useProjectionStore((s) => s.songVideoState);
-  const songYoutubeState = useProjectionStore((s) => s.songYoutubeState);
+  const songAudioState = useProjectionStore((s) =>
+    mode === "hymnal" ? s.songAudioState : null
+  );
+  const songVideoState = useProjectionStore((s) =>
+    mode === "hymnal" ? s.songVideoState : null
+  );
+  const songYoutubeState = useProjectionStore((s) =>
+    mode === "hymnal" ? s.songYoutubeState : null
+  );
   const shortcuts = useShortcutsStore((s) => s.shortcuts);
   const [ambientGlowEnabled, setAmbientGlowEnabled] = useState<boolean>(() =>
     getSavedVisorAmbientGlow()
@@ -110,9 +116,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
       return {
         isLight: false,
         style: {
-          backgroundColor: "#090d16",
-          backgroundImage:
-            "linear-gradient(to bottom, rgba(255,255,255,0.06), rgba(0,0,0,0.32))",
+          backgroundColor: "rgba(9, 13, 22, 0.82)",
         } as React.CSSProperties,
       };
     }
@@ -126,10 +130,7 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     return {
       isLight,
       style: {
-        backgroundColor: baseHex,
-        backgroundImage: isLight
-          ? "linear-gradient(to bottom, rgba(15,23,42,0.04), rgba(15,23,42,0.09))"
-          : "linear-gradient(to bottom, rgba(255,255,255,0.08), rgba(0,0,0,0.28))",
+        backgroundColor: `color-mix(in srgb, ${baseHex} 78%, transparent)`,
       } as React.CSSProperties,
     };
   }, [payload.panicMode, payload.preferences, mode]);
@@ -228,14 +229,17 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
     const dividerClass = useLightInk ? "bg-black/15" : "bg-white/20";
     const mutedInk = useLightInk ? "text-slate-700" : "text-white/80";
     const iconInk = useLightInk ? "text-slate-800" : "text-white/90";
+    const pillGroupClass = useLightInk
+      ? "inline-flex items-center gap-0.5 rounded-full border border-black/15 bg-black/[0.05] p-0.5"
+      : "inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-white/[0.08] p-0.5";
 
     return (
     <div
       style={!isLarge ? inlineDockTheme.style : undefined}
       className={
         isLarge
-          ? "pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center px-3 z-20 transition-opacity duration-200 opacity-95"
-          : `flex items-center justify-center px-3 py-1.5 rounded-b-[15px] border-t transition-colors duration-300 shrink-0 ${
+          ? "pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center px-3 z-40 transition-opacity duration-200 opacity-95"
+          : `flex items-center justify-center px-3 py-1.5 rounded-b-[15px] border-t backdrop-blur-md backdrop-saturate-150 transition-colors duration-300 shrink-0 ${
               useLightInk
                 ? "border-black/10 text-slate-800"
                 : "border-white/15 text-white"
@@ -289,211 +293,238 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
         )}
 
         {mode === "hymnal" &&
-          (onToggleAutoplay ||
-            (canRecordTimings && onToggleRecordTimings) ||
-            songAudioState ||
-            songVideoState ||
-            songYoutubeState) && (
+          (onToggleAutoplay || (canRecordTimings && onToggleRecordTimings)) && (
           <>
-            <span className={`h-4 w-px ${dividerClass} mx-0.5`} aria-hidden="true" />
+            <span className={`h-4 w-px ${dividerClass} mx-1`} aria-hidden="true" />
 
-            {onToggleAutoplay && (
-              <button
-                type="button"
-                onClick={onToggleAutoplay}
-                title={
-                  autoplayActive
-                    ? t("localVisor.pauseAutoplayWithShortcut", {
-                        keys: formatShortcutKeys(shortcuts.toggle_autoplay).join("+"),
-                      })
-                    : t("localVisor.startAutoplayWithShortcut", {
-                        keys: formatShortcutKeys(shortcuts.toggle_autoplay).join("+"),
-                      })
-                }
-                aria-label={
-                  autoplayActive ? t("localVisor.pauseAutoplay") : t("localVisor.startAutoplay")
-                }
-                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
-                  autoplayActive
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : `${btnHover} ${iconInk}`
-                }`}
-              >
-                {autoplayActive ? (
-                  <Pause className="h-3.5 w-3.5 fill-current" />
-                ) : (
-                  <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
-                )}
-              </button>
-            )}
-
-            {songAudioState && (
-              <button
-                type="button"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
-                  )
-                }
-                title={t("localVisor.audioShortcutTitle", {
-                  action: songAudioState.playing
-                    ? t("localVisor.pauseAudio")
-                    : t("localVisor.playAudio"),
-                  filename: songAudioState.filename,
-                  keys: formatShortcutKeys(shortcuts.toggle_song_audio).join("+"),
-                })}
-                aria-label={
-                  songAudioState.playing
-                    ? t("localVisor.pauseSongAudio")
-                    : t("localVisor.playSongAudio")
-                }
-                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
-                  songAudioState.playing
-                    ? "bg-emerald-400 text-slate-950 shadow-sm"
-                    : "hover:bg-white/15 text-white"
-                }`}
-              >
-                {songAudioState.playing ? (
-                  <Pause className="h-3.5 w-3.5 fill-current" />
-                ) : (
-                  <Music className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
-
-            {songVideoState && (
-              <button
-                type="button"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
-                  )
-                }
-                title={t("localVisor.videoShortcutTitle", {
-                  action: songVideoState.playing
-                    ? t("localVisor.pauseVideo")
-                    : songVideoState.active
-                      ? t("localVisor.resumeVideo")
-                      : t("localVisor.playVideo"),
-                  label: songVideoState.label,
-                  keys: formatShortcutKeys(shortcuts.toggle_song_video).join("+"),
-                })}
-                aria-label={
-                  songVideoState.playing
-                    ? t("localVisor.pauseSongVideo")
-                    : t("localVisor.playSongVideo")
-                }
-                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
-                  songVideoState.playing
-                    ? "bg-sky-400 text-slate-950 shadow-sm"
-                    : btnHover
-                }`}
-              >
-                {songVideoState.playing ? (
-                  <Pause className="h-3.5 w-3.5 fill-current" />
-                ) : (
-                  <Film className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
-
-            {songYoutubeState && (
-              <button
-                type="button"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent("himnario:song-youtube-cmd", { detail: "toggle_play" })
-                  )
-                }
-                title={t("localVisor.youtubeShortcutTitle", {
-                  action: songYoutubeState.playing
-                    ? t("localVisor.pauseYoutube")
-                    : t("localVisor.playYoutube"),
-                  label: songYoutubeState.label,
-                })}
-                aria-label={
-                  songYoutubeState.playing
-                    ? t("localVisor.pauseYoutube")
-                    : t("localVisor.playYoutube")
-                }
-                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
-                  songYoutubeState.playing
-                    ? "bg-red-500 text-white shadow-sm"
-                    : `${btnHover} ${useLightInk ? "text-red-600" : "text-red-400"}`
-                }`}
-              >
-                {songYoutubeState.playing ? (
-                  <Pause className="h-3.5 w-3.5 fill-current" />
-                ) : (
-                  <Youtube className="h-3.5 w-3.5" />
-                )}
-              </button>
-            )}
-
-            {(songAudioState?.playing ||
-              (songAudioState?.currentTime ?? 0) > 0 ||
-              songVideoState?.active ||
-              songYoutubeState?.active) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (songAudioState?.playing || (songAudioState?.currentTime ?? 0) > 0) {
-                    window.dispatchEvent(
-                      new CustomEvent("himnario:song-audio-cmd", { detail: "stop" })
-                    );
+            <div className={pillGroupClass}>
+              {onToggleAutoplay && (
+                <button
+                  type="button"
+                  onClick={onToggleAutoplay}
+                  title={
+                    autoplayActive
+                      ? t("localVisor.pauseAutoplayWithShortcut", {
+                          keys: formatShortcutKeys(shortcuts.toggle_autoplay).join("+"),
+                        })
+                      : t("localVisor.startAutoplayWithShortcut", {
+                          keys: formatShortcutKeys(shortcuts.toggle_autoplay).join("+"),
+                        })
                   }
-                  if (songVideoState?.active) {
-                    window.dispatchEvent(
-                      new CustomEvent("himnario:song-video-cmd", { detail: "stop" })
-                    );
+                  aria-label={
+                    autoplayActive ? t("localVisor.pauseAutoplay") : t("localVisor.startAutoplay")
                   }
-                  if (songYoutubeState?.active) {
-                    window.dispatchEvent(
-                      new CustomEvent("himnario:song-youtube-cmd", { detail: "stop" })
-                    );
-                  }
-                }}
-                title={t("localVisor.stopActiveMedia")}
-                aria-label={t("localVisor.stopActiveMedia")}
-                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${btnHover} ${
-                  useLightInk ? "text-rose-600" : "text-rose-400"
-                }`}
-              >
-                <Square className="h-3 w-3 fill-current" />
-              </button>
-            )}
+                  className={`h-6 w-6 rounded-full flex items-center justify-center active:scale-95 transition ${
+                    autoplayActive
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : `${btnHover} ${iconInk}`
+                  }`}
+                >
+                  {autoplayActive ? (
+                    <Pause className="h-3 w-3 fill-current" />
+                  ) : (
+                    <Play className="h-3 w-3 fill-current ml-0.5" />
+                  )}
+                </button>
+              )}
 
-            {canRecordTimings && onToggleRecordTimings && (
-              <button
-                type="button"
-                onClick={onToggleRecordTimings}
-                title={
-                  recordingTimings
-                    ? t("localVisor.stopRecording")
-                    : t("localVisor.startRecording")
-                }
-                aria-label={
-                  recordingTimings
-                    ? t("localVisor.stopRecording")
-                    : t("localVisor.startRecording")
-                }
-                className={`h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition ${
-                  recordingTimings
-                    ? "bg-red-600 text-white shadow-sm ring-2 ring-red-400/60"
-                    : `${btnHover} ${useLightInk ? "text-red-600" : "text-red-400"}`
-                }`}
-              >
-                {recordingTimings ? (
-                  <Square className="h-3 w-3 fill-current" />
-                ) : (
-                  <Circle className="h-3.5 w-3.5 fill-current" />
-                )}
-              </button>
-            )}
+              {canRecordTimings && onToggleRecordTimings && (
+                <button
+                  type="button"
+                  onClick={onToggleRecordTimings}
+                  title={
+                    recordingTimings
+                      ? t("localVisor.stopRecording")
+                      : t("localVisor.startRecording")
+                  }
+                  aria-label={
+                    recordingTimings
+                      ? t("localVisor.stopRecording")
+                      : t("localVisor.startRecording")
+                  }
+                  className={`h-6 w-6 rounded-full flex items-center justify-center active:scale-95 transition ${
+                    recordingTimings
+                      ? "bg-red-600 text-white shadow-sm ring-2 ring-red-400/60"
+                      : `${btnHover} ${useLightInk ? "text-red-600" : "text-red-400"}`
+                  }`}
+                >
+                  {recordingTimings ? (
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                  ) : (
+                    <Circle className="h-3 w-3 fill-current" />
+                  )}
+                </button>
+              )}
+            </div>
           </>
         )}
 
-        <span className={`h-4 w-px ${dividerClass} mx-0.5`} aria-hidden="true" />
+        {mode === "hymnal" && (songAudioState || songVideoState || songYoutubeState) && (
+          <>
+            <span className={`h-4 w-px ${dividerClass} mx-1`} aria-hidden="true" />
+
+            <div className="inline-flex items-center gap-1">
+              {songAudioState && (
+                <div className={pillGroupClass}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-audio-cmd", { detail: "toggle_play" })
+                      )
+                    }
+                    title={t("localVisor.audioShortcutTitle", {
+                      action: songAudioState.playing
+                        ? t("localVisor.pauseAudio")
+                        : t("localVisor.playAudio"),
+                      filename: songAudioState.filename,
+                      keys: formatShortcutKeys(shortcuts.toggle_song_audio).join("+"),
+                    })}
+                    aria-label={
+                      songAudioState.playing
+                        ? t("localVisor.pauseSongAudio")
+                        : t("localVisor.playSongAudio")
+                    }
+                    className={`h-6 w-6 rounded-full flex items-center justify-center active:scale-95 transition ${
+                      songAudioState.playing
+                        ? "bg-emerald-400 text-slate-950 shadow-sm"
+                        : `${btnHover} ${iconInk}`
+                    }`}
+                  >
+                    {songAudioState.playing ? (
+                      <Pause className="h-3 w-3 fill-current" />
+                    ) : (
+                      <Music className="h-3 w-3" />
+                    )}
+                  </button>
+
+                  {(songAudioState.playing || songAudioState.currentTime > 0) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("himnario:song-audio-cmd", { detail: "stop" })
+                        )
+                      }
+                      title={t("songMedia.stopAudio")}
+                      aria-label={t("songMedia.stopAudio")}
+                      className="h-6 w-6 rounded-full flex items-center justify-center bg-rose-500/85 hover:bg-rose-500 text-white shadow-sm active:scale-95 transition"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {songVideoState && (
+                <div className={pillGroupClass}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
+                      )
+                    }
+                    title={t("localVisor.videoShortcutTitle", {
+                      action: songVideoState.playing
+                        ? t("localVisor.pauseVideo")
+                        : songVideoState.active
+                          ? t("localVisor.resumeVideo")
+                          : t("localVisor.playVideo"),
+                      label: songVideoState.label,
+                      keys: formatShortcutKeys(shortcuts.toggle_song_video).join("+"),
+                    })}
+                    aria-label={
+                      songVideoState.playing
+                        ? t("localVisor.pauseSongVideo")
+                        : t("localVisor.playSongVideo")
+                    }
+                    className={`h-6 w-6 rounded-full flex items-center justify-center active:scale-95 transition ${
+                      songVideoState.playing
+                        ? "bg-sky-400 text-slate-950 shadow-sm"
+                        : `${btnHover} ${iconInk}`
+                    }`}
+                  >
+                    {songVideoState.playing ? (
+                      <Pause className="h-3 w-3 fill-current" />
+                    ) : (
+                      <Film className="h-3 w-3" />
+                    )}
+                  </button>
+
+                  {songVideoState.active && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("himnario:song-video-cmd", { detail: "stop" })
+                        )
+                      }
+                      title={t("songMedia.stopVideo")}
+                      aria-label={t("songMedia.stopVideo")}
+                      className="h-6 w-6 rounded-full flex items-center justify-center bg-rose-500/85 hover:bg-rose-500 text-white shadow-sm active:scale-95 transition"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {songYoutubeState && (
+                <div className={pillGroupClass}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-youtube-cmd", { detail: "toggle_play" })
+                      )
+                    }
+                    title={t("localVisor.youtubeShortcutTitle", {
+                      action: songYoutubeState.playing
+                        ? t("localVisor.pauseYoutube")
+                        : t("localVisor.playYoutube"),
+                      label: songYoutubeState.label,
+                    })}
+                    aria-label={
+                      songYoutubeState.playing
+                        ? t("localVisor.pauseYoutube")
+                        : t("localVisor.playYoutube")
+                    }
+                    className={`h-6 w-6 rounded-full flex items-center justify-center active:scale-95 transition ${
+                      songYoutubeState.playing
+                        ? "bg-red-500 text-white shadow-sm"
+                        : `${btnHover} ${useLightInk ? "text-red-600" : "text-red-400"}`
+                    }`}
+                  >
+                    {songYoutubeState.playing ? (
+                      <Pause className="h-3 w-3 fill-current" />
+                    ) : (
+                      <Youtube className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+
+                  {songYoutubeState.active && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("himnario:song-youtube-cmd", { detail: "stop" })
+                        )
+                      }
+                      title={t("songMedia.stopYoutube")}
+                      aria-label={t("songMedia.stopYoutube")}
+                      className="h-6 w-6 rounded-full flex items-center justify-center bg-rose-500/85 hover:bg-rose-500 text-white shadow-sm active:scale-95 transition"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        <span className={`h-4 w-px ${dividerClass} mx-1`} aria-hidden="true" />
 
         <button
           type="button"
@@ -554,13 +585,13 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
   const renderStatusBadges = () => (
     <>
       {recordingTimings && (
-        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-red-600/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-bold text-white shadow-md">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 z-40 inline-flex items-center gap-1.5 rounded-full bg-red-600/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-bold text-white shadow-md">
           <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
           {t("localVisor.recTimingsBadge")}
         </div>
       )}
       {autoplayActive && !recordingTimings && (
-        <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1.5 rounded-full bg-primary/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-semibold text-primary-foreground shadow-md tabular-nums">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 z-40 inline-flex items-center gap-1.5 rounded-full bg-primary/90 backdrop-blur-sm px-2.5 py-0.5 text-[10.5px] font-semibold text-primary-foreground shadow-md tabular-nums">
           <Play className="h-2.5 w-2.5 fill-current" />
           {t("localVisor.autoBadge")}{autoplayRemainingSeconds != null ? ` • ${autoplayRemainingSeconds}s` : ""}
         </div>
@@ -686,6 +717,15 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
               onScrollRatioChange={onScrollRatioChange}
               interactiveScroll={interactiveScroll}
             />
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              title={t("localVisor.exitFullscreenEsc")}
+              aria-label={t("localVisor.exitFullscreen")}
+              className="absolute top-2.5 right-2.5 z-40 h-8 w-8 rounded-full bg-black/70 hover:bg-black/85 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shadow-lg transition active:scale-95"
+            >
+              <Minimize2 className="h-4 w-4" />
+            </button>
             {renderStatusBadges()}
             {renderControlsBar(true)}
           </div>
@@ -693,4 +733,5 @@ export const LocalVisorStage: React.FC<LocalVisorStageProps> = ({
       )}
     </>
   );
-};
+});
+LocalVisorStage.displayName = "LocalVisorStage";

@@ -166,16 +166,19 @@ pub async fn attach_song_media(
     song_uuid: String,
     media_type: String,
     source_path: String,
+    display_name: Option<String>,
     sync_to_cloud: bool,
 ) -> AppResult<SongLocalMedia> {
     state.with_editor(|conn, user| {
         let library_root = state.resolve_media_dir(conn, &user.uuid);
         media::attach_local_media(
             conn,
+            user,
             &library_root,
             &song_uuid,
             &media_type,
             &PathBuf::from(source_path),
+            display_name.as_deref(),
             sync_to_cloud,
         )
     })
@@ -189,7 +192,7 @@ pub async fn remove_song_media(
 ) -> AppResult<()> {
     state.with_editor(|conn, user| {
         let library_root = state.resolve_media_dir(conn, &user.uuid);
-        media::remove_local_media(conn, &library_root, &song_uuid, &media_type)
+        media::remove_local_media(conn, user, &library_root, &song_uuid, &media_type)
     })
 }
 
@@ -267,4 +270,100 @@ pub async fn set_song_video_url(
         )?;
         crate::services::songs::get_song_by_uuid(conn, user, &song_uuid)
     })
+}
+
+#[tauri::command]
+pub async fn fetch_youtube_title(video_id: String) -> AppResult<Option<String>> {
+    let clean = video_id.trim();
+    if clean.len() < 6
+        || clean.len() > 20
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Ok(None);
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .build()
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+
+    let oembed_url = format!(
+        "https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={}&format=json",
+        clean
+    );
+
+    let resp = match client.get(&oembed_url).send().await {
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(None),
+    };
+
+    let json: serde_json::Value = match resp.json().await {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+
+    let title = json
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    Ok(title)
+}
+
+#[tauri::command]
+pub async fn get_or_cache_youtube_thumbnail(
+    state: State<'_, AppState>,
+    video_id: String,
+    allow_network: bool,
+) -> AppResult<Option<String>> {
+    let clean = video_id.trim();
+    if clean.len() < 6
+        || clean.len() > 20
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Ok(None);
+    }
+
+    let library_root = state.with_session(|conn, user| Ok(state.resolve_media_dir(conn, &user.uuid)))?;
+    let thumbs_dir = library_root.join("thumbs");
+    let target = thumbs_dir.join(format!("{clean}.jpg"));
+
+    if target.is_file() {
+        if let Ok(meta) = std::fs::metadata(&target) {
+            if meta.len() > 0 {
+                return Ok(Some(target.to_string_lossy().to_string()));
+            }
+        }
+    }
+
+    if !allow_network {
+        return Ok(None);
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .build()
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+
+    let url = format!("https://i.ytimg.com/vi/{clean}/mqdefault.jpg");
+    let resp = match client.get(&url).send().await {
+        Ok(r) if r.status().is_success() => r,
+        _ => return Ok(None),
+    };
+
+    let bytes = match resp.bytes().await {
+        Ok(b) if !b.is_empty() && b.len() <= 350_000 => b,
+        _ => return Ok(None),
+    };
+
+    std::fs::create_dir_all(&thumbs_dir)?;
+    std::fs::write(&target, &bytes)?;
+
+    Ok(Some(target.to_string_lossy().to_string()))
 }

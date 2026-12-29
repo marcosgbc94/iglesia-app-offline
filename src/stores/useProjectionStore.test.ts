@@ -30,6 +30,7 @@ describe("useProjectionStore", () => {
       mediaOverlay: null,
       songAudioState: null,
       songVideoState: null,
+      songYoutubeState: null,
       setlistPlayback: null,
     });
   });
@@ -130,6 +131,14 @@ describe("useProjectionStore", () => {
       playing: true,
       muted: false,
     });
+    store.setSongYoutubeState({
+      songUuid: "song-1",
+      kind: "youtube",
+      label: "YouTube Title",
+      active: false,
+      playing: false,
+      muted: false,
+    });
 
     vi.mocked(api.broadcastProjectionState).mockClear();
 
@@ -150,6 +159,7 @@ describe("useProjectionStore", () => {
     expect(next.mediaOverlay).toBeNull();
     expect(next.songAudioState).toBeNull();
     expect(next.songVideoState).toBeNull();
+    expect(next.songYoutubeState).toBeNull();
     expect(next.quickQueue).toEqual([{ uuid: "song-2", title: "Otra Canción" }]);
 
     expect(api.broadcastProjectionState).toHaveBeenCalledTimes(1);

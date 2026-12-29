@@ -132,13 +132,25 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             cancion_uuid TEXT NOT NULL REFERENCES canciones(uuid) ON DELETE CASCADE,
             tipo_medio TEXT NOT NULL CHECK (tipo_medio IN ('audio', 'video')),
+            nombre TEXT,
             ruta_relativa TEXT NOT NULL,
             nombre_archivo_original TEXT NOT NULL,
             tamano_bytes INTEGER NOT NULL DEFAULT 0,
             sincronizar_nube INTEGER NOT NULL DEFAULT 0,
-            actualizado_en TEXT NOT NULL,
-            UNIQUE (cancion_uuid, tipo_medio)
+            creado_por TEXT,
+            fecha_creacion TEXT,
+            modificado_por TEXT,
+            fecha_modificacion TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
         );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_cancion_medios_locales_activo
+            ON cancion_medios_locales (cancion_uuid, tipo_medio)
+            WHERE activo = 1 AND vigencia = 1;
 
         CREATE TABLE IF NOT EXISTS cancion_diapositivas (
             uuid TEXT PRIMARY KEY,

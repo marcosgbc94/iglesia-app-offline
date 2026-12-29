@@ -91,6 +91,81 @@ pub fn ensure_audit_and_versioning_schema(conn: &Connection) -> AppResult<()> {
         ensure_column_exists(conn, table, column, definition)?;
     }
 
+    // Migrate legacy `cancion_medios_locales` (which had table-level UNIQUE(cancion_uuid, tipo_medio))
+    // so historical replaced/deleted rows can remain audited with activo=0, vigencia=0 while keeping
+    // at most one active record per (cancion_uuid, tipo_medio).
+    let media_table_sql: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cancion_medios_locales'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+
+    if let Some(ddl) = media_table_sql {
+        if ddl.to_uppercase().contains("UNIQUE") {
+            conn.execute_batch(
+                r#"
+                PRAGMA foreign_keys = OFF;
+                CREATE TABLE cancion_medios_locales_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    cancion_uuid TEXT NOT NULL REFERENCES canciones(uuid) ON DELETE CASCADE,
+                    tipo_medio TEXT NOT NULL CHECK (tipo_medio IN ('audio', 'video')),
+                    nombre TEXT,
+                    ruta_relativa TEXT NOT NULL,
+                    nombre_archivo_original TEXT NOT NULL,
+                    tamano_bytes INTEGER NOT NULL DEFAULT 0,
+                    sincronizar_nube INTEGER NOT NULL DEFAULT 0,
+                    creado_por TEXT,
+                    fecha_creacion TEXT,
+                    modificado_por TEXT,
+                    fecha_modificacion TEXT,
+                    activo INTEGER NOT NULL DEFAULT 1,
+                    vigencia INTEGER NOT NULL DEFAULT 1,
+                    eliminado_en TEXT,
+                    eliminado_por TEXT,
+                    actualizado_en TEXT NOT NULL
+                );
+                INSERT INTO cancion_medios_locales_new (
+                    id, cancion_uuid, tipo_medio, ruta_relativa, nombre_archivo_original,
+                    tamano_bytes, sincronizar_nube, fecha_creacion, fecha_modificacion,
+                    activo, vigencia, actualizado_en
+                )
+                SELECT
+                    id, cancion_uuid, tipo_medio, ruta_relativa, nombre_archivo_original,
+                    tamano_bytes, sincronizar_nube, actualizado_en, actualizado_en,
+                    1, 1, actualizado_en
+                FROM cancion_medios_locales;
+                DROP TABLE cancion_medios_locales;
+                ALTER TABLE cancion_medios_locales_new RENAME TO cancion_medios_locales;
+                PRAGMA foreign_keys = ON;
+                "#,
+            )?;
+        }
+    }
+
+    for (column, definition) in [
+        ("nombre", "TEXT"),
+        ("creado_por", "TEXT"),
+        ("fecha_creacion", "TEXT"),
+        ("modificado_por", "TEXT"),
+        ("fecha_modificacion", "TEXT"),
+        ("activo", "INTEGER NOT NULL DEFAULT 1"),
+        ("vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("eliminado_en", "TEXT"),
+        ("eliminado_por", "TEXT"),
+    ] {
+        ensure_column_exists(conn, "cancion_medios_locales", column, definition)?;
+    }
+
+    conn.execute_batch(
+        r#"
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_cancion_medios_locales_activo
+            ON cancion_medios_locales (cancion_uuid, tipo_medio)
+            WHERE activo = 1 AND vigencia = 1;
+        "#,
+    )?;
+
     Ok(())
 }
 

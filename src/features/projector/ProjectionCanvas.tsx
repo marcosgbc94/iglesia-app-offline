@@ -622,7 +622,7 @@ export function renderAccentedText(text: string, accentColor: string): React.Rea
   });
 }
 
-export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
+export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = React.memo(({
   payload,
   visorTarget = "projector",
   scrollRatio = 0,
@@ -1675,8 +1675,12 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
       })()}
 
       {/* Local Video / YouTube Media Overlay */}
-      {payload.mediaOverlay && panicMode === "normal" && (
-        <MediaOverlayPlayer overlay={payload.mediaOverlay} visorTarget={visorTarget} />
+      {payload.mediaOverlay && (
+        <MediaOverlayPlayer
+          overlay={payload.mediaOverlay}
+          visorTarget={visorTarget}
+          suspended={panicMode !== "normal" || Boolean(videoPaused)}
+        />
       )}
 
       {/* Optional Bottom Edge Slide Progress Bar (External Projector) */}
@@ -1709,4 +1713,5 @@ export const ProjectionCanvas: React.FC<ProjectionCanvasProps> = ({
         })()}
     </div>
   );
-};
+});
+ProjectionCanvas.displayName = "ProjectionCanvas";

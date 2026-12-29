@@ -1,5 +1,7 @@
+use crate::domain::User;
 use crate::error::{AppError, AppResult};
 use crate::models::SongLocalMedia;
+use crate::services::audit_service::record_audit_event;
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::fs::{self, File};
@@ -135,7 +137,7 @@ fn sha256_file_hex(path: &Path) -> AppResult<String> {
     Ok(hex)
 }
 
-/// Deletes a media file from disk only if no row in `cancion_medios_locales`
+/// Deletes a media file from disk only if no active row in `cancion_medios_locales`
 /// still references that `relative_path`.
 pub fn cleanup_unreferenced_media_file(
     conn: &Connection,
@@ -144,7 +146,7 @@ pub fn cleanup_unreferenced_media_file(
 ) {
     let ref_count: i64 = conn
         .query_row(
-            "SELECT COUNT(1) FROM cancion_medios_locales WHERE ruta_relativa = ?1",
+            "SELECT COUNT(1) FROM cancion_medios_locales WHERE ruta_relativa = ?1 AND activo = 1 AND vigencia = 1",
             params![relative_path],
             |row| row.get(0),
         )
@@ -202,10 +204,12 @@ pub fn resolve_safe_library_path(library_root: &Path, relative_path: &str) -> Ap
 /// Videos ALWAYS have `sincronizar_nube = 0` (never synced to cloud).
 pub fn attach_local_media(
     conn: &Connection,
+    actor: &User,
     library_root: &Path,
     song_uuid: &str,
     media_type: &str,
     source_path: &Path,
+    display_name: Option<&str>,
     sync_to_cloud: bool,
 ) -> AppResult<SongLocalMedia> {
     if media_type != "audio" && media_type != "video" {
@@ -248,15 +252,7 @@ pub fn attach_local_media(
         return Err(AppError::Security("Invalid song UUID.".to_string()));
     }
 
-    if get_song_media_by_type(conn, song_uuid, media_type)?.is_some() {
-        return Err(AppError::Validation(if media_type == "audio" {
-            "Esta canción ya tiene un audio local adjunto. Elimínalo primero para subir otro."
-                .to_string()
-        } else {
-            "Esta canción ya tiene un video local adjunto. Elimínalo primero para subir otro."
-                .to_string()
-        }));
-    }
+    let previous = get_song_media_by_type(conn, song_uuid, media_type)?;
 
     let full_hash = sha256_file_hex(source_path)?;
     let hash_prefix = &full_hash[..32];
@@ -276,33 +272,81 @@ pub fn attach_local_media(
         .unwrap_or("media")
         .to_string();
 
+    let clean_display_name = display_name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(120).collect::<String>());
+
     // Videos are NEVER synced to cloud
     let effective_sync = if media_type == "video" { false } else { sync_to_cloud };
     let now = Utc::now().to_rfc3339();
     let size_bytes = metadata.len() as i64;
 
+    // Deactivate previous active record (preserving audit trail) before inserting the new active record
+    if let Some(ref prev) = previous {
+        conn.execute(
+            r#"
+            UPDATE cancion_medios_locales
+            SET activo = 0,
+                vigencia = 0,
+                eliminado_en = ?1,
+                eliminado_por = ?2,
+                modificado_por = ?2,
+                fecha_modificacion = ?1,
+                actualizado_en = ?1
+            WHERE id = ?3
+            "#,
+            params![now, actor.uuid, prev.id],
+        )?;
+    }
+
     conn.execute(
         r#"
-        INSERT INTO cancion_medios_locales
-            (cancion_uuid, tipo_medio, ruta_relativa, nombre_archivo_original, tamano_bytes, sincronizar_nube, actualizado_en)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-        ON CONFLICT(cancion_uuid, tipo_medio) DO UPDATE SET
-            ruta_relativa = excluded.ruta_relativa,
-            nombre_archivo_original = excluded.nombre_archivo_original,
-            tamano_bytes = excluded.tamano_bytes,
-            sincronizar_nube = excluded.sincronizar_nube,
-            actualizado_en = excluded.actualizado_en
+        INSERT INTO cancion_medios_locales (
+            cancion_uuid, tipo_medio, nombre, ruta_relativa, nombre_archivo_original,
+            tamano_bytes, sincronizar_nube, creado_por, fecha_creacion,
+            modificado_por, fecha_modificacion, activo, vigencia, actualizado_en
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?8, ?9, 1, 1, ?9)
         "#,
         params![
             song_uuid,
             media_type,
+            clean_display_name,
             relative_path,
             original_filename,
             size_bytes,
             effective_sync as i64,
+            actor.uuid,
             now
         ],
     )?;
+
+    // Replace physical file on disk if the previous file is no longer referenced by any active row
+    if let Some(ref prev) = previous {
+        if prev.relative_path != relative_path {
+            cleanup_unreferenced_media_file(conn, library_root, &prev.relative_path);
+        }
+    }
+
+    let label = clean_display_name
+        .as_deref()
+        .unwrap_or(&original_filename);
+    let action = if previous.is_some() {
+        "replace_media"
+    } else {
+        "attach_media"
+    };
+    let detail = format!("tipo={media_type}; archivo={original_filename}");
+    let _ = record_audit_event(
+        conn,
+        actor,
+        action,
+        "cancion_media",
+        song_uuid,
+        label,
+        Some(&detail),
+    );
 
     get_song_media_by_type(conn, song_uuid, media_type)?
         .ok_or_else(|| AppError::Internal("Failed to read back attached media.".into()))
@@ -316,23 +360,24 @@ pub fn get_song_media_by_type(
     let media = conn
         .query_row(
             r#"
-            SELECT id, cancion_uuid, tipo_medio, ruta_relativa, nombre_archivo_original,
+            SELECT id, cancion_uuid, tipo_medio, nombre, ruta_relativa, nombre_archivo_original,
                    tamano_bytes, sincronizar_nube, actualizado_en
             FROM cancion_medios_locales
-            WHERE cancion_uuid = ?1 AND tipo_medio = ?2
+            WHERE cancion_uuid = ?1 AND tipo_medio = ?2 AND activo = 1 AND vigencia = 1
             "#,
             params![song_uuid, media_type],
             |row| {
-                let sync_flag: i64 = row.get(6)?;
+                let sync_flag: i64 = row.get(7)?;
                 Ok(SongLocalMedia {
                     id: row.get(0)?,
                     song_uuid: row.get(1)?,
                     media_type: row.get(2)?,
-                    relative_path: row.get(3)?,
-                    original_filename: row.get(4)?,
-                    size_bytes: row.get(5)?,
+                    display_name: row.get(3)?,
+                    relative_path: row.get(4)?,
+                    original_filename: row.get(5)?,
+                    size_bytes: row.get(6)?,
                     sync_to_cloud: sync_flag != 0,
-                    updated_at: row.get(7)?,
+                    updated_at: row.get(8)?,
                 })
             },
         )
@@ -342,16 +387,42 @@ pub fn get_song_media_by_type(
 
 pub fn remove_local_media(
     conn: &Connection,
+    actor: &User,
     library_root: &Path,
     song_uuid: &str,
     media_type: &str,
 ) -> AppResult<()> {
     if let Some(existing) = get_song_media_by_type(conn, song_uuid, media_type)? {
+        let now = Utc::now().to_rfc3339();
         conn.execute(
-            "DELETE FROM cancion_medios_locales WHERE cancion_uuid = ?1 AND tipo_medio = ?2",
-            params![song_uuid, media_type],
+            r#"
+            UPDATE cancion_medios_locales
+            SET activo = 0,
+                vigencia = 0,
+                eliminado_en = ?1,
+                eliminado_por = ?2,
+                modificado_por = ?2,
+                fecha_modificacion = ?1,
+                actualizado_en = ?1
+            WHERE id = ?3
+            "#,
+            params![now, actor.uuid, existing.id],
         )?;
         cleanup_unreferenced_media_file(conn, library_root, &existing.relative_path);
+        let label = existing
+            .display_name
+            .as_deref()
+            .unwrap_or(&existing.original_filename);
+        let detail = format!("tipo={media_type}; archivo={}", existing.original_filename);
+        let _ = record_audit_event(
+            conn,
+            actor,
+            "remove_media",
+            "cancion_media",
+            song_uuid,
+            label,
+            Some(&detail),
+        );
     }
     Ok(())
 }

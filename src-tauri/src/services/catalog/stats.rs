@@ -380,7 +380,7 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         r#"
         SELECT COUNT(DISTINCT c.uuid)
         FROM canciones c
-        LEFT JOIN cancion_medios_locales m ON m.cancion_uuid = c.uuid
+        LEFT JOIN cancion_medios_locales m ON m.cancion_uuid = c.uuid AND m.activo = 1 AND m.vigencia = 1
         WHERE c.vigencia = 1 AND c.borrador = 0 AND c.visible = 1
           AND (m.id IS NOT NULL OR (c.video_url IS NOT NULL AND TRIM(c.video_url) != ''))
         "#,
@@ -575,7 +575,7 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         let setlists: i64 =
             conn.query_row("SELECT COUNT(1) FROM listas_culto", [], |row| row.get(0))?;
         let media_bytes: i64 = conn.query_row(
-            "SELECT COALESCE(SUM(tamano_bytes), 0) FROM cancion_medios_locales",
+            "SELECT COALESCE(SUM(tamano_bytes), 0) FROM cancion_medios_locales WHERE activo = 1 AND vigencia = 1",
             [],
             |row| row.get(0),
         )?;

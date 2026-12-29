@@ -160,8 +160,16 @@ export const api = {
     songUuid: string,
     mediaType: "audio" | "video",
     sourcePath: string,
+    displayName: string | null,
     syncToCloud: boolean
-  ) => invoke<SongLocalMedia>("attach_song_media", { songUuid, mediaType, sourcePath, syncToCloud }),
+  ) =>
+    invoke<SongLocalMedia>("attach_song_media", {
+      songUuid,
+      mediaType,
+      sourcePath,
+      displayName,
+      syncToCloud,
+    }),
   removeSongMedia: (songUuid: string, mediaType: "audio" | "video") =>
     invoke<void>("remove_song_media", { songUuid, mediaType }),
   getMediaLibraryUsage: () => invoke<[string, number]>("get_media_library_usage"),
@@ -171,6 +179,10 @@ export const api = {
   getDefaultAudioOutput: () => invoke<AudioOutputInfo>("get_default_audio_output"),
   setSongVideoUrl: (songUuid: string, videoUrl: string | null) =>
     invoke<Song>("set_song_video_url", { songUuid, videoUrl }),
+  fetchYoutubeTitle: (videoId: string) =>
+    invoke<string | null>("fetch_youtube_title", { videoId }),
+  getOrCacheYoutubeThumbnail: (videoId: string, allowNetwork: boolean) =>
+    invoke<string | null>("get_or_cache_youtube_thumbnail", { videoId, allowNetwork }),
 
   // Bible
   listBibles: (includeInactive = false) => invoke<BibleVersion[]>("list_bibles", { includeInactive }),

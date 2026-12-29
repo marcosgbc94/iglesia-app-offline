@@ -3,8 +3,10 @@ import {
   BarChart3,
   BatteryMedium,
   Bell,
+  Bluetooth,
   BookMarked,
   BookOpen,
+  Cable,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -14,6 +16,7 @@ import {
   EyeOff,
   Film,
   Globe,
+  Headphones,
   Home,
   Info,
   Keyboard,
@@ -29,6 +32,7 @@ import {
   Mic2,
   Monitor,
   MonitorOff,
+  MonitorSpeaker,
   Moon,
   Music,
   Palette,
@@ -41,6 +45,7 @@ import {
   ShieldCheck,
   SkipBack,
   SkipForward,
+  Speaker,
   Square,
   Sun,
   Tags,
@@ -50,6 +55,8 @@ import {
   UserCog,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   X,
   Youtube,
 } from "lucide-react";
@@ -69,7 +76,7 @@ import {
   getSavedNavSolidBackground,
   resolveLiveBarStyle,
 } from "@/lib/theme";
-import { formatMediaTime } from "@/lib/mediaUrl";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import {
   activateLowPowerProfile,
   useBatteryStatus,
@@ -227,7 +234,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     screensaverLogo,
     songAudioState,
     songVideoState,
+    songYoutubeState,
     audioOutputInfo,
+    setAudioOutputInfo,
     setlistPlayback,
     setPreferences,
     setSlideLineLimits,
@@ -245,6 +254,53 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     broadcastNow,
   } = useProjectionStore();
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
+  const isOnline = useOnlineStatus();
+
+  const refreshAudioOutput = () => {
+    void api
+      .getDefaultAudioOutput()
+      .then((info) => setAudioOutputInfo(info))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshAudioOutput();
+    const onDeviceChange = () => refreshAudioOutput();
+    navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
+    return () => {
+      navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
+    };
+  }, []);
+
+  const renderAudioOutputIcon = (kind?: string, className = "h-3.5 w-3.5") => {
+    switch (kind) {
+      case "hdmi":
+        return <MonitorSpeaker className={`${className} text-sky-500 shrink-0`} />;
+      case "bluetooth":
+        return <Bluetooth className={`${className} text-indigo-500 shrink-0`} />;
+      case "headphones":
+        return <Headphones className={`${className} text-violet-500 shrink-0`} />;
+      case "usb":
+        return <Cable className={`${className} text-amber-500 shrink-0`} />;
+      default:
+        return <Speaker className={`${className} text-emerald-500 shrink-0`} />;
+    }
+  };
+
+  const audioOutputKindLabel = (() => {
+    switch (audioOutputInfo?.kind) {
+      case "hdmi":
+        return t("header.audioOutputKindHdmi");
+      case "bluetooth":
+        return t("header.audioOutputKindBluetooth");
+      case "headphones":
+        return t("header.audioOutputKindHeadphones");
+      case "usb":
+        return t("header.audioOutputKindUsb");
+      default:
+        return t("header.audioOutputKindSpeaker");
+    }
+  })();
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountDisplayName, setAccountDisplayName] = useState("");
   const [accountCurrentPassword, setAccountCurrentPassword] = useState("");
@@ -696,10 +752,21 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           );
         }
       } else if (canTrigger(shortcuts.toggle_song_video)) {
-        if (useProjectionStore.getState().songVideoState) {
+        const st = useProjectionStore.getState();
+        if (st.songYoutubeState?.active) {
+          e.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent("himnario:song-youtube-cmd", { detail: "toggle_play" })
+          );
+        } else if (st.songVideoState) {
           e.preventDefault();
           window.dispatchEvent(
             new CustomEvent("himnario:song-video-cmd", { detail: "toggle_play" })
+          );
+        } else if (st.songYoutubeState) {
+          e.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent("himnario:song-youtube-cmd", { detail: "toggle_play" })
           );
         }
       } else if (canTrigger(shortcuts.toggle_blackout)) {
@@ -877,6 +944,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const currentSlide = slides[slideIndex];
   const isLiveActive = source !== "none" && panicMode !== "screensaver";
   const hasMediaOverlay = Boolean(mediaOverlay && panicMode === "normal");
+  const hasSongMediaLive = Boolean(
+    songAudioState?.playing ||
+      songVideoState?.active ||
+      songYoutubeState?.active
+  );
   const liveBarStyle = resolveLiveBarStyle(preferences.liveBarStyle);
   const activeProgress =
     hasMediaOverlay && viewProgress && viewProgress.tab === "alerts" && viewProgress.total > 0
@@ -987,9 +1059,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   };
 
   const handleJumpToLiveSource = () => {
-    if (source === "song") setActiveTab("hymnal");
+    if (source === "song" || hasSongMediaLive) setActiveTab("hymnal");
     else if (source === "bible") setActiveTab("bible");
-    else if (source === "alert") setActiveTab("alerts");
+    else if (source === "alert" || (hasMediaOverlay && !mediaOverlay?.songUuid))
+      setActiveTab("alerts");
   };
 
   const activeRoleLabel = !activeUser
@@ -1134,6 +1207,96 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </TooltipContent>
             </Tooltip>
           </div>
+
+          <div className="h-5 w-px bg-border/80 mx-1.5 shrink-0" />
+
+          {/* System Status Icons (Audio Output + Internet) with Hover Cards */}
+          <div className="inline-flex items-center gap-1 shrink-0">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("header.audioOutputLabel")}
+                  onClick={refreshAudioOutput}
+                  className="h-8 w-8 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] hover:bg-background/95 hover:border-border flex items-center justify-center transition-all shadow-sm shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {renderAudioOutputIcon(audioOutputInfo?.kind)}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start" className="w-64 p-3">
+                <div className="flex items-start gap-2.5">
+                  <span className="h-8 w-8 rounded-lg bg-muted/80 border border-border/60 flex items-center justify-center shrink-0">
+                    {renderAudioOutputIcon(audioOutputInfo?.kind, "h-4 w-4")}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-foreground">
+                        {t("header.audioOutputLabel")}
+                      </span>
+                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9.5px] font-medium text-muted-foreground shrink-0">
+                        {audioOutputKindLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs font-medium text-foreground/90 mt-1 break-words leading-snug">
+                      {audioOutputInfo?.name || t("header.audioOutputUnavailable")}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-1.5">
+                      {t("header.audioOutputClickRefresh")}
+                    </p>
+                  </div>
+                </div>
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  tabIndex={0}
+                  role="status"
+                  aria-label={isOnline ? t("common.online") : t("common.offline")}
+                  className="h-8 w-8 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] flex items-center justify-center transition-all shadow-sm shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {isOnline ? (
+                    <Wifi className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <WifiOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  )}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start" className="w-64 p-3">
+                <div className="flex items-start gap-2.5">
+                  <span
+                    className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                      isOnline
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    {isOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-foreground">
+                        {t("header.networkStatusLabel")}
+                      </span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0 ${
+                          isOnline
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        {isOnline ? t("common.online") : t("common.offline")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
+                      {isOnline ? t("header.networkOnlineDesc") : t("header.networkOfflineDesc")}
+                    </p>
+                  </div>
+                </div>
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
 
         {/* Center: Primary Live Module Tabs (Hymnal, Bible, Alerts) */}
@@ -1147,9 +1310,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               const isLiveOnProjector =
                 projectorOpen &&
                 panicMode === "normal" &&
-                ((item.id === "hymnal" && source === "song") ||
+                ((item.id === "hymnal" && (source === "song" || hasSongMediaLive)) ||
                   (item.id === "bible" && source === "bible") ||
-                  (item.id === "alerts" && source === "alert"));
+                  (item.id === "alerts" &&
+                    (source === "alert" || (hasMediaOverlay && !mediaOverlay?.songUuid))));
               return (
                 <Tooltip key={item.id}>
                   <TooltipTrigger asChild>
@@ -1433,9 +1597,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               const isLiveOnProjector =
                 projectorOpen &&
                 panicMode === "normal" &&
-                ((item.id === "hymnal" && source === "song") ||
+                ((item.id === "hymnal" && (source === "song" || hasSongMediaLive)) ||
                   (item.id === "bible" && source === "bible") ||
-                  (item.id === "alerts" && source === "alert"));
+                  (item.id === "alerts" &&
+                    (source === "alert" || (hasMediaOverlay && !mediaOverlay?.songUuid))));
               return (
                 <Tooltip key={item.id}>
                   <TooltipTrigger asChild>
@@ -1728,10 +1893,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         <footer
           data-tour="live-bar"
           aria-label={t("shell.liveBarAria")}
-          className={`absolute z-30 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center shrink-0 overflow-hidden transition-all duration-300 ${
+          className={`absolute z-30 grid grid-cols-[minmax(120px,1fr)_auto_minmax(max-content,1fr)] items-center shrink-0 overflow-hidden transition-all duration-300 ${
             liveBarDock
-              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-2.5rem),1040px)] h-14 px-3.5 gap-3 rounded-2xl border border-white/25 shadow-2xl"
-              : "inset-x-0 bottom-0 h-16 px-4 gap-4"
+              ? "bottom-3 left-1/2 -translate-x-1/2 w-[min(calc(100%-2.5rem),1140px)] h-14 px-3 gap-2.5 rounded-2xl border border-white/25 shadow-2xl"
+              : "inset-x-0 bottom-0 h-16 px-4 gap-3"
           } ${liveBarGlass ? liveBarStyle.barClass : liveBarStyle.solidBarClass}`}
         >
         {/* Subtle mirror top highlight sheen (only in Glass mode) */}
@@ -1760,9 +1925,9 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           <button
             type="button"
             onClick={handleJumpToLiveSource}
-            disabled={!isLiveActive && !hasMediaOverlay}
+            disabled={!isLiveActive && !hasMediaOverlay && !hasSongMediaLive}
             title={
-              isLiveActive || hasMediaOverlay
+              isLiveActive || hasMediaOverlay || hasSongMediaLive
                 ? t("liveBar.jumpToSource")
                 : t("liveBar.noActiveBroadcast")
             }
@@ -1790,7 +1955,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             ) : (
               <div
                 className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${
-                  (isLiveActive || hasMediaOverlay) && panicMode === "normal"
+                  (isLiveActive || hasMediaOverlay || hasSongMediaLive) && panicMode === "normal"
                     ? "bg-white/20 shadow-inner"
                     : "bg-white/10"
                 }`}
@@ -1801,6 +1966,8 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   ) : (
                     <Film className="h-4.5 w-4.5" />
                   )
+                ) : !isLiveActive && songAudioState?.playing ? (
+                  <Music className="h-4.5 w-4.5" />
                 ) : !isLiveActive ? (
                   <MonitorOff className="h-4.5 w-4.5 opacity-70" />
                 ) : source === "alert" ? (
@@ -1816,7 +1983,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <div className="flex items-center gap-1.5">
                 <span
                   className={`h-2 w-2 rounded-full shrink-0 ${
-                    (isLiveActive || hasMediaOverlay) && panicMode === "normal"
+                    (isLiveActive || hasMediaOverlay || hasSongMediaLive) && panicMode === "normal"
                       ? "bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)] animate-pulse"
                       : panicMode === "blackout" || panicMode === "clear_text"
                         ? "bg-amber-300"
@@ -1826,9 +1993,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 <span className="text-xs font-bold truncate">
                   {hasMediaOverlay
                     ? mediaOverlay?.label || t("shell.mediaVideo")
-                    : !isLiveActive
-                      ? t("liveBar.noActiveBroadcast")
-                      : songTitle || currentSlide?.title || t("header.liveBadge")}
+                    : !isLiveActive && songAudioState?.playing
+                      ? songAudioState.songTitle || songAudioState.filename
+                      : !isLiveActive
+                        ? t("liveBar.noActiveBroadcast")
+                        : songTitle || currentSlide?.title || t("header.liveBadge")}
                 </span>
                 {panicMode !== "normal" && (
                   <span className="rounded-full bg-black/30 border border-white/20 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide shrink-0 text-white">
@@ -1846,6 +2015,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                     {mediaOverlay?.kind === "youtube" ? "YouTube" : t("shell.mediaVideo")} •{" "}
                     {mediaOverlay?.playing ? t("shell.mediaPlaying") : t("shell.mediaPaused")}
                     {mediaOverlay?.muted ? t("shell.mediaMutedSuffix") : ""}
+                  </span>
+                ) : !isLiveActive && songAudioState?.playing ? (
+                  <span>
+                    {songAudioState.filename} • {t("shell.mediaPlaying")}
+                    {songAudioState.muted ? t("shell.mediaMutedSuffix") : ""}
                   </span>
                 ) : !isLiveActive ? (
                   <span>{t("liveBar.selectToProject")}</span>
@@ -1944,7 +2118,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           {(hasMediaOverlay ||
             (isLiveActive && source === "song") ||
-            (activeTab === "hymnal" && Boolean(selectedSongUuid))) && (
+            (!isLiveActive && activeTab === "hymnal" && Boolean(selectedSongUuid))) && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -2010,7 +2184,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </TooltipContent>
           </Tooltip>
 
-          {hasMediaOverlay && mediaOverlay && (
+          {hasMediaOverlay && mediaOverlay && !mediaOverlay.songUuid && (
             <>
               <div className="h-5 w-px bg-current/20 mx-0.5" />
               <Tooltip>
@@ -2131,8 +2305,32 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
         </div>
 
         {/* RIGHT: Compact Song Audio & Video Controls + Live Tools (Lower Third, Stage Message, Countdown) */}
-        <div className="flex items-center justify-end gap-1.5 min-w-0">
-          {songAudioState && (
+        <div className="flex items-center justify-end gap-1 min-w-0 shrink-0">
+          {(() => {
+            const isSongLive = isLiveActive && source === "song";
+            const showSongAudioPill = Boolean(
+              songAudioState &&
+                (isSongLive ||
+                  (!isLiveActive && activeTab === "hymnal") ||
+                  songAudioState.playing ||
+                  songAudioState.currentTime > 0)
+            );
+            const showSongVideoPill = Boolean(
+              songVideoState &&
+                (isSongLive ||
+                  (!isLiveActive && activeTab === "hymnal") ||
+                  songVideoState.active)
+            );
+            const showSongYoutubePill = Boolean(
+              songYoutubeState &&
+                (isSongLive ||
+                  (!isLiveActive && activeTab === "hymnal") ||
+                  songYoutubeState.active)
+            );
+
+            return (
+              <>
+                {showSongAudioPill && songAudioState && (
             <div
               className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 text-white shrink-0 ${
                 liveBarDock ? "p-0.5 pl-1.5" : "p-1 pl-2"
@@ -2179,13 +2377,6 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </TooltipContent>
               </Tooltip>
 
-              {!liveBarDock && (
-                <span className="hidden 2xl:inline text-[10px] font-mono tabular-nums opacity-90 px-0.5 select-none">
-                  {formatMediaTime(songAudioState.currentTime)}
-                  {songAudioState.duration > 0 ? `/${formatMediaTime(songAudioState.duration)}` : ""}
-                </span>
-              )}
-
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -2211,24 +2402,42 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   {songAudioState.muted ? t("shell.unmuteAudio") : t("shell.muteAudio")}
                 </TooltipContent>
               </Tooltip>
+
+              {(songAudioState.playing || songAudioState.currentTime > 0) && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("songMedia.stopAudio")}
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("himnario:song-audio-cmd", { detail: "stop" })
+                        )
+                      }
+                      className={`${
+                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                      } rounded-full flex items-center justify-center bg-rose-500/85 hover:bg-rose-500 text-white shadow-sm transition-colors`}
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("songMedia.stopAudio")}</TooltipContent>
+                </Tooltip>
+              )}
             </div>
           )}
 
-          {songVideoState && (
+          {showSongVideoPill && songVideoState && (
             <div
               className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 text-white shrink-0 ${
                 liveBarDock ? "p-0.5 pl-1.5" : "p-1 pl-2"
               }`}
               title={t("shell.songVideoTitle", {
-                kind: songVideoState.kind === "youtube" ? "YouTube" : t("shell.mediaVideo"),
+                kind: t("shell.mediaVideo"),
                 label: songVideoState.label,
               })}
             >
-              {songVideoState.kind === "youtube" ? (
-                <Youtube className="h-3.5 w-3.5 text-red-400 shrink-0" />
-              ) : (
-                <Film className="h-3.5 w-3.5 opacity-80 shrink-0" />
-              )}
+              <Film className="h-3.5 w-3.5 opacity-80 shrink-0" />
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -2279,38 +2488,181 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               </Tooltip>
 
               {songVideoState.active && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={songVideoState.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new CustomEvent("himnario:song-video-cmd", { detail: "toggle_mute" })
-                        )
-                      }
-                      className={`${
-                        liveBarDock ? "h-7 w-7" : "h-8 w-8"
-                      } rounded-full flex items-center justify-center hover:bg-white/20 transition-colors`}
-                    >
-                      {songVideoState.muted ? (
-                        <VolumeX className="h-3.5 w-3.5 opacity-75" />
-                      ) : (
-                        <Volume2 className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {songVideoState.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
-                  </TooltipContent>
-                </Tooltip>
+                <>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={songVideoState.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent("himnario:song-video-cmd", { detail: "toggle_mute" })
+                          )
+                        }
+                        className={`${
+                          liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                        } rounded-full flex items-center justify-center hover:bg-white/20 transition-colors`}
+                      >
+                        {songVideoState.muted ? (
+                          <VolumeX className="h-3.5 w-3.5 opacity-75" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {songVideoState.muted ? t("shell.unmuteVideo") : t("shell.muteVideo")}
+                    </TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t("songMedia.stopVideo")}
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent("himnario:song-video-cmd", { detail: "stop" })
+                          )
+                        }
+                        className={`${
+                          liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                        } rounded-full flex items-center justify-center bg-rose-500/85 hover:bg-rose-500 text-white shadow-sm transition-colors`}
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("songMedia.stopVideo")}</TooltipContent>
+                  </Tooltip>
+                </>
               )}
             </div>
           )}
 
-          {(songAudioState || songVideoState) && (
+          {showSongYoutubePill && songYoutubeState && (
+            <div
+              className={`inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/15 text-white shrink-0 ${
+                liveBarDock ? "p-0.5 pl-1.5" : "p-1 pl-2"
+              }`}
+              title={t("shell.songVideoTitle", {
+                kind: "YouTube",
+                label: songYoutubeState.label,
+              })}
+            >
+              <Youtube className="h-3.5 w-3.5 text-red-400 shrink-0" />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={
+                      songYoutubeState.playing
+                        ? t("shell.pauseYoutube")
+                        : songYoutubeState.active
+                          ? t("shell.resumeYoutube")
+                          : t("shell.playYoutube")
+                    }
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("himnario:song-youtube-cmd", { detail: "toggle_play" })
+                      )
+                    }
+                    className={`${
+                      liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                    } rounded-full flex items-center justify-center transition-all ${
+                      songYoutubeState.playing
+                        ? "bg-red-500 text-white shadow-sm"
+                        : "bg-white/15 hover:bg-white/25 text-white"
+                    }`}
+                  >
+                    {songYoutubeState.playing ? (
+                      <Pause className="h-3.5 w-3.5 fill-current" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="flex items-center gap-2">
+                  <span>
+                    {t("shell.songVideoTooltip", {
+                      action: songYoutubeState.playing
+                        ? t("shell.pauseYoutube")
+                        : songYoutubeState.active
+                          ? t("shell.resumeYoutube")
+                          : t("shell.playYoutube"),
+                      label: songYoutubeState.label,
+                      output: audioOutputInfo
+                        ? t("shell.audioOutputSuffix", { name: audioOutputInfo.name })
+                        : "",
+                    })}
+                  </span>
+                  {!songVideoState && <ShortcutKbd combo={shortcuts.toggle_song_video} />}
+                </TooltipContent>
+              </Tooltip>
+
+              {songYoutubeState.active && (
+                <>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={
+                          songYoutubeState.muted
+                            ? t("shell.unmuteYoutube")
+                            : t("shell.muteYoutube")
+                        }
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent("himnario:song-youtube-cmd", { detail: "toggle_mute" })
+                          )
+                        }
+                        className={`${
+                          liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                        } rounded-full flex items-center justify-center hover:bg-white/20 transition-colors`}
+                      >
+                        {songYoutubeState.muted ? (
+                          <VolumeX className="h-3.5 w-3.5 opacity-75" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {songYoutubeState.muted
+                        ? t("shell.unmuteYoutube")
+                        : t("shell.muteYoutube")}
+                    </TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t("songMedia.stopYoutube")}
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent("himnario:song-youtube-cmd", { detail: "stop" })
+                          )
+                        }
+                        className={`${
+                          liveBarDock ? "h-7 w-7" : "h-8 w-8"
+                        } rounded-full flex items-center justify-center bg-rose-500/85 hover:bg-rose-500 text-white shadow-sm transition-colors`}
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("songMedia.stopYoutube")}</TooltipContent>
+                  </Tooltip>
+                </>
+              )}
+            </div>
+          )}
+
+          {(showSongAudioPill || showSongVideoPill || showSongYoutubePill) && (
             <div className="h-5 w-px bg-current/20 mx-0.5 shrink-0" />
           )}
+              </>
+            );
+          })()}
 
           {!liveBarDock && monitors.length > 1 && (
             <select

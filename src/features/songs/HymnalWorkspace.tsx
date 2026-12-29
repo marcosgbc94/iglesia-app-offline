@@ -59,7 +59,6 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { formatSongTitle } from "@/lib/utils";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
-import { SlideNeighborsStrip } from "@/features/projector/VisorBottomStrip";
 import { ProjectionStyleControls, StyleTabActions } from "@/features/projector/ProjectionStyleControls";
 import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
 import type { VisorTarget } from "@/lib/visorStyles";
@@ -245,6 +244,14 @@ export const HymnalWorkspace: React.FC = () => {
   const [propertiesSongUuid, setPropertiesSongUuid] = useState<string | null>(null);
   const [youtubeUrlDraft, setYoutubeUrlDraft] = useState("");
   const [savingYoutube, setSavingYoutube] = useState(false);
+
+  // Local audio/video upload modal (with custom display name + replace notice)
+  const [localMediaModalOpen, setLocalMediaModalOpen] = useState(false);
+  const [localMediaPreferredType, setLocalMediaPreferredType] = useState<"audio" | "video" | null>(null);
+  const [localMediaFilePath, setLocalMediaFilePath] = useState<string | null>(null);
+  const [localMediaType, setLocalMediaType] = useState<"audio" | "video" | null>(null);
+  const [localMediaNameDraft, setLocalMediaNameDraft] = useState("");
+  const [savingLocalMedia, setSavingLocalMedia] = useState(false);
 
   // Express single-slide edit modal
   const [expressEditSlide, setExpressEditSlide] = useState<{
@@ -870,6 +877,7 @@ export const HymnalWorkspace: React.FC = () => {
     if (isThisSongLive) return livePayload;
     return {
       ...livePayload,
+      mediaOverlay: null,
       source: "song" as const,
       panicMode: "normal" as const,
       slideIndex: 0,
@@ -1104,61 +1112,77 @@ export const HymnalWorkspace: React.FC = () => {
     }
   };
 
-  const handleAttachMedia = async () => {
+  const handleAttachMedia = (preferredType?: "audio" | "video") => {
     if (!activeSong) return;
-    const hasLocalAudio = activeSong.localMedia.some((m) => m.mediaType === "audio");
-    const hasLocalVideo = activeSong.localMedia.some((m) => m.mediaType === "video");
+    setLocalMediaPreferredType(preferredType ?? null);
+    setLocalMediaFilePath(null);
+    setLocalMediaType(null);
+    setLocalMediaNameDraft("");
+    setLocalMediaModalOpen(true);
+  };
 
-    if (hasLocalAudio && hasLocalVideo) {
-      showErrorDialog(t("hymnalExtra.attachMediaError"), t("hymnalExtra.mediaLimitBothDesc"));
-      return;
-    }
-
+  const handlePickLocalMediaFile = async () => {
+    const audioFilter = {
+      name: t("hymnalExtra.mediaFilterAudio"),
+      extensions: ["mp3", "aac", "m4a", "wav", "ogg"],
+    };
+    const videoFilter = {
+      name: t("hymnalExtra.mediaFilterVideo"),
+      extensions: ["mp4", "webm", "mov"],
+    };
+    const allFilter = {
+      name: t("hymnalExtra.mediaFilterAll"),
+      extensions: ["mp3", "aac", "m4a", "wav", "ogg", "mp4", "webm", "mov"],
+    };
     const filters =
-      hasLocalAudio
-        ? [{ name: t("hymnalExtra.mediaFilterVideo"), extensions: ["mp4", "webm", "mov"] }]
-        : hasLocalVideo
-          ? [{ name: t("hymnalExtra.mediaFilterAudio"), extensions: ["mp3", "aac", "m4a", "wav", "ogg"] }]
-          : [
-              {
-                name: t("hymnalExtra.mediaFilterAll"),
-                extensions: ["mp3", "aac", "m4a", "wav", "ogg", "mp4", "webm", "mov"],
-              },
-              { name: t("hymnalExtra.mediaFilterAudio"), extensions: ["mp3", "aac", "m4a", "wav", "ogg"] },
-              { name: t("hymnalExtra.mediaFilterVideo"), extensions: ["mp4", "webm", "mov"] },
-            ];
-
+      localMediaPreferredType === "audio"
+        ? [audioFilter, allFilter, videoFilter]
+        : localMediaPreferredType === "video"
+          ? [videoFilter, allFilter, audioFilter]
+          : [allFilter, audioFilter, videoFilter];
     const selected = await openFileDialog({
       multiple: false,
       filters,
     });
     if (typeof selected === "string") {
       const ext = selected.split(".").pop()?.toLowerCase() ?? "";
-      const mediaType: "audio" | "video" = ["mp4", "webm", "mov"].includes(ext)
+      const detectedType: "audio" | "video" = ["mp4", "webm", "mov"].includes(ext)
         ? "video"
         : "audio";
-      if (mediaType === "audio" && hasLocalAudio) {
-        showErrorDialog(t("hymnalExtra.attachMediaError"), t("hymnalExtra.mediaLimitAudioDesc"));
-        return;
-      }
-      if (mediaType === "video" && hasLocalVideo) {
-        showErrorDialog(t("hymnalExtra.attachMediaError"), t("hymnalExtra.mediaLimitVideoDesc"));
-        return;
-      }
-      try {
-        await api.attachSongMedia(activeSong.uuid, mediaType, selected, false);
-        const updated = await api.getSong(activeSong.uuid);
-        setActiveSong(updated);
-        void refreshSongs();
-        notifySuccess(
-          mediaType === "audio"
-            ? t("hymnalExtra.audioAttachedTitle")
-            : t("hymnalExtra.videoAttachedTitle"),
-          t("hymnalExtra.mediaAttachedDesc")
-        );
-      } catch (err) {
-        showErrorDialog(t("hymnalExtra.attachMediaError"), err);
-      }
+      const baseName = selected.split(/[\\/]/).pop() ?? "";
+      const suggestedName = baseName.replace(/\.[^.]+$/, "");
+      setLocalMediaFilePath(selected);
+      setLocalMediaType(detectedType);
+      setLocalMediaNameDraft((prev) => (prev.trim() ? prev : suggestedName));
+    }
+  };
+
+  const handleConfirmAttachLocalMedia = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSong || !localMediaFilePath || !localMediaType) return;
+    setSavingLocalMedia(true);
+    try {
+      await api.attachSongMedia(
+        activeSong.uuid,
+        localMediaType,
+        localMediaFilePath,
+        localMediaNameDraft.trim() || null,
+        false
+      );
+      const updated = await api.getSong(activeSong.uuid);
+      setActiveSong(updated);
+      void refreshSongs();
+      setLocalMediaModalOpen(false);
+      notifySuccess(
+        localMediaType === "audio"
+          ? t("hymnalExtra.audioAttachedTitle")
+          : t("hymnalExtra.videoAttachedTitle"),
+        t("hymnalExtra.mediaAttachedDesc")
+      );
+    } catch (err) {
+      showErrorDialog(t("hymnalExtra.attachMediaError"), err);
+    } finally {
+      setSavingLocalMedia(false);
     }
   };
 
@@ -2571,11 +2595,7 @@ export const HymnalWorkspace: React.FC = () => {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem
-                          disabled={
-                            activeSong.localMedia.some((m) => m.mediaType === "audio") &&
-                            activeSong.localMedia.some((m) => m.mediaType === "video")
-                          }
-                          onClick={() => void handleAttachMedia()}
+                          onClick={() => handleAttachMedia()}
                         >
                           <Upload className="h-3.5 w-3.5 mr-2" />
                           {t("hymnalExtra.uploadLocalMedia")}
@@ -2723,11 +2743,7 @@ export const HymnalWorkspace: React.FC = () => {
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          disabled={
-                            activeSong.localMedia.some((m) => m.mediaType === "audio") &&
-                            activeSong.localMedia.some((m) => m.mediaType === "video")
-                          }
-                          onSelect={() => void handleAttachMedia()}
+                          onSelect={() => handleAttachMedia()}
                         >
                           <Upload className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>{t("hymnalExtra.uploadLocalMedia")}</span>
@@ -2827,7 +2843,7 @@ export const HymnalWorkspace: React.FC = () => {
           </CardHeader>
 
           {/* 2-Column Split Body: Left Local Visor + Right Slides/Styles Tabs */}
-          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)]">
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] gap-2.5">
             {/* LEFT PANE: Clean Local Live Projection Preview + Slide Neighbors + Media Bar */}
             <div className="min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden text-xs">
               <LocalVisorStage
@@ -2880,43 +2896,22 @@ export const HymnalWorkspace: React.FC = () => {
                 onToggleRecordTimings={() => void handleToggleRecordTimings()}
               />
 
-              {(() => {
-                const currentIdx = isThisSongLive ? liveIndex : 0;
-                const prevSlideItem =
-                  songSlides.length > 0 && currentIdx > 0 ? songSlides[currentIdx - 1] : null;
-                const nextSlideItem =
-                  songSlides.length > 0 && currentIdx + 1 < songSlides.length
-                    ? songSlides[currentIdx + 1]
-                    : null;
-                const hasSongMedia =
-                  activeSong.localMedia.length > 0 || Boolean(activeSong.videoUrl?.trim());
-                return (
-                  <SlideNeighborsStrip
-                    prev={
-                      prevSlideItem
-                        ? { badge: prevSlideItem.section || null, text: prevSlideItem.text }
-                        : null
-                    }
-                    next={
-                      nextSlideItem
-                        ? { badge: nextSlideItem.section || null, text: nextSlideItem.text }
-                        : null
-                    }
-                    onPrev={() => handleProjectSlide(Math.max(0, currentIdx - 1))}
-                    onNext={() =>
-                      handleProjectSlide(Math.min(songSlides.length - 1, currentIdx + 1))
-                    }
-                    compact={hasSongMedia}
-                  />
-                );
-              })()}
-
               <SongMediaBar
                 song={activeSong}
                 canEdit={canEdit}
                 onSongUpdated={(updated) => {
                   setActiveSong(updated);
                   void refreshSongs();
+                }}
+                onRequestAttachLocalMedia={(preferredType) => handleAttachMedia(preferredType)}
+                onRequestLinkYoutube={() => {
+                  setYoutubeUrlDraft(activeSong.videoUrl?.trim() ?? "");
+                  setYoutubeModalOpen(true);
+                }}
+                onMediaStartLive={() => {
+                  if (!isThisSongLive && songSlides.length > 0) {
+                    handleProjectSlide(0);
+                  }
                 }}
               />
             </div>
@@ -3551,6 +3546,141 @@ export const HymnalWorkspace: React.FC = () => {
       </Sheet>
 
       {/* YouTube / Web Video URL Modal */}
+      <Dialog
+        open={localMediaModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !savingLocalMedia) setLocalMediaModalOpen(false);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-4 w-4 text-primary" />
+              {t("hymnalExtra.localMediaModalTitle")}
+            </DialogTitle>
+            <DialogDescription>
+              {t("hymnalExtra.localMediaModalDesc")}
+            </DialogDescription>
+          </DialogHeader>
+
+          {(() => {
+            const existingSameType =
+              activeSong && localMediaType
+                ? activeSong.localMedia.find((m) => m.mediaType === localMediaType) ?? null
+                : null;
+            const selectedFilename = localMediaFilePath
+              ? localMediaFilePath.split(/[\\/]/).pop() ?? localMediaFilePath
+              : null;
+
+            return (
+              <form onSubmit={(e) => void handleConfirmAttachLocalMedia(e)} className="space-y-4">
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/[0.08] p-3 flex items-start gap-2.5 text-xs">
+                  <Info className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1 min-w-0">
+                    <div className="font-semibold text-amber-800 dark:text-amber-200">
+                      {t("hymnalExtra.localMediaReplaceNoticeTitle")}
+                    </div>
+                    <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 leading-relaxed">
+                      {t("hymnalExtra.localMediaReplaceNoticeDesc")}
+                    </p>
+                    {existingSameType && (
+                      <p className="text-[11px] font-medium text-amber-900 dark:text-amber-100 pt-0.5 truncate">
+                        {localMediaType === "audio"
+                          ? t("hymnalExtra.localMediaWillReplaceAudio", {
+                              name:
+                                existingSameType.displayName?.trim() ||
+                                existingSameType.originalFilename,
+                            })
+                          : t("hymnalExtra.localMediaWillReplaceVideo", {
+                              name:
+                                existingSameType.displayName?.trim() ||
+                                existingSameType.originalFilename,
+                            })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium block">
+                    {t("hymnalExtra.localMediaFileLabel")}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => void handlePickLocalMediaFile()}
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {selectedFilename
+                        ? t("hymnalExtra.localMediaChangeFile")
+                        : t("hymnalExtra.localMediaChooseFile")}
+                    </Button>
+                    <div className="min-w-0 flex-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {localMediaType && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2 py-0.5 text-[10px] font-semibold shrink-0">
+                          {localMediaType === "audio" ? (
+                            <Music className="h-2.5 w-2.5" />
+                          ) : (
+                            <Film className="h-2.5 w-2.5" />
+                          )}
+                          {localMediaType === "audio"
+                            ? t("hymnalExtra.localMediaTypeAudio")
+                            : t("hymnalExtra.localMediaTypeVideo")}
+                        </span>
+                      )}
+                      <span className="truncate">
+                        {selectedFilename || t("hymnalExtra.localMediaNoFileSelected")}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium block">
+                    {t("hymnalExtra.localMediaNameLabel")}
+                  </label>
+                  <Input
+                    type="text"
+                    maxLength={120}
+                    value={localMediaNameDraft}
+                    onChange={(e) => setLocalMediaNameDraft(e.target.value)}
+                    placeholder={t("hymnalExtra.localMediaNamePlaceholder")}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("hymnalExtra.localMediaNameHint")}
+                  </p>
+                </div>
+
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingLocalMedia}
+                    onClick={() => setLocalMediaModalOpen(false)}
+                  >
+                    {t("common.cancel")}
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={savingLocalMedia || !localMediaFilePath || !localMediaType}
+                  >
+                    <Save className="h-4 w-4" />
+                    {savingLocalMedia
+                      ? t("common.saving")
+                      : existingSameType
+                        ? t("hymnalExtra.localMediaReplaceBtn")
+                        : t("hymnalExtra.localMediaSaveBtn")}
+                  </Button>
+                </DialogFooter>
+              </form>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={youtubeModalOpen} onOpenChange={setYoutubeModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>

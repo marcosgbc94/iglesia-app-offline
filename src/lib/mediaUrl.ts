@@ -44,6 +44,15 @@ export function buildYoutubeEmbedUrl(rawUrl: string, muted: boolean, autoplay = 
   return rawUrl.trim().startsWith("http") ? rawUrl.trim() : `https://${rawUrl.trim()}`;
 }
 
+/**
+ * Builds a public 16:9 thumbnail URL for a YouTube video (requires internet).
+ */
+export function buildYoutubeThumbnailUrl(rawUrl: string): string | null {
+  const id = extractYoutubeVideoId(rawUrl);
+  if (!id) return null;
+  return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+}
+
 export function formatMediaTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
   const total = Math.floor(seconds);

@@ -23,6 +23,8 @@ pub struct SongLocalMedia {
     pub id: i64,
     pub song_uuid: String,
     pub media_type: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
     pub relative_path: String,
     pub original_filename: String,
     pub size_bytes: i64,

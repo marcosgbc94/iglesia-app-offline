@@ -836,11 +836,12 @@ export const BibleWorkspace: React.FC = () => {
   const isThisReadingLive = isThisChapterLive;
 
   const biblePreviewPayload = useMemo(() => {
-    if (isThisChapterLive) return livePayload;
+    if (isThisChapterLive) return { ...livePayload, mediaOverlay: null };
     if (activeChapterSlideIdx >= 0 && chapterSlides[activeChapterSlideIdx]) {
       const entry = chapterEntries[activeChapterSlideIdx];
       return {
         ...livePayload,
+        mediaOverlay: null,
         source: "bible" as const,
         panicMode: "normal" as const,
         slideIndex: activeChapterSlideIdx,
@@ -853,6 +854,7 @@ export const BibleWorkspace: React.FC = () => {
     }
     return {
       ...livePayload,
+      mediaOverlay: null,
       source: "bible" as const,
       panicMode: "normal" as const,
       slideIndex: 0,

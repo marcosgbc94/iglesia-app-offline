@@ -242,6 +242,8 @@ pub fn run() {
             commands::open_media_library_folder,
             commands::resolve_song_media_path,
             commands::set_song_video_url,
+            commands::fetch_youtube_title,
+            commands::get_or_cache_youtube_thumbnail,
             commands::get_default_audio_output,
             commands::list_bibles,
             commands::list_bible_books,

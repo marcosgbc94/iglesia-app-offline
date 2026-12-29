@@ -467,8 +467,8 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 )
                 ELSE 1
             END AS total_versiones,
-            EXISTS(SELECT 1 FROM cancion_medios_locales cml WHERE cml.cancion_uuid = c.uuid AND cml.tipo_medio = 'audio') AS tiene_audio,
-            EXISTS(SELECT 1 FROM cancion_medios_locales cml WHERE cml.cancion_uuid = c.uuid AND cml.tipo_medio = 'video') AS tiene_video,
+            EXISTS(SELECT 1 FROM cancion_medios_locales cml WHERE cml.cancion_uuid = c.uuid AND cml.tipo_medio = 'audio' AND cml.activo = 1 AND cml.vigencia = 1) AS tiene_audio,
+            EXISTS(SELECT 1 FROM cancion_medios_locales cml WHERE cml.cancion_uuid = c.uuid AND cml.tipo_medio = 'video' AND cml.activo = 1 AND cml.vigencia = 1) AS tiene_video,
             (c.video_url IS NOT NULL AND TRIM(c.video_url) != '') AS tiene_youtube
         FROM canciones c
         LEFT JOIN tipos_cancion tc ON tc.uuid = c.tipo_cancion_uuid
@@ -903,7 +903,7 @@ fn get_song_slides(conn: &Connection, song_uuid: &str) -> AppResult<Vec<SongSlid
 
 fn get_song_local_media(conn: &Connection, song_uuid: &str) -> AppResult<Vec<SongLocalMedia>> {
     let mut stmt = conn.prepare(
-        "SELECT id, cancion_uuid, tipo_medio, ruta_relativa, nombre_archivo_original, tamano_bytes, sincronizar_nube, actualizado_en FROM cancion_medios_locales WHERE cancion_uuid = ?1",
+        "SELECT id, cancion_uuid, tipo_medio, nombre, ruta_relativa, nombre_archivo_original, tamano_bytes, sincronizar_nube, actualizado_en FROM cancion_medios_locales WHERE cancion_uuid = ?1 AND activo = 1 AND vigencia = 1",
     )?;
     let list = stmt
         .query_map(params![song_uuid], |row| {
@@ -911,11 +911,12 @@ fn get_song_local_media(conn: &Connection, song_uuid: &str) -> AppResult<Vec<Son
                 id: row.get(0)?,
                 song_uuid: row.get(1)?,
                 media_type: row.get(2)?,
-                relative_path: row.get(3)?,
-                original_filename: row.get(4)?,
-                size_bytes: row.get(5)?,
-                sync_to_cloud: row.get::<_, i64>(6)? != 0,
-                updated_at: row.get(7)?,
+                display_name: row.get(3)?,
+                relative_path: row.get(4)?,
+                original_filename: row.get(5)?,
+                size_bytes: row.get(6)?,
+                sync_to_cloud: row.get::<_, i64>(7)? != 0,
+                updated_at: row.get(8)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
