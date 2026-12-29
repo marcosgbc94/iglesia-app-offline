@@ -466,7 +466,10 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                     WHERE cv.grupo_version_uuid = c.grupo_version_uuid AND cv.vigencia = 1
                 )
                 ELSE 1
-            END AS total_versiones
+            END AS total_versiones,
+            EXISTS(SELECT 1 FROM cancion_medios_locales cml WHERE cml.cancion_uuid = c.uuid AND cml.tipo_medio = 'audio') AS tiene_audio,
+            EXISTS(SELECT 1 FROM cancion_medios_locales cml WHERE cml.cancion_uuid = c.uuid AND cml.tipo_medio = 'video') AS tiene_video,
+            (c.video_url IS NOT NULL AND TRIM(c.video_url) != '') AS tiene_youtube
         FROM canciones c
         LEFT JOIN tipos_cancion tc ON tc.uuid = c.tipo_cancion_uuid
         LEFT JOIN generos_musicales gm ON gm.uuid = c.genero_musical_uuid
@@ -475,7 +478,7 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
         "#,
     );
 
-    if fts_query.is_some() || normalized_query.is_some() {
+    if raw_query.is_some() {
         sql.push_str(" LEFT JOIN canciones_fts fts ON fts.cancion_uuid = c.uuid ");
     }
 
@@ -526,32 +529,117 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
             bind_values.len()
         ));
     }
-    if let Some(ref fts) = fts_query {
-        bind_values.push(fts.clone().into());
-        let fts_idx = bind_values.len();
+    if let Some(raw_q) = raw_query {
+        let search_field = filter
+            .search_field
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("general");
 
         let norm_like = format!("%{}%", normalized_query.as_deref().unwrap_or_default());
         bind_values.push(norm_like.into());
         let norm_like_idx = bind_values.len();
 
-        let raw_like = format!("%{}%", raw_query.unwrap_or_default().to_lowercase());
+        let raw_like = format!("%{}%", raw_q.to_lowercase());
         bind_values.push(raw_like.into());
         let raw_like_idx = bind_values.len();
 
-        sql.push_str(&format!(
-            " AND ( \
-                c.uuid IN (SELECT cancion_uuid FROM canciones_fts WHERE canciones_fts MATCH ?{fts_idx}) \
-                OR COALESCE(fts.titulo, '') LIKE ?{norm_like_idx} \
-                OR COALESCE(fts.autores, '') LIKE ?{norm_like_idx} \
-                OR COALESCE(fts.numero, '') LIKE ?{norm_like_idx} \
-                OR COALESCE(fts.letra_normalizada, '') LIKE ?{norm_like_idx} \
-                OR EXISTS ( \
-                    SELECT 1 FROM cancion_diapositivas d \
-                    WHERE d.cancion_uuid = c.uuid \
-                      AND (lower(d.texto) LIKE ?{raw_like_idx} OR lower(COALESCE(d.texto_acordes, '')) LIKE ?{raw_like_idx}) \
-                ) \
-            ) "
-        ));
+        match search_field {
+            "title" => {
+                sql.push_str(&format!(
+                    " AND ( \
+                        COALESCE(fts.titulo, '') LIKE ?{norm_like_idx} \
+                        OR lower(c.titulo) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(c.titulo_alternativo, '')) LIKE ?{raw_like_idx} \
+                    ) "
+                ));
+            }
+            "content" => {
+                sql.push_str(&format!(
+                    " AND ( \
+                        COALESCE(fts.letra_normalizada, '') LIKE ?{norm_like_idx} \
+                        OR EXISTS ( \
+                            SELECT 1 FROM cancion_diapositivas d \
+                            WHERE d.cancion_uuid = c.uuid \
+                              AND (lower(d.texto) LIKE ?{raw_like_idx} OR lower(COALESCE(d.texto_acordes, '')) LIKE ?{raw_like_idx}) \
+                        ) \
+                    ) "
+                ));
+            }
+            "type" => {
+                sql.push_str(&format!(
+                    " AND ( \
+                        lower(COALESCE(tc.nombre, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(gm.nombre, '')) LIKE ?{raw_like_idx} \
+                    ) "
+                ));
+            }
+            "author" => {
+                sql.push_str(&format!(
+                    " AND ( \
+                        COALESCE(fts.autores, '') LIKE ?{norm_like_idx} \
+                        OR EXISTS ( \
+                            SELECT 1 FROM autores a \
+                            INNER JOIN cancion_autores ca ON ca.autor_uuid = a.uuid \
+                            WHERE ca.cancion_uuid = c.uuid AND lower(a.nombre) LIKE ?{raw_like_idx} \
+                        ) \
+                    ) "
+                ));
+            }
+            "reference" => {
+                sql.push_str(&format!(
+                    " AND ( \
+                        COALESCE(fts.numero, '') LIKE ?{norm_like_idx} \
+                        OR lower(COALESCE(c.codigo, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(c.numero, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(c.pagina, '')) LIKE ?{raw_like_idx} \
+                        OR EXISTS ( \
+                            SELECT 1 FROM cancion_fuentes cf \
+                            WHERE cf.cancion_uuid = c.uuid \
+                              AND (lower(cf.texto_busqueda) LIKE ?{raw_like_idx} OR lower(cf.subtitulo_visible) LIKE ?{raw_like_idx}) \
+                        ) \
+                    ) "
+                ));
+            }
+            "tag" => {
+                sql.push_str(&format!(
+                    " AND EXISTS ( \
+                        SELECT 1 FROM cancion_etiquetas ce \
+                        INNER JOIN etiquetas e ON e.uuid = ce.etiqueta_uuid \
+                        WHERE ce.cancion_uuid = c.uuid AND lower(e.nombre) LIKE ?{raw_like_idx} \
+                    ) "
+                ));
+            }
+            _ => {
+                // "general" (default): matches title, authors, references, type/genre, and tags — excludes slide lyrics content
+                sql.push_str(&format!(
+                    " AND ( \
+                        COALESCE(fts.titulo, '') LIKE ?{norm_like_idx} \
+                        OR lower(c.titulo) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(c.titulo_alternativo, '')) LIKE ?{raw_like_idx} \
+                        OR COALESCE(fts.autores, '') LIKE ?{norm_like_idx} \
+                        OR COALESCE(fts.numero, '') LIKE ?{norm_like_idx} \
+                        OR lower(COALESCE(c.codigo, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(c.numero, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(c.pagina, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(tc.nombre, '')) LIKE ?{raw_like_idx} \
+                        OR lower(COALESCE(gm.nombre, '')) LIKE ?{raw_like_idx} \
+                        OR EXISTS ( \
+                            SELECT 1 FROM cancion_etiquetas ce \
+                            INNER JOIN etiquetas e ON e.uuid = ce.etiqueta_uuid \
+                            WHERE ce.cancion_uuid = c.uuid AND lower(e.nombre) LIKE ?{raw_like_idx} \
+                        ) \
+                        OR EXISTS ( \
+                            SELECT 1 FROM cancion_fuentes cf \
+                            WHERE cf.cancion_uuid = c.uuid \
+                              AND (lower(cf.texto_busqueda) LIKE ?{raw_like_idx} OR lower(cf.subtitulo_visible) LIKE ?{raw_like_idx}) \
+                        ) \
+                    ) "
+                ));
+            }
+        }
+        let _ = fts_query;
     }
 
     sql.push_str(" ORDER BY c.titulo COLLATE NOCASE ASC LIMIT 500 ");
@@ -591,6 +679,9 @@ pub fn search_songs(conn: &Connection, actor: &User, filter: SongFilter) -> AppR
                 version_label: row.get(27)?,
                 version_group_uuid: row.get(28)?,
                 version_count: row.get(29)?,
+                has_audio: row.get::<_, i64>(30)? != 0,
+                has_video: row.get::<_, i64>(31)? != 0,
+                has_youtube: row.get::<_, i64>(32)? != 0,
                 tags: Vec::new(),
             })
         })?
@@ -1159,10 +1250,7 @@ pub fn hard_delete_song_for_license(
     }
 
     for rel in media_paths {
-        let full = media_dir.join(&rel);
-        if full.exists() {
-            let _ = std::fs::remove_file(&full);
-        }
+        crate::media::cleanup_unreferenced_media_file(conn, media_dir, &rel);
     }
 
     let detail = format!("Eliminación definitiva por licencia. Motivo: {clean_reason}");

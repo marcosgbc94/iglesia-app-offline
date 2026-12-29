@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BookMarked,
   BookOpen,
   Eye,
   Globe,
+  GripVertical,
   Hash,
   History,
   Link2,
@@ -22,6 +25,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardHeader } from "@/components/ui/card";
 import {
@@ -34,7 +44,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableSkeleton, useDelayedLoading } from "@/components/ui/skeleton";
-import { TablePagination } from "@/components/ui/table-pagination";
+import { TablePagination, useAutoPageSize } from "@/components/ui/table-pagination";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
@@ -60,20 +70,13 @@ export const SourcesWorkspace: React.FC = () => {
   const [query, setQuery] = useState("");
   const [showTrash, setShowTrash] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
-
-  useEffect(() => {
-    void api
-      .listSystemParameters()
-      .then((params) => {
-        const p = params.find((x) => x.key === "paginacion_catalogos");
-        const val = Number(p?.value);
-        if (Number.isFinite(val) && val >= 5 && val <= 100) {
-          setPageSize(Math.round(val));
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const sourcesTableBodyRef = useRef<HTMLDivElement | null>(null);
+  const {
+    pageSize,
+    autoPageSize,
+    isAutoPageSize,
+    setManualPageSize,
+  } = useAutoPageSize(sourcesTableBodyRef, { rowHeight: 58, minRows: 5, fallback: 10 });
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -84,6 +87,9 @@ export const SourcesWorkspace: React.FC = () => {
   const [baseUrl, setBaseUrl] = useState("");
   const [active, setActive] = useState(true);
   const [fields, setFields] = useState<EditableField[]>([]);
+  const fieldListRef = useRef<HTMLDivElement | null>(null);
+  const [draggingFieldIdx, setDraggingFieldIdx] = useState<number | null>(null);
+  const [dropSlotIdx, setDropSlotIdx] = useState<number | null>(null);
 
   const loadSources = async () => {
     setLoading(true);
@@ -132,6 +138,7 @@ export const SourcesWorkspace: React.FC = () => {
         tempId: crypto.randomUUID(),
         uuid: null,
         name: t("sources.defaultFieldName"),
+        abbreviation: "",
         dataType: "number",
         sortOrder: 1,
         searchable: true,
@@ -152,6 +159,7 @@ export const SourcesWorkspace: React.FC = () => {
         tempId: f.uuid || crypto.randomUUID(),
         uuid: f.uuid,
         name: f.name,
+        abbreviation: f.abbreviation ?? "",
         dataType: f.dataType,
         sortOrder: f.sortOrder || idx + 1,
         searchable: f.searchable,
@@ -168,6 +176,7 @@ export const SourcesWorkspace: React.FC = () => {
         tempId: crypto.randomUUID(),
         uuid: null,
         name: "",
+        abbreviation: "",
         dataType: kind === "virtual" ? "url" : "text",
         sortOrder: prev.length + 1,
         searchable: true,
@@ -184,6 +193,64 @@ export const SourcesWorkspace: React.FC = () => {
     setFields((prev) => prev.filter((f) => f.tempId !== tempId));
   };
 
+  const moveField = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
+    setFields((prev) => {
+      if (toIndex < 0 || toIndex >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next.map((f, idx) => ({ ...f, sortOrder: idx + 1 }));
+    });
+  };
+
+  const handleFieldDragStart = (fromIndex: number, e: React.PointerEvent) => {
+    if (fields.length <= 1) return;
+    e.preventDefault();
+    setDraggingFieldIdx(fromIndex);
+    setDropSlotIdx(fromIndex);
+
+    let latestSlot = fromIndex;
+
+    const computeSlot = (clientY: number) => {
+      const container = fieldListRef.current;
+      if (!container) return fromIndex;
+      const rows = Array.from(
+        container.querySelectorAll<HTMLElement>("[data-source-field-row]")
+      );
+      let slot = rows.length;
+      for (let i = 0; i < rows.length; i++) {
+        const rect = rows[i].getBoundingClientRect();
+        if (clientY < rect.top + rect.height / 2) {
+          slot = i;
+          break;
+        }
+      }
+      return slot;
+    };
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      latestSlot = computeSlot(moveEvt.clientY);
+      setDropSlotIdx(latestSlot);
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      const targetIdx = latestSlot > fromIndex ? latestSlot - 1 : latestSlot;
+      if (targetIdx !== fromIndex) {
+        moveField(fromIndex, targetIdx);
+      }
+      setDraggingFieldIdx(null);
+      setDropSlotIdx(null);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+  };
+
   const handleToggleActive = async (src: SongSource, nextActive: boolean) => {
     try {
       await api.saveSongSource({
@@ -195,6 +262,7 @@ export const SourcesWorkspace: React.FC = () => {
         fields: src.fields.map((f, idx) => ({
           uuid: f.uuid,
           name: f.name,
+          abbreviation: f.abbreviation ?? null,
           dataType: f.dataType,
           sortOrder: f.sortOrder || idx + 1,
           searchable: f.searchable,
@@ -224,6 +292,7 @@ export const SourcesWorkspace: React.FC = () => {
       .map((f, idx) => ({
         uuid: f.uuid ?? null,
         name: f.name.trim(),
+        abbreviation: f.abbreviation?.trim() || null,
         dataType: f.dataType,
         sortOrder: idx + 1,
         searchable: f.searchable,
@@ -373,7 +442,7 @@ export const SourcesWorkspace: React.FC = () => {
             </div>
 
             {/* Table Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
+            <div ref={sourcesTableBodyRef} className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
           {loading ? (
             showLoading ? (
               <div className="p-3">
@@ -615,9 +684,12 @@ export const SourcesWorkspace: React.FC = () => {
                 totalItems={filteredSources.length}
                 page={page}
                 pageSize={pageSize}
+                autoPageSize={autoPageSize}
+                isAutoPageSize={isAutoPageSize}
+                onResetAutoPageSize={() => setManualPageSize(null)}
                 onPageChange={setPage}
                 onPageSizeChange={(nextSize) => {
-                  setPageSize(nextSize);
+                  setManualPageSize(nextSize);
                   setPage(1);
                 }}
               />
@@ -723,68 +795,151 @@ export const SourcesWorkspace: React.FC = () => {
                   {t("sources.emptyFieldsHint")}
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {fields.map((field, index) => (
-                    <div
-                      key={field.tempId}
-                      className="rounded-lg border border-border/70 bg-card p-3 space-y-2.5"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_130px_auto] gap-2 items-center">
-                        <Input
-                          value={field.name}
-                          onChange={(e) => updateField(field.tempId, { name: e.target.value })}
-                          placeholder={t("sources.fieldNamePlaceholder", { index: index + 1 })}
-                        />
-                        <select
-                          className="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs"
-                          value={field.dataType}
-                          onChange={(e) =>
-                            updateField(field.tempId, {
-                              dataType: e.target.value as "text" | "number" | "url",
-                            })
-                          }
+                <div ref={fieldListRef} className="space-y-2 select-none">
+                  {fields.map((field, index) => {
+                    const showDropLineBefore =
+                      draggingFieldIdx !== null &&
+                      dropSlotIdx === index &&
+                      dropSlotIdx !== draggingFieldIdx &&
+                      dropSlotIdx !== draggingFieldIdx + 1;
+                    return (
+                      <React.Fragment key={field.tempId}>
+                        {showDropLineBefore && (
+                          <div className="relative h-0.5 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)/0.85)] my-1.5">
+                            <span className="absolute -left-0.5 -top-[3px] h-2 w-2 rounded-full bg-primary" />
+                            <span className="absolute -right-0.5 -top-[3px] h-2 w-2 rounded-full bg-primary" />
+                          </div>
+                        )}
+                        <div
+                          data-source-field-row="true"
+                          className={`rounded-lg border bg-card p-3 space-y-2.5 transition-all ${
+                            draggingFieldIdx === index
+                              ? "border-primary/60 opacity-55 scale-[0.99] shadow-md"
+                              : "border-border/70"
+                          }`}
                         >
-                          <option value="text">{t("sources.dataTypeText")}</option>
-                          <option value="number">{t("sources.dataTypeNumber")}</option>
-                          <option value="url">{t("sources.dataTypeUrl")}</option>
-                        </select>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8 text-destructive hover:text-destructive"
-                          onClick={() => removeField(field.tempId)}
-                          title={t("sources.removeFieldTitle")}
-                          aria-label={t("sources.removeFieldTitle")}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_88px_115px_auto] gap-2 items-center">
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              {fields.length > 1 && (
+                                <button
+                                  type="button"
+                                  onPointerDown={(e) => handleFieldDragStart(index, e)}
+                                  className="cursor-grab active:cursor-grabbing text-muted-foreground/80 hover:text-foreground p-1 rounded-md hover:bg-accent/60 touch-none"
+                                  aria-label="⋮⋮"
+                                >
+                                  <GripVertical className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                disabled={index === 0}
+                                onClick={() => moveField(index, index - 1)}
+                                aria-label="↑"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                disabled={index === fields.length - 1}
+                                onClick={() => moveField(index, index + 1)}
+                                aria-label="↓"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                            <Input
+                              value={field.name}
+                              onChange={(e) => updateField(field.tempId, { name: e.target.value })}
+                              placeholder={t("sources.fieldNamePlaceholder", { index: index + 1 })}
+                            />
+                            <Input
+                              value={field.abbreviation ?? ""}
+                              onChange={(e) =>
+                                updateField(field.tempId, { abbreviation: e.target.value })
+                              }
+                              title={t("sources.fieldAbbrevTooltip")}
+                              placeholder={
+                                field.name.trim().length > 3
+                                  ? `${field.name.trim().slice(0, 3)}.`
+                                  : field.name.trim() || t("sources.fieldAbbrevPlaceholder")
+                              }
+                            />
+                            <Select
+                              value={field.dataType}
+                              onValueChange={(val) =>
+                                updateField(field.tempId, {
+                                  dataType: val as "text" | "number" | "url",
+                                })
+                              }
+                            >
+                              <SelectTrigger className="h-8 w-full text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="text" className="text-xs">
+                                  {t("sources.dataTypeText")}
+                                </SelectItem>
+                                <SelectItem value="number" className="text-xs">
+                                  {t("sources.dataTypeNumber")}
+                                </SelectItem>
+                                <SelectItem value="url" className="text-xs">
+                                  {t("sources.dataTypeUrl")}
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => removeField(field.tempId)}
+                              title={t("sources.removeFieldTitle")}
+                              aria-label={t("sources.removeFieldTitle")}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
 
-                      <div className="flex flex-wrap items-center gap-5 pt-0.5">
-                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                          <Switch
-                            checked={field.searchable}
-                            onCheckedChange={(v) => updateField(field.tempId, { searchable: v })}
-                          />
-                          <span className="flex items-center gap-1 text-muted-foreground">
-                            <Search className="h-3 w-3 text-primary" />
-                            {t("sources.fieldSearchable")}
-                          </span>
-                        </label>
-                        <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                          <Switch
-                            checked={field.showInList}
-                            onCheckedChange={(v) => updateField(field.tempId, { showInList: v })}
-                          />
-                          <span className="flex items-center gap-1 text-muted-foreground">
-                            <Eye className="h-3 w-3 text-emerald-500" />
-                            {t("sources.fieldShowInCover")}
-                          </span>
-                        </label>
+                          <div className="flex flex-wrap items-center gap-5 pt-0.5">
+                            <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                              <Switch
+                                checked={field.searchable}
+                                onCheckedChange={(v) => updateField(field.tempId, { searchable: v })}
+                              />
+                              <span className="flex items-center gap-1 text-muted-foreground">
+                                <Search className="h-3 w-3 text-primary" />
+                                {t("sources.fieldSearchable")}
+                              </span>
+                            </label>
+                            <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                              <Switch
+                                checked={field.showInList}
+                                onCheckedChange={(v) => updateField(field.tempId, { showInList: v })}
+                              />
+                              <span className="flex items-center gap-1 text-muted-foreground">
+                                <Eye className="h-3 w-3 text-emerald-500" />
+                                {t("sources.fieldShowInCover")}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                  {draggingFieldIdx !== null &&
+                    dropSlotIdx === fields.length &&
+                    dropSlotIdx !== draggingFieldIdx + 1 && (
+                      <div className="relative h-0.5 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)/0.85)] my-1.5">
+                        <span className="absolute -left-0.5 -top-[3px] h-2 w-2 rounded-full bg-primary" />
+                        <span className="absolute -right-0.5 -top-[3px] h-2 w-2 rounded-full bg-primary" />
                       </div>
-                    </div>
-                  ))}
+                    )}
                 </div>
               )}
             </div>

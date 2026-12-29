@@ -105,3 +105,105 @@ export function formatLocalDateTime(isoDate?: string | null): string {
     minute: "2-digit",
   });
 }
+
+const TITLE_CASE_MINOR_WORDS = new Set([
+  // Spanish connectors / articles / prepositions / conjunctions
+  "a",
+  "al",
+  "ante",
+  "bajo",
+  "con",
+  "contra",
+  "de",
+  "del",
+  "desde",
+  "durante",
+  "e",
+  "el",
+  "en",
+  "entre",
+  "hacia",
+  "hasta",
+  "la",
+  "las",
+  "lo",
+  "los",
+  "mediante",
+  "ni",
+  "o",
+  "para",
+  "pero",
+  "por",
+  "que",
+  "segun",
+  "según",
+  "sin",
+  "so",
+  "sobre",
+  "tras",
+  "u",
+  "un",
+  "una",
+  "unas",
+  "unos",
+  "versus",
+  "via",
+  "vía",
+  "y",
+  // Common English minor words
+  "an",
+  "and",
+  "as",
+  "at",
+  "but",
+  "by",
+  "for",
+  "from",
+  "in",
+  "into",
+  "nor",
+  "of",
+  "on",
+  "or",
+  "the",
+  "to",
+  "up",
+  "with",
+  "yet",
+]);
+
+/**
+ * Formats a song title in Spanish/English title case:
+ * capitalizes the first letter of every word except minor connector words
+ * (de, con, la, el, y, en, por, etc.), while always capitalizing the first word
+ * and any word following `:`, `—`, `–`, `-`, `(`, `¡`, or `¿`.
+ */
+export function formatSongTitle(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+
+  const tokens = trimmed.split(/\s+/);
+  let forceCapitalizeNext = true;
+
+  return tokens
+    .map((token, idx) => {
+      const match = token.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}][\p{L}\p{N}'’.-]*)([^\p{L}\p{N}]*)$/u);
+      if (!match) {
+        if (/[:—–\-([¡¿]$/.test(token)) forceCapitalizeNext = true;
+        return token;
+      }
+      const [, leading, core, trailing] = match;
+      const lowerCore = core.toLocaleLowerCase("es");
+      const startsNewPhrase =
+        idx === 0 || forceCapitalizeNext || /[([¡¿]$/.test(leading);
+
+      const formattedCore =
+        !startsNewPhrase && TITLE_CASE_MINOR_WORDS.has(lowerCore)
+          ? lowerCore
+          : lowerCore.slice(0, 1).toLocaleUpperCase("es") + lowerCore.slice(1);
+
+      forceCapitalizeNext = /[:—–\-?!.]$/.test(trailing);
+      return `${leading}${formattedCore}${trailing}`;
+    })
+    .join(" ");
+}

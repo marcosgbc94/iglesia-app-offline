@@ -31,8 +31,9 @@ export function extractSongInitials(title: string): string {
 }
 
 /**
- * Returns `#0f172a` (dark) for light hex backgrounds or `#ffffff` (white) for dark/saturated backgrounds
- * using standard perceived luminance (Rec. 601).
+ * Returns `#0f172a` (dark) for light/bright hex backgrounds or `#ffffff` (white) for dark/deep
+ * backgrounds using WCAG 2.1 sRGB relative luminance so bright greens, yellows, cyans, and pastels
+ * always stay legible with dark text.
  */
 export function getContrastingTextColor(hexColor: string): "#ffffff" | "#0f172a" {
   const clean = hexColor.trim().replace(/^#/, "");
@@ -44,11 +45,15 @@ export function getContrastingTextColor(hexColor: string): "#ffffff" | "#0f172a"
           .join("")
       : clean;
   if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#ffffff";
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.62 ? "#0f172a" : "#ffffff";
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLinear(parseInt(full.slice(0, 2), 16));
+  const g = toLinear(parseInt(full.slice(2, 4), 16));
+  const b = toLinear(parseInt(full.slice(4, 6), 16));
+  const relativeLuminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return relativeLuminance > 0.25 ? "#0f172a" : "#ffffff";
 }
 
 export const SongAvatar: React.FC<SongAvatarProps> = ({

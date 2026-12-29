@@ -30,6 +30,7 @@ pub fn ensure_song_sources_tables_and_seed(conn: &Connection) -> AppResult<()> {
             uuid TEXT PRIMARY KEY,
             fuente_uuid TEXT NOT NULL REFERENCES fuentes_cancion(uuid) ON DELETE CASCADE,
             nombre TEXT NOT NULL,
+            abreviatura TEXT,
             tipo_dato TEXT NOT NULL CHECK (tipo_dato IN ('text', 'number', 'url')),
             orden INTEGER NOT NULL DEFAULT 0,
             es_buscable INTEGER NOT NULL DEFAULT 1,
@@ -58,9 +59,13 @@ pub fn ensure_song_sources_tables_and_seed(conn: &Connection) -> AppResult<()> {
         "#,
     )?;
 
-    // Idempotent column addition for existing databases
+    // Idempotent column additions for existing databases
     let _ = conn.execute(
         "ALTER TABLE cancion_fuentes ADD COLUMN subtitulo_portada TEXT NOT NULL DEFAULT ''",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE fuente_campos ADD COLUMN abreviatura TEXT",
         [],
     );
 
@@ -163,7 +168,7 @@ pub fn ensure_song_sources_tables_and_seed(conn: &Connection) -> AppResult<()> {
 pub fn list_fields_for_source(conn: &Connection, source_uuid: &str) -> AppResult<Vec<SongSourceField>> {
     let mut stmt = conn.prepare(
         r#"
-        SELECT uuid, fuente_uuid, nombre, tipo_dato, orden, es_buscable, mostrar_en_listado
+        SELECT uuid, fuente_uuid, nombre, abreviatura, tipo_dato, orden, es_buscable, mostrar_en_listado
         FROM fuente_campos
         WHERE fuente_uuid = ?1
         ORDER BY orden ASC, nombre COLLATE NOCASE ASC
@@ -175,10 +180,11 @@ pub fn list_fields_for_source(conn: &Connection, source_uuid: &str) -> AppResult
                 uuid: row.get(0)?,
                 source_uuid: row.get(1)?,
                 name: row.get(2)?,
-                data_type: row.get(3)?,
-                sort_order: row.get(4)?,
-                searchable: row.get::<_, i64>(5)? != 0,
-                show_in_list: row.get::<_, i64>(6)? != 0,
+                abbreviation: row.get(3)?,
+                data_type: row.get(4)?,
+                sort_order: row.get(5)?,
+                searchable: row.get::<_, i64>(6)? != 0,
+                show_in_list: row.get::<_, i64>(7)? != 0,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -186,13 +192,23 @@ pub fn list_fields_for_source(conn: &Connection, source_uuid: &str) -> AppResult
 }
 
 fn format_field_display(field: &SongSourceField, raw: &str) -> String {
-    let lower_name = field.name.to_lowercase();
-    if lower_name == "página" || lower_name == "pagina" {
-        format!("Pág. {raw}")
-    } else if lower_name == "número" || lower_name == "numero" {
-        format!("#{raw}")
+    let custom = field
+        .abbreviation
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(abbrev) = custom {
+        return format!("{abbrev} {raw}");
+    }
+    let trimmed_name = field.name.trim();
+    let chars: Vec<char> = trimmed_name.chars().collect();
+    if chars.is_empty() {
+        raw.to_string()
+    } else if chars.len() <= 3 {
+        format!("{trimmed_name} {raw}")
     } else {
-        format!("{}: {raw}", field.name)
+        let prefix: String = chars.into_iter().take(3).collect();
+        format!("{prefix}. {raw}")
     }
 }
 
@@ -381,12 +397,20 @@ pub fn save_song_source(
             .unwrap_or_else(|| Uuid::new_v4().to_string());
         kept_field_uuids.push(field_uuid.clone());
 
+        let abbrev = f
+            .abbreviation
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string());
+
         conn.execute(
             r#"
-            INSERT INTO fuente_campos (uuid, fuente_uuid, nombre, tipo_dato, orden, es_buscable, mostrar_en_listado)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            INSERT INTO fuente_campos (uuid, fuente_uuid, nombre, abreviatura, tipo_dato, orden, es_buscable, mostrar_en_listado)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
             ON CONFLICT(uuid) DO UPDATE SET
                 nombre = excluded.nombre,
+                abreviatura = excluded.abreviatura,
                 tipo_dato = excluded.tipo_dato,
                 orden = excluded.orden,
                 es_buscable = excluded.es_buscable,
@@ -396,6 +420,7 @@ pub fn save_song_source(
                 &field_uuid,
                 &source_uuid,
                 fname,
+                abbrev,
                 dtype,
                 order,
                 f.searchable as i64,
@@ -719,6 +744,7 @@ mod tests {
                 fields: vec![SongSourceFieldInput {
                     uuid: None,
                     name: "URL canción".to_string(),
+                    abbreviation: None,
                     data_type: "url".to_string(),
                     sort_order: 1,
                     searchable: true,
@@ -761,6 +787,7 @@ mod tests {
                     SongSourceFieldInput {
                         uuid: None,
                         name: "Página".to_string(),
+                        abbreviation: None,
                         data_type: "number".to_string(),
                         sort_order: 1,
                         searchable: true,
@@ -769,6 +796,7 @@ mod tests {
                     SongSourceFieldInput {
                         uuid: None,
                         name: "Número".to_string(),
+                        abbreviation: None,
                         data_type: "number".to_string(),
                         sort_order: 2,
                         searchable: true,
@@ -835,7 +863,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(song.source_subtitle.as_deref(), Some("Pág. 887 · #994"));
+        assert_eq!(song.source_subtitle.as_deref(), Some("Pág. 887 · Núm. 994"));
 
         // Both 887 and 994 are searchable initially
         let by_page = search_songs(
@@ -844,6 +872,7 @@ mod tests {
             SongFilter {
                 query: Some("887".to_string()),
                 song_type_uuid: None,
+                search_field: None,
                 music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
@@ -862,6 +891,7 @@ mod tests {
             SongFilter {
                 query: Some("994".to_string()),
                 song_type_uuid: None,
+                search_field: None,
                 music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
@@ -888,6 +918,7 @@ mod tests {
                     SongSourceFieldInput {
                         uuid: Some(page_field.uuid.clone()),
                         name: page_field.name.clone(),
+                        abbreviation: None,
                         data_type: page_field.data_type.clone(),
                         sort_order: 1,
                         searchable: false,
@@ -896,6 +927,7 @@ mod tests {
                     SongSourceFieldInput {
                         uuid: Some(num_field.uuid.clone()),
                         name: num_field.name.clone(),
+                        abbreviation: None,
                         data_type: num_field.data_type.clone(),
                         sort_order: 2,
                         searchable: false,
@@ -913,6 +945,7 @@ mod tests {
             SongFilter {
                 query: Some("887".to_string()),
                 song_type_uuid: None,
+                search_field: None,
                 music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
@@ -931,6 +964,7 @@ mod tests {
             SongFilter {
                 query: Some("994".to_string()),
                 song_type_uuid: None,
+                search_field: None,
                 music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,
@@ -950,6 +984,7 @@ mod tests {
             SongFilter {
                 query: Some("Cántico".to_string()),
                 song_type_uuid: None,
+                search_field: None,
                 music_genre_uuid: None,
                 language_uuid: None,
                 tone_id: None,

@@ -16,6 +16,7 @@ import {
   Globe,
   HardDrive,
   Layers,
+  LayoutGrid,
   ListMusic,
   Loader2,
   Mic2,
@@ -43,8 +44,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { DonutChart, HorizontalBarChart } from "@/components/ui/charts";
+import { ActivityAreaChart, DonutChart, HorizontalBarChart } from "@/components/ui/charts";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   ListSkeleton,
@@ -118,6 +126,9 @@ export const StatsWorkspace: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const showInitialSkeleton = useDelayedLoading(loading && !stats, 120);
+  const [activeSection, setActiveSection] = useState<
+    "overview" | "charts" | "rankings" | "activity"
+  >("overview");
 
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [selectedUserUuid, setSelectedUserUuid] = useState<string>(activeUser?.uuid ?? "");
@@ -417,7 +428,47 @@ export const StatsWorkspace: React.FC = () => {
         }
       />
 
+      {/* Underline Tab Bar */}
+      <div
+        role="tablist"
+        aria-label={t("stats.title")}
+        className="flex items-center gap-1 border-b border-border/80 overflow-x-auto"
+      >
+        {(
+          [
+            { id: "overview", label: t("statsExtra.tabOverview"), icon: LayoutGrid },
+            { id: "charts", label: t("statsExtra.tabCharts"), icon: PieChart },
+            { id: "rankings", label: t("statsExtra.tabRankings"), icon: TrendingUp },
+            { id: "activity", label: t("statsExtra.tabActivity"), icon: CalendarDays },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveSection(tab.id)}
+              className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-t-lg ${
+                isActive
+                  ? "text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{tab.label}</span>
+              {isActive && (
+                <span className="pointer-events-none absolute inset-x-2 bottom-0 h-[2.5px] rounded-full bg-primary" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Windows 10 Metro / Bento Live-Tile Mosaic */}
+      {activeSection === "overview" && (
       <section className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 auto-rows-[98px] gap-3">
         {/* LARGE HERO TILE (2x2): Published Songs + Total Projections & Slides */}
         <div className="relative overflow-hidden col-span-2 row-span-2 rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/25 via-primary/10 to-card p-5 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
@@ -657,9 +708,12 @@ export const StatsWorkspace: React.FC = () => {
           </>
         )}
       </section>
+      )}
 
       {/* Charts Row: Donut Chart (Types) + Horizontal Bar Chart (Tones) */}
-      <section className="grid grid-cols-2 gap-5">
+      {activeSection === "charts" && (
+      <div className="space-y-5">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="card-gradient rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
           <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -715,7 +769,7 @@ export const StatsWorkspace: React.FC = () => {
       </section>
 
       {/* Charts Row 2: Languages Donut + Music Genres Horizontal Bar */}
-      <section className="grid grid-cols-2 gap-5">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="card-gradient rounded-2xl border border-teal-500/20 bg-gradient-to-br from-teal-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
           <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -769,12 +823,15 @@ export const StatsWorkspace: React.FC = () => {
           </div>
         </div>
       </section>
+      </div>
+      )}
 
       {/* Tables Row: Top 10 Projected + Recent Songs (matching CatalogWorkspace table cards) */}
-      <section className="grid grid-cols-2 gap-5 pb-2">
+      {activeSection === "rankings" && (
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 pb-2">
         {/* Top 10 Projected */}
         <div className="card-gradient rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.07] via-card to-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+          <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">{t("statsExtra.topProjectedTitle")}</h2>
@@ -783,51 +840,55 @@ export const StatsWorkspace: React.FC = () => {
               {stats.topSongs.length}
             </span>
           </div>
-          <div className="grid grid-cols-[44px_1fr_90px] px-5 py-2 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <div>#</div>
-            <div>{t("statsExtra.colSong")}</div>
-            <div className="text-right">{t("statsExtra.colViews")}</div>
-          </div>
-          <div className="divide-y divide-border/60">
-            {stats.topSongs.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<TrendingUp className="h-5 w-5" />}
-                title={t("statsExtra.topProjectedEmptyTitle")}
-                description={t("statsExtra.topProjectedEmptyDesc")}
-              />
-            ) : (
-              stats.topSongs.map((song, idx) => (
-                <button
-                  key={song.uuid}
-                  type="button"
-                  onClick={() => openSongInHymnal(song.uuid)}
-                  className="w-full grid grid-cols-[44px_1fr_90px] items-center px-5 py-2.5 text-left hover:bg-accent/40 transition-colors"
-                >
-                  <span className="text-xs font-bold text-primary tabular-nums">{idx + 1}</span>
-                  <div className="min-w-0 pr-3 space-y-1">
-                    <div className="text-xs font-medium truncate">{song.title}</div>
-                    <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary/75"
-                        style={{ width: `${Math.max(4, Math.round((song.views / maxViews) * 100))}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums">
-                      {song.views}
-                    </span>
-                  </div>
-                </button>
-              ))
-            )}
+          <div className="px-2.5 pb-2.5 pt-1 flex-1 flex flex-col overflow-hidden">
+            <div className="rounded-xl border border-border/70 bg-background/70 flex-1 flex flex-col overflow-hidden">
+              <div className="surface-table-header px-3 py-1.5 grid grid-cols-[36px_1fr_80px] items-center">
+                <div>#</div>
+                <div>{t("statsExtra.colSong")}</div>
+                <div className="text-right">{t("statsExtra.colViews")}</div>
+              </div>
+              <div className="divide-y divide-border/60">
+                {stats.topSongs.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={<TrendingUp className="h-5 w-5" />}
+                    title={t("statsExtra.topProjectedEmptyTitle")}
+                    description={t("statsExtra.topProjectedEmptyDesc")}
+                  />
+                ) : (
+                  stats.topSongs.map((song, idx) => (
+                    <button
+                      key={song.uuid}
+                      type="button"
+                      onClick={() => openSongInHymnal(song.uuid)}
+                      className="w-full grid grid-cols-[36px_1fr_80px] items-center px-3 py-1.5 text-left hover:bg-accent/40 transition-colors"
+                    >
+                      <span className="text-xs font-bold text-primary tabular-nums">{idx + 1}</span>
+                      <div className="min-w-0 pr-3 space-y-1">
+                        <div className="text-xs font-medium truncate">{song.title}</div>
+                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-primary/75"
+                            style={{ width: `${Math.max(4, Math.round((song.views / maxViews) * 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                          {song.views}
+                        </span>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Recent Songs */}
         <div className="card-gradient rounded-2xl border border-sky-500/20 bg-gradient-to-br from-sky-500/[0.07] via-card to-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+          <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">{t("statsExtra.recentSongsTitle")}</h2>
@@ -836,42 +897,48 @@ export const StatsWorkspace: React.FC = () => {
               {stats.recentSongs.length}
             </span>
           </div>
-          <div className="grid grid-cols-[1fr_110px] px-5 py-2 bg-muted/70 dark:bg-black/25 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <div>{t("statsExtra.colSong")}</div>
-            <div className="text-right">{t("statsExtra.colDate")}</div>
-          </div>
-          <div className="divide-y divide-border/60">
-            {stats.recentSongs.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<Clock className="h-5 w-5" />}
-                title={t("statsExtra.recentSongsEmptyTitle")}
-                description={t("statsExtra.recentSongsEmptyDesc")}
-              />
-            ) : (
-              stats.recentSongs.map((song) => (
-                <button
-                  key={song.uuid}
-                  type="button"
-                  onClick={() => openSongInHymnal(song.uuid)}
-                  className="w-full grid grid-cols-[1fr_110px] items-center px-5 py-2.5 text-left hover:bg-accent/40 transition-colors"
-                >
-                  <span className="text-xs font-medium truncate pr-3">{song.title}</span>
-                  <span className="text-right text-[11px] text-muted-foreground tabular-nums">
-                    {formatDateByLocale(song.createdAt, locale, {
-                      year: "numeric",
-                      month: "2-digit",
-                      day: "2-digit",
-                    })}
-                  </span>
-                </button>
-              ))
-            )}
+          <div className="px-2.5 pb-2.5 pt-1 flex-1 flex flex-col overflow-hidden">
+            <div className="rounded-xl border border-border/70 bg-background/70 flex-1 flex flex-col overflow-hidden">
+              <div className="surface-table-header px-3 py-1.5 grid grid-cols-[1fr_100px] items-center">
+                <div>{t("statsExtra.colSong")}</div>
+                <div className="text-right">{t("statsExtra.colDate")}</div>
+              </div>
+              <div className="divide-y divide-border/60">
+                {stats.recentSongs.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={<Clock className="h-5 w-5" />}
+                    title={t("statsExtra.recentSongsEmptyTitle")}
+                    description={t("statsExtra.recentSongsEmptyDesc")}
+                  />
+                ) : (
+                  stats.recentSongs.map((song) => (
+                    <button
+                      key={song.uuid}
+                      type="button"
+                      onClick={() => openSongInHymnal(song.uuid)}
+                      className="w-full grid grid-cols-[1fr_100px] items-center px-3 py-1.5 text-left hover:bg-accent/40 transition-colors"
+                    >
+                      <span className="text-xs font-medium truncate pr-3">{song.title}</span>
+                      <span className="text-right text-[11px] text-muted-foreground tabular-nums">
+                        {formatDateByLocale(song.createdAt, locale, {
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                        })}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </section>
+      )}
 
       {/* Daily User Activity: Songs & Bible Verses Opened */}
+      {activeSection === "activity" && (
       <section className="card-gradient rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.09] via-card to-card shadow-sm flex flex-col overflow-hidden">
         <div className="px-5 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -890,18 +957,24 @@ export const StatsWorkspace: React.FC = () => {
 
           <div className="flex items-center gap-2 flex-wrap shrink-0">
             {isAdmin && allUsers.length > 0 && (
-              <select
-                aria-label={t("statsExtra.filterByUserAria")}
-                className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-medium"
+              <Select
                 value={selectedUserUuid || activeUser?.uuid || ""}
-                onChange={(e) => setSelectedUserUuid(e.target.value)}
+                onValueChange={(value) => setSelectedUserUuid(value)}
               >
-                {allUsers.map((u) => (
-                  <option key={u.uuid} value={u.uuid}>
-                    {u.displayName} ({u.username})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label={t("statsExtra.filterByUserAria")}
+                  className="w-[220px] h-8 text-xs font-medium"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {allUsers.map((u) => (
+                    <SelectItem key={u.uuid} value={u.uuid}>
+                      {u.displayName} ({u.username})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
 
             <div className="inline-flex items-center rounded-lg bg-muted p-0.5 border border-border/60">
@@ -952,92 +1025,32 @@ export const StatsWorkspace: React.FC = () => {
                 </span>
               </div>
 
-              {(() => {
-                const maxVal = Math.max(
-                  1,
-                  ...dailyActivity.days.map((d) => Math.max(d.songsOpened, d.versesOpened))
-                );
-                return (
-                  <div className="h-44 flex items-end gap-1.5 pt-4 pb-1 border-b border-border/60 overflow-x-auto">
-                    {dailyActivity.days.map((point) => {
-                      const songH = Math.round((point.songsOpened / maxVal) * 100);
-                      const verseH = Math.round((point.versesOpened / maxVal) * 100);
-                      const shortDate = formatDateByLocale(point.date, locale, {
-                        month: "2-digit",
-                        day: "2-digit",
-                      });
-                      const fullDateLabel = formatDateByLocale(point.date, locale, {
-                        year: "numeric",
-                        month: "2-digit",
-                        day: "2-digit",
-                      });
-                      const hasActivity = point.songsOpened > 0 || point.versesOpened > 0;
-                      const isDaySelected = selectedDay === point.date;
-                      const barContent = (
-                        <>
-                          <div className="flex-1 w-full flex items-end justify-center gap-0.5">
-                            <div
-                              className="w-2.5 rounded-t bg-primary transition-all"
-                              style={{ height: point.songsOpened > 0 ? `${Math.max(8, songH)}%` : "2px", opacity: point.songsOpened > 0 ? 1 : 0.18 }}
-                            />
-                            <div
-                              className="w-2.5 rounded-t bg-sky-500 transition-all"
-                              style={{ height: point.versesOpened > 0 ? `${Math.max(8, verseH)}%` : "2px", opacity: point.versesOpened > 0 ? 1 : 0.18 }}
-                            />
-                          </div>
-                          <span
-                            className={`text-[9.5px] font-mono tabular-nums ${
-                              isDaySelected
-                                ? "text-primary font-bold"
-                                : "text-muted-foreground"
-                            }`}
-                          >
-                            {shortDate}
-                          </span>
-                        </>
-                      );
-
-                      if (!hasActivity) {
-                        return (
-                          <div
-                            key={point.date}
-                            className="flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1 rounded-lg px-0.5 py-1 opacity-70 cursor-default select-none"
-                            title={t("statsExtra.dayBarTooltip", {
-                              date: fullDateLabel,
-                              songs: point.songsOpened,
-                              verses: point.versesOpened,
-                            })}
-                          >
-                            {barContent}
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <button
-                          key={point.date}
-                          type="button"
-                          onClick={() =>
-                            setSelectedDay((prev) => (prev === point.date ? null : point.date))
-                          }
-                          className={`flex-1 min-w-[26px] h-full flex flex-col items-center justify-end gap-1 rounded-lg px-0.5 py-1 transition-colors cursor-pointer ${
-                            isDaySelected
-                              ? "bg-primary/15 ring-1 ring-primary/50"
-                              : "hover:bg-accent/50"
-                          }`}
-                          title={t("statsExtra.dayBarTooltip", {
-                            date: fullDateLabel,
-                            songs: point.songsOpened,
-                            verses: point.versesOpened,
-                          })}
-                        >
-                          {barContent}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
+              <div className="pt-2 pb-1">
+                <ActivityAreaChart
+                  data={dailyActivity.days.map((point) => ({
+                    key: point.date,
+                    label: formatDateByLocale(point.date, locale, {
+                      month: "2-digit",
+                      day: "2-digit",
+                    }),
+                    tooltipDate: formatDateByLocale(point.date, locale, {
+                      year: "numeric",
+                      month: "2-digit",
+                      day: "2-digit",
+                    }),
+                    songs: point.songsOpened,
+                    verses: point.versesOpened,
+                  }))}
+                  songsLabel={t("dashboard.songsShort")}
+                  versesLabel={t("dashboard.versesShort")}
+                  height={188}
+                  selectedKey={selectedDay}
+                  onSelectDay={(point) => {
+                    if (point.songs === 0 && point.verses === 0) return;
+                    setSelectedDay((prev) => (prev === point.key ? null : point.key));
+                  }}
+                />
+              </div>
 
               {/* Compact Daily Breakdown (only days with activity) */}
               {(() => {
@@ -1098,6 +1111,7 @@ export const StatsWorkspace: React.FC = () => {
           )}
         </div>
       </section>
+      )}
 
       {/* MODAL: Selected Day Detailed View (Songs & Bible Chapters Opened) */}
       <Dialog

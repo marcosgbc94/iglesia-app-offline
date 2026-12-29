@@ -17,6 +17,35 @@ interface ProjectSetlistItemOptions {
   bibles?: BibleVersion[];
 }
 
+let openingProjectorPromise: Promise<void> | null = null;
+
+/**
+ * Opens the external projector window if it is not already open,
+ * syncs display status, and broadcasts the current projection state.
+ * Serialized so rapid or concurrent clicks can never spawn a duplicate window.
+ */
+export async function openExternalProjectorIfClosed(): Promise<void> {
+  if (openingProjectorPromise) return openingProjectorPromise;
+  openingProjectorPromise = (async () => {
+    const { preferences, projectorOpen, stageOpen } = useProjectionStore.getState();
+    try {
+      const [actualProj, actualStage] = await api
+        .getDisplayWindowsStatus()
+        .catch(() => [projectorOpen, stageOpen] as [boolean, boolean]);
+      if (!actualProj) {
+        await api.openProjectorWindow(preferences.projectorMonitor, true);
+        useProjectionStore.getState().setDisplayStatus(true, actualStage);
+        window.setTimeout(() => useProjectionStore.getState().broadcastNow(), 350);
+      }
+    } catch (err) {
+      showErrorDialog(tCurrent("setlistsExtra.cannotOpenProjector"), String(err));
+    } finally {
+      openingProjectorPromise = null;
+    }
+  })();
+  return openingProjectorPromise;
+}
+
 /**
  * Projects a single item within a setlist (or quick queue) and registers continuous
  * next/prev item transitions in `useProjectionStore`, so advancing past the last slide
@@ -151,6 +180,7 @@ export async function projectSetlistSequenceItem(
         {
           songTitle: item.songTitle,
           songTone: null,
+          bibleColor: version?.color ?? null,
           preserveSetlistPlayback: true,
         }
       );

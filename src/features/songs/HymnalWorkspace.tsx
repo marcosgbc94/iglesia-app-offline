@@ -5,9 +5,11 @@ import {
   Copy,
   Download,
   Eye,
+  EyeOff,
   FileDown,
   FileEdit,
   FileText,
+  Film,
   GitBranch,
   GitCompareArrows,
   Globe,
@@ -16,10 +18,12 @@ import {
   Info,
   Layers,
   Link2,
+  List,
   ListMusic,
   LocateFixed,
   MoreVertical,
   Music,
+  Palette,
   Pencil,
   Play,
   Plus,
@@ -27,6 +31,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  Send,
   SquarePen,
   Trash2,
   Upload,
@@ -36,6 +41,7 @@ import {
 import { open as openFileDialog, save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
+import { openExternalProjectorIfClosed } from "@/lib/setlistPlayback";
 import { scrollSlideIntoViewWithLookahead } from "@/lib/scrollFade";
 import {
   formatSongAsChordPro,
@@ -51,8 +57,12 @@ import { toIntlLocale, useT } from "@/i18n";
 import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
+import { formatSongTitle } from "@/lib/utils";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
-import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
+import { SlideNeighborsStrip } from "@/features/projector/VisorBottomStrip";
+import { ProjectionStyleControls, StyleTabActions } from "@/features/projector/ProjectionStyleControls";
+import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
+import type { VisorTarget } from "@/lib/visorStyles";
 import { SongMediaBar } from "@/features/songs/SongMediaBar";
 import { SongEditorWorkspace } from "@/features/songs/SongEditorWorkspace";
 import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
@@ -102,10 +112,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { InputGroupAddon } from "@/components/ui/input-group";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
-import { TablePagination } from "@/components/ui/table-pagination";
+import { TablePagination, useAutoPageSize } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatLocalDateTime, formatRelativeTime } from "@/lib/utils";
@@ -113,6 +122,7 @@ import type {
   Language,
   MusicGenre,
   Song,
+  SongSearchField,
   SongSource,
   SongSummary,
   SongType,
@@ -129,7 +139,14 @@ function extractCodeLetter(code?: string | null): string | null {
   return match ? match[0].toUpperCase() : null;
 }
 
-type HymnalQuickFilter = "all" | "favorites" | "drafts" | `code:${string}`;
+type HymnalQuickFilter =
+  | "all"
+  | "favorites"
+  | "drafts"
+  | "audio"
+  | "video"
+  | "youtube"
+  | `code:${string}`;
 
 let lastAutoProjectedSongSeq = 0;
 
@@ -171,6 +188,9 @@ export const HymnalWorkspace: React.FC = () => {
 
   // Left panel filters
   const [query, setQuery] = useState("");
+  const [searchField, setSearchField] = useState<SongSearchField>("general");
+  const hymnalSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const hymnalSongListRef = useRef<HTMLDivElement | null>(null);
   const [quickFilter, setQuickFilter] = useState<HymnalQuickFilter>("all");
   const [includeDeleted, setIncludeDeleted] = useState(false);
 
@@ -178,7 +198,14 @@ export const HymnalWorkspace: React.FC = () => {
   const [checkedUuids, setCheckedUuids] = useState<Set<string>>(() => new Set());
   const [selectionMode, setSelectionMode] = useState(false);
   const [songPage, setSongPage] = useState(1);
-  const songPageSize = 20;
+  const [viewMode, setViewMode] = useState<"presentation" | "simple" | "editor">("presentation");
+  const { pageSize: songPageSize } = useAutoPageSize(hymnalSongListRef, {
+    rowHeight: 72,
+    paddingY: 12,
+    minRows: 5,
+    fallback: 12,
+    reattachKey: `${activeTab}:${viewMode}`,
+  });
   const [songTypes, setSongTypes] = useState<SongType[]>([]);
   const [musicGenres, setMusicGenres] = useState<MusicGenre[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
@@ -194,7 +221,8 @@ export const HymnalWorkspace: React.FC = () => {
   const [previewFontSize, setPreviewFontSize] = useState(15);
 
   // Center mode: presentation vs simple view (chords) vs editor
-  const [viewMode, setViewMode] = useState<"presentation" | "simple" | "editor">("presentation");
+  const [rightPaneTab, setRightPaneTab] = useState<"slides" | "styles">("slides");
+  const [styleTarget, setStyleTarget] = useState<VisorTarget>("internal");
   const [simpleFontSize, setSimpleFontSize] = useState(16);
 
   // Timing recorder
@@ -492,6 +520,7 @@ export const HymnalWorkspace: React.FC = () => {
   const refreshSongs = async () => {
     const list = await api.searchSongs({
       query: query.trim() || undefined,
+      searchField,
       includeDrafts: canEdit,
       includeDeleted,
     });
@@ -504,7 +533,7 @@ export const HymnalWorkspace: React.FC = () => {
       void refreshSongs();
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [query, includeDeleted, canEdit]);
+  }, [query, searchField, includeDeleted, canEdit]);
 
   useEffect(() => {
     setSongPage(1);
@@ -525,6 +554,31 @@ export const HymnalWorkspace: React.FC = () => {
     [songs]
   );
 
+  const audioCount = useMemo(
+    () => publishedSongs.filter((s) => s.hasAudio).length,
+    [publishedSongs]
+  );
+
+  const videoCount = useMemo(
+    () => publishedSongs.filter((s) => s.hasVideo).length,
+    [publishedSongs]
+  );
+
+  const youtubeCount = useMemo(
+    () => publishedSongs.filter((s) => s.hasYoutube).length,
+    [publishedSongs]
+  );
+
+  useEffect(() => {
+    if (
+      (quickFilter === "audio" && audioCount === 0) ||
+      (quickFilter === "video" && videoCount === 0) ||
+      (quickFilter === "youtube" && youtubeCount === 0)
+    ) {
+      setQuickFilter("all");
+    }
+  }, [quickFilter, audioCount, videoCount, youtubeCount]);
+
   const codeLetters = useMemo(() => {
     const set = new Set<string>();
     for (const s of publishedSongs) {
@@ -538,6 +592,9 @@ export const HymnalWorkspace: React.FC = () => {
     if (quickFilter === "all") return publishedSongs;
     if (quickFilter === "favorites") return publishedSongs.filter((s) => s.isFavorite);
     if (quickFilter === "drafts") return songs.filter((s) => s.isDraft);
+    if (quickFilter === "audio") return publishedSongs.filter((s) => s.hasAudio);
+    if (quickFilter === "video") return publishedSongs.filter((s) => s.hasVideo);
+    if (quickFilter === "youtube") return publishedSongs.filter((s) => s.hasYoutube);
     if (quickFilter.startsWith("code:")) {
       const letter = quickFilter.slice(5);
       return publishedSongs.filter((s) => extractCodeLetter(s.code) === letter);
@@ -545,10 +602,17 @@ export const HymnalWorkspace: React.FC = () => {
     return publishedSongs;
   }, [publishedSongs, songs, quickFilter]);
 
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredSongs.length / songPageSize));
+    if (songPage > totalPages) {
+      setSongPage(totalPages);
+    }
+  }, [filteredSongs.length, songPage, songPageSize]);
+
   const paginatedSongs = useMemo(() => {
     const start = (songPage - 1) * songPageSize;
     return filteredSongs.slice(start, start + songPageSize);
-  }, [filteredSongs, songPage]);
+  }, [filteredSongs, songPage, songPageSize]);
 
   const skipNextSelectionLoadRef = useRef<string | null>(null);
 
@@ -1042,26 +1106,50 @@ export const HymnalWorkspace: React.FC = () => {
 
   const handleAttachMedia = async () => {
     if (!activeSong) return;
+    const hasLocalAudio = activeSong.localMedia.some((m) => m.mediaType === "audio");
+    const hasLocalVideo = activeSong.localMedia.some((m) => m.mediaType === "video");
+
+    if (hasLocalAudio && hasLocalVideo) {
+      showErrorDialog(t("hymnalExtra.attachMediaError"), t("hymnalExtra.mediaLimitBothDesc"));
+      return;
+    }
+
+    const filters =
+      hasLocalAudio
+        ? [{ name: t("hymnalExtra.mediaFilterVideo"), extensions: ["mp4", "webm", "mov"] }]
+        : hasLocalVideo
+          ? [{ name: t("hymnalExtra.mediaFilterAudio"), extensions: ["mp3", "aac", "m4a", "wav", "ogg"] }]
+          : [
+              {
+                name: t("hymnalExtra.mediaFilterAll"),
+                extensions: ["mp3", "aac", "m4a", "wav", "ogg", "mp4", "webm", "mov"],
+              },
+              { name: t("hymnalExtra.mediaFilterAudio"), extensions: ["mp3", "aac", "m4a", "wav", "ogg"] },
+              { name: t("hymnalExtra.mediaFilterVideo"), extensions: ["mp4", "webm", "mov"] },
+            ];
+
     const selected = await openFileDialog({
       multiple: false,
-      filters: [
-        {
-          name: t("hymnalExtra.mediaFilterAll"),
-          extensions: ["mp3", "aac", "m4a", "wav", "ogg", "mp4", "webm", "mov"],
-        },
-        { name: t("hymnalExtra.mediaFilterAudio"), extensions: ["mp3", "aac", "m4a", "wav", "ogg"] },
-        { name: t("hymnalExtra.mediaFilterVideo"), extensions: ["mp4", "webm", "mov"] },
-      ],
+      filters,
     });
     if (typeof selected === "string") {
       const ext = selected.split(".").pop()?.toLowerCase() ?? "";
       const mediaType: "audio" | "video" = ["mp4", "webm", "mov"].includes(ext)
         ? "video"
         : "audio";
+      if (mediaType === "audio" && hasLocalAudio) {
+        showErrorDialog(t("hymnalExtra.attachMediaError"), t("hymnalExtra.mediaLimitAudioDesc"));
+        return;
+      }
+      if (mediaType === "video" && hasLocalVideo) {
+        showErrorDialog(t("hymnalExtra.attachMediaError"), t("hymnalExtra.mediaLimitVideoDesc"));
+        return;
+      }
       try {
         await api.attachSongMedia(activeSong.uuid, mediaType, selected, false);
         const updated = await api.getSong(activeSong.uuid);
         setActiveSong(updated);
+        void refreshSongs();
         notifySuccess(
           mediaType === "audio"
             ? t("hymnalExtra.audioAttachedTitle")
@@ -1083,6 +1171,38 @@ export const HymnalWorkspace: React.FC = () => {
     }
     setAutoplayActive(!autoplayActive);
   };
+
+  // ArrowUp / ArrowDown navigates the song list when no song is open
+  useEffect(() => {
+    if (activeTab !== "hymnal" || activeSong || viewMode === "editor") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          target.isContentEditable ||
+          target.getAttribute("data-hymnal-song-item") === "true")
+      ) {
+        return;
+      }
+      const items = hymnalSongListRef.current?.querySelectorAll<HTMLElement>(
+        '[data-hymnal-song-item="true"]'
+      );
+      if (!items || items.length === 0) return;
+      e.preventDefault();
+      const targetEl = e.key === "ArrowDown" ? items[0] : items[items.length - 1];
+      targetEl.focus();
+      targetEl.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeTab, activeSong, viewMode]);
 
   // Spacebar toggles Play/Pause Autoplay in Hymnal even before the first slide is manually projected
   useEffect(() => {
@@ -1350,39 +1470,102 @@ export const HymnalWorkspace: React.FC = () => {
         </CardHeader>
 
         <div className="px-3.5 py-2.5 space-y-2 shrink-0">
-          <Input
-            data-global-search="true"
-            leftIcon={<Search />}
-            rightAddon={
-              <InputGroupAddon align="inline-end">
-                <ShortcutKbd combo={focusSearchShortcut} />
-              </InputGroupAddon>
-            }
-            groupClassName="w-full rounded-full"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("hymnalExtra.searchPlaceholder")}
-          />
+          <div className="flex items-center rounded-full border border-input bg-background/80 focus-within:ring-2 focus-within:ring-ring/40 focus-within:border-primary/50 transition-all overflow-hidden">
+            <div className="relative flex-1 min-w-0 flex items-center">
+              <Search className="h-3.5 w-3.5 text-muted-foreground ml-3 shrink-0 pointer-events-none" />
+              <input
+                ref={hymnalSearchInputRef}
+                data-global-search="true"
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                  const items = hymnalSongListRef.current?.querySelectorAll<HTMLElement>(
+                    '[data-hymnal-song-item="true"]'
+                  );
+                  if (!items || items.length === 0) return;
+                  e.preventDefault();
+                  const targetEl = e.key === "ArrowDown" ? items[0] : items[items.length - 1];
+                  targetEl.focus();
+                  targetEl.scrollIntoView({ block: "nearest" });
+                }}
+                placeholder={
+                  searchField === "title"
+                    ? t("hymnalExtra.searchPlaceholderTitle")
+                    : searchField === "content"
+                      ? t("hymnalExtra.searchPlaceholderContent")
+                      : searchField === "type"
+                        ? t("hymnalExtra.searchPlaceholderType")
+                        : searchField === "author"
+                          ? t("hymnalExtra.searchPlaceholderAuthor")
+                          : searchField === "reference"
+                            ? t("hymnalExtra.searchPlaceholderReference")
+                            : searchField === "tag"
+                              ? t("hymnalExtra.searchPlaceholderTag")
+                              : t("hymnalExtra.searchPlaceholder")
+                }
+                className="h-8 w-full min-w-0 bg-transparent pl-2 pr-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("hymnalExtra.clearBtn")}
+                  className="mr-1 h-5 w-5 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent shrink-0"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              ) : (
+                <div className="pr-1.5 shrink-0 hidden sm:flex items-center">
+                  <ShortcutKbd combo={focusSearchShortcut} />
+                </div>
+              )}
+            </div>
+            <span className="h-4 w-px bg-border/80 shrink-0" aria-hidden="true" />
+            <Select
+              value={searchField}
+              onValueChange={(val) => setSearchField(val as SongSearchField)}
+            >
+              <SelectTrigger
+                aria-label={t("hymnalExtra.searchFieldAria")}
+                className="h-8 w-auto min-w-[82px] max-w-[114px] shrink-0 rounded-none border-0 bg-transparent shadow-none focus:ring-0 focus:ring-offset-0 px-2.5 text-[11px] font-medium text-muted-foreground hover:text-foreground gap-1"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="general">{t("hymnalExtra.searchFieldGeneral")}</SelectItem>
+                <SelectItem value="title">{t("hymnalExtra.searchFieldTitle")}</SelectItem>
+                <SelectItem value="content">{t("hymnalExtra.searchFieldContent")}</SelectItem>
+                <SelectItem value="type">{t("hymnalExtra.searchFieldType")}</SelectItem>
+                <SelectItem value="author">{t("hymnalExtra.searchFieldAuthor")}</SelectItem>
+                <SelectItem value="reference">{t("hymnalExtra.searchFieldReference")}</SelectItem>
+                <SelectItem value="tag">{t("hymnalExtra.searchFieldTag")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           <div className="flex items-center gap-1 flex-wrap">
             <button
               type="button"
+              title={t("common.all")}
+              aria-label={t("common.all")}
               onClick={() => setQuickFilter("all")}
-              className={`h-6 px-2 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+              className={`h-6 px-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
                 quickFilter === "all"
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
               }`}
             >
-              <span>{t("common.all")}</span>
-              <span className="tabular-nums opacity-80">{publishedSongs.length}</span>
+              <List className="h-3 w-3 shrink-0" />
+              <span className="tabular-nums">{publishedSongs.length}</span>
             </button>
 
             <button
               type="button"
               title={t("hymnal.favorites")}
               onClick={() => setQuickFilter(quickFilter === "favorites" ? "all" : "favorites")}
-              className={`h-6 px-2 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+              className={`h-6 px-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
                 quickFilter === "favorites"
                   ? "bg-rose-500 text-white border-rose-500"
                   : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -1401,7 +1584,7 @@ export const HymnalWorkspace: React.FC = () => {
                 type="button"
                 title={t("hymnalExtra.drafts")}
                 onClick={() => setQuickFilter(quickFilter === "drafts" ? "all" : "drafts")}
-                className={`h-6 px-2 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+                className={`h-6 px-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
                   quickFilter === "drafts"
                     ? "bg-primary text-primary-foreground border-primary"
                     : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -1409,6 +1592,66 @@ export const HymnalWorkspace: React.FC = () => {
               >
                 <FileEdit className="h-3 w-3" />
                 <span className="tabular-nums">{draftsCount}</span>
+              </button>
+            )}
+
+            {audioCount > 0 && (
+              <button
+                type="button"
+                title={t("hymnalExtra.filterOnlyAudio")}
+                onClick={() => setQuickFilter(quickFilter === "audio" ? "all" : "audio")}
+                className={`h-6 px-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+                  quickFilter === "audio"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+              >
+                <Music
+                  className={`h-3 w-3 ${
+                    quickFilter === "audio" ? "text-white" : "text-emerald-500"
+                  }`}
+                />
+                <span className="tabular-nums">{audioCount}</span>
+              </button>
+            )}
+
+            {videoCount > 0 && (
+              <button
+                type="button"
+                title={t("hymnalExtra.filterOnlyVideo")}
+                onClick={() => setQuickFilter(quickFilter === "video" ? "all" : "video")}
+                className={`h-6 px-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+                  quickFilter === "video"
+                    ? "bg-sky-600 text-white border-sky-600"
+                    : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+              >
+                <Film
+                  className={`h-3 w-3 ${
+                    quickFilter === "video" ? "text-white" : "text-sky-500"
+                  }`}
+                />
+                <span className="tabular-nums">{videoCount}</span>
+              </button>
+            )}
+
+            {youtubeCount > 0 && (
+              <button
+                type="button"
+                title={t("hymnalExtra.filterOnlyYoutube")}
+                onClick={() => setQuickFilter(quickFilter === "youtube" ? "all" : "youtube")}
+                className={`h-6 px-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border transition-colors ${
+                  quickFilter === "youtube"
+                    ? "bg-red-600 text-white border-red-600"
+                    : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+              >
+                <Youtube
+                  className={`h-3 w-3 ${
+                    quickFilter === "youtube" ? "text-white" : "text-red-500"
+                  }`}
+                />
+                <span className="tabular-nums">{youtubeCount}</span>
               </button>
             )}
 
@@ -1423,7 +1666,7 @@ export const HymnalWorkspace: React.FC = () => {
                 >
                   <SelectTrigger
                     aria-label={t("hymnalExtra.filterByCodeLetter")}
-                    className="h-6 w-[68px] rounded-full px-2 text-[11px] font-mono font-semibold"
+                    className="h-6 w-[56px] rounded-full px-1.5 text-[11px] font-mono font-semibold"
                   >
                     <SelectValue placeholder="A–Z" />
                   </SelectTrigger>
@@ -1504,7 +1747,7 @@ export const HymnalWorkspace: React.FC = () => {
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+        <div ref={hymnalSongListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
           {filteredSongs.length === 0 ? (
             <EmptyState
               compact
@@ -1520,6 +1763,16 @@ export const HymnalWorkspace: React.FC = () => {
             paginatedSongs.map((song) => {
               const selected = selectedSongUuid === song.uuid;
               const isChecked = checkedUuids.has(song.uuid);
+              const hasBadges = Boolean(
+                song.songTypeName ||
+                  song.musicGenreName ||
+                  song.tags.length > 0 ||
+                  song.hasAudio ||
+                  song.hasVideo ||
+                  song.hasYoutube ||
+                  song.isDraft ||
+                  !song.active
+              );
               const subtitleParts: string[] = [];
               if (song.sourceSubtitle !== undefined && song.sourceSubtitle !== null) {
                 if (song.sourceSubtitle.trim()) subtitleParts.push(song.sourceSubtitle);
@@ -1531,18 +1784,19 @@ export const HymnalWorkspace: React.FC = () => {
               return (
                 <div
                   key={song.uuid}
+                  data-hymnal-song-item="true"
                   role="button"
                   tabIndex={0}
                   aria-selected={selected}
                   onClick={() => {
-                    setSelectedSongUuid(song.uuid);
+                    setSelectedSongUuid(song.uuid, { autoProject: false });
                   }}
                   onContextMenu={(e) => {
                     const items: ContextMenuEntry[] = [
                       {
                         label: t("hymnalExtra.openInVisor"),
                         icon: <Music />,
-                        onSelect: () => setSelectedSongUuid(song.uuid),
+                        onSelect: () => setSelectedSongUuid(song.uuid, { autoProject: false }),
                       },
                       {
                         label: t("hymnalExtra.quickPreview"),
@@ -1668,16 +1922,28 @@ export const HymnalWorkspace: React.FC = () => {
                     if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setSelectedSongUuid(song.uuid);
+                      setSelectedSongUuid(song.uuid, { autoProject: false });
                     } else if (e.key === "ArrowDown") {
                       e.preventDefault();
-                      (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                      const next = e.currentTarget.nextElementSibling as HTMLElement | null;
+                      if (next) {
+                        next.focus();
+                        next.scrollIntoView({ block: "nearest" });
+                      }
                     } else if (e.key === "ArrowUp") {
                       e.preventDefault();
-                      (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                      const prev = e.currentTarget.previousElementSibling as HTMLElement | null;
+                      if (prev) {
+                        prev.focus();
+                        prev.scrollIntoView({ block: "nearest" });
+                      } else {
+                        hymnalSearchInputRef.current?.focus();
+                      }
                     }
                   }}
-                  className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-start gap-2.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex ${
+                    hasBadges ? "items-start" : "items-center"
+                  } gap-2.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     selected
                       ? "bg-primary/15 border-primary/35 shadow-sm"
                       : "border-transparent hover:bg-accent/50"
@@ -1685,7 +1951,7 @@ export const HymnalWorkspace: React.FC = () => {
                 >
                   {selectionMode && (
                     <div
-                      className="pt-1.5 shrink-0"
+                      className={hasBadges ? "pt-1.5 shrink-0" : "shrink-0"}
                       onClick={(e) => e.stopPropagation()}
                     >
                       <Checkbox
@@ -1713,14 +1979,14 @@ export const HymnalWorkspace: React.FC = () => {
                     color={song.songTypeColor}
                     typeName={song.songTypeName}
                     size="sm"
-                    className="mt-0.5"
+                    className={hasBadges ? "mt-0.5" : undefined}
                   />
 
                   <div className="flex-1 min-w-0">
                     {/* Title + optional Version badge */}
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-xs font-semibold truncate leading-snug">
-                        {song.title}
+                        {formatSongTitle(song.title)}
                       </span>
                       {song.versionLabel && (
                         <span className="shrink-0 rounded-full border border-primary/35 bg-primary/10 px-1.5 py-0 text-[9.5px] font-medium text-primary leading-4">
@@ -1744,6 +2010,7 @@ export const HymnalWorkspace: React.FC = () => {
                     )}
 
                     {/* Song Type + Genre + Colored Tags + Status Badges */}
+                    {hasBadges && (
                     <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px] text-muted-foreground">
                       {song.songTypeName && (
                         <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
@@ -1754,6 +2021,51 @@ export const HymnalWorkspace: React.FC = () => {
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                           {song.musicGenreName}
                         </Badge>
+                      )}
+                      {song.hasAudio && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-full border border-emerald-500/35 bg-emerald-500/12 text-emerald-500 shrink-0"
+                              aria-label={t("songMedia.hasAudioTooltip")}
+                            >
+                              <Music className="h-2.5 w-2.5" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            {t("songMedia.hasAudioTooltip")}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      {song.hasVideo && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-full border border-sky-500/35 bg-sky-500/12 text-sky-500 shrink-0"
+                              aria-label={t("songMedia.hasVideoTooltip")}
+                            >
+                              <Film className="h-2.5 w-2.5" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            {t("songMedia.hasVideoTooltip")}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      {song.hasYoutube && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              className="inline-flex items-center justify-center h-[18px] w-[18px] rounded-full border border-red-500/35 bg-red-500/12 text-red-500 shrink-0"
+                              aria-label={t("songMedia.hasYoutubeTooltip")}
+                            >
+                              <Youtube className="h-2.5 w-2.5" />
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            {t("songMedia.hasYoutubeTooltip")}
+                          </TooltipContent>
+                        </Tooltip>
                       )}
                       {song.tags.map((tag) => {
                         const color = tag.color || "#3b82f6";
@@ -1803,6 +2115,7 @@ export const HymnalWorkspace: React.FC = () => {
                         </Tooltip>
                       )}
                     </div>
+                    )}
                   </div>
 
                   <div
@@ -2069,15 +2382,18 @@ export const HymnalWorkspace: React.FC = () => {
           />
         </div>
       ) : (
-        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
-          <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
-          <CardHeader className="h-[56px] py-0">
+        <Card className="h-full min-h-0 min-w-0 flex flex-col overflow-hidden">
+          <CardHeader className="relative z-10 h-[56px] py-0 px-4 flex items-center justify-between gap-3 shrink-0">
+            {/* Left: Song Title, Versions & Status Badge */}
             <div className="flex items-center gap-2.5 min-w-0">
               <Music className="h-4 w-4 text-primary shrink-0" />
               <div className="min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <CardTitle className="truncate leading-tight" title={activeSong.title}>
-                    {activeSong.title}
+                  <CardTitle
+                    className="truncate leading-tight"
+                    title={formatSongTitle(activeSong.title)}
+                  >
+                    {formatSongTitle(activeSong.title)}
                   </CardTitle>
                   {activeSong.versionLabel && (
                     <Badge variant="outline" className="shrink-0 text-[10px]">
@@ -2115,7 +2431,7 @@ export const HymnalWorkspace: React.FC = () => {
                         {activeSong.relatedVersions.map((ver) => (
                           <DropdownMenuItem
                             key={ver.uuid}
-                            onSelect={() => setSelectedSongUuid(ver.uuid)}
+                            onSelect={() => setSelectedSongUuid(ver.uuid, { autoProject: false })}
                           >
                             <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
                             <span className="truncate flex-1">
@@ -2186,9 +2502,10 @@ export const HymnalWorkspace: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            {/* Far Right: All Song Actions + Close X */}
+            <div className="flex items-center justify-end gap-1 shrink-0">
               {/* Wide screens: categorized round icon buttons */}
-              <div className="hidden min-[1560px]:flex items-center gap-1">
+              <div className="hidden min-[1120px]:flex items-center gap-1">
                 <Button
                   size="icon"
                   variant={viewMode === "simple" ? "default" : "ghost"}
@@ -2253,13 +2570,21 @@ export const HymnalWorkspace: React.FC = () => {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void handleAttachMedia()}>
+                        <DropdownMenuItem
+                          disabled={
+                            activeSong.localMedia.some((m) => m.mediaType === "audio") &&
+                            activeSong.localMedia.some((m) => m.mediaType === "video")
+                          }
+                          onClick={() => void handleAttachMedia()}
+                        >
                           <Upload className="h-3.5 w-3.5 mr-2" />
                           {t("hymnalExtra.uploadLocalMedia")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
+                          disabled={Boolean(activeSong.videoUrl?.trim())}
                           onClick={() => {
-                            setYoutubeUrlDraft(activeSong.videoUrl ?? "");
+                            if (activeSong.videoUrl?.trim()) return;
+                            setYoutubeUrlDraft("");
                             setYoutubeModalOpen(true);
                           }}
                         >
@@ -2343,7 +2668,7 @@ export const HymnalWorkspace: React.FC = () => {
               </div>
 
               {/* Compact screens: collapse all song actions into 3-dots menu (except Close X) */}
-              <div className="min-[1560px]:hidden">
+              <div className="min-[1120px]:hidden">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -2397,13 +2722,21 @@ export const HymnalWorkspace: React.FC = () => {
                     {canEdit && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => void handleAttachMedia()}>
+                        <DropdownMenuItem
+                          disabled={
+                            activeSong.localMedia.some((m) => m.mediaType === "audio") &&
+                            activeSong.localMedia.some((m) => m.mediaType === "video")
+                          }
+                          onSelect={() => void handleAttachMedia()}
+                        >
                           <Upload className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>{t("hymnalExtra.uploadLocalMedia")}</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem
+                          disabled={Boolean(activeSong.videoUrl?.trim())}
                           onSelect={() => {
-                            setYoutubeUrlDraft(activeSong.videoUrl ?? "");
+                            if (activeSong.videoUrl?.trim()) return;
+                            setYoutubeUrlDraft("");
                             setYoutubeModalOpen(true);
                           }}
                         >
@@ -2493,8 +2826,10 @@ export const HymnalWorkspace: React.FC = () => {
             </div>
           </CardHeader>
 
-            {/* LEFT PANE: Local Live Projection Preview */}
-            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
+          {/* 2-Column Split Body: Left Local Visor + Right Slides/Styles Tabs */}
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)]">
+            {/* LEFT PANE: Clean Local Live Projection Preview + Slide Neighbors + Media Bar */}
+            <div className="min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden text-xs">
               <LocalVisorStage
                 mode="hymnal"
                 payload={hymnalPreviewPayload}
@@ -2545,95 +2880,283 @@ export const HymnalWorkspace: React.FC = () => {
                 onToggleRecordTimings={() => void handleToggleRecordTimings()}
               />
 
+              {(() => {
+                const currentIdx = isThisSongLive ? liveIndex : 0;
+                const prevSlideItem =
+                  songSlides.length > 0 && currentIdx > 0 ? songSlides[currentIdx - 1] : null;
+                const nextSlideItem =
+                  songSlides.length > 0 && currentIdx + 1 < songSlides.length
+                    ? songSlides[currentIdx + 1]
+                    : null;
+                const hasSongMedia =
+                  activeSong.localMedia.length > 0 || Boolean(activeSong.videoUrl?.trim());
+                return (
+                  <SlideNeighborsStrip
+                    prev={
+                      prevSlideItem
+                        ? { badge: prevSlideItem.section || null, text: prevSlideItem.text }
+                        : null
+                    }
+                    next={
+                      nextSlideItem
+                        ? { badge: nextSlideItem.section || null, text: nextSlideItem.text }
+                        : null
+                    }
+                    onPrev={() => handleProjectSlide(Math.max(0, currentIdx - 1))}
+                    onNext={() =>
+                      handleProjectSlide(Math.min(songSlides.length - 1, currentIdx + 1))
+                    }
+                    compact={hasSongMedia}
+                  />
+                );
+              })()}
+
               <SongMediaBar
                 song={activeSong}
                 canEdit={canEdit}
-                onSongUpdated={setActiveSong}
+                onSongUpdated={(updated) => {
+                  setActiveSong(updated);
+                  void refreshSongs();
+                }}
               />
-
-              <div className="p-3.5">
-                <ProjectionStyleControls context="hymnal" />
-              </div>
             </div>
-          </div>
 
-          {/* RIGHT PANE: Full-height contrasting side pane */}
-          <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
-              <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Layers className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="text-xs font-semibold truncate">
-                    {viewMode === "simple"
+          {/* RIGHT PANE: Floating flat rounded container with Slides | Styles tabs */}
+          <div className="relative z-10 min-h-0 m-2.5 ml-0 rounded-2xl flex flex-col overflow-hidden surface-side-pane">
+            <SidePaneTabBar
+              tabs={[
+                {
+                  id: "slides",
+                  label:
+                    viewMode === "simple"
                       ? t("hymnalExtra.simpleViewTitle")
-                      : t("hymnalExtra.slidesTitle")}
-                  </span>
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 rounded-full bg-foreground/[0.08] px-2 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
-                    {songSlides.length}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {viewMode === "presentation" && sectionJumpTargets.length > 0 && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                      : t("hymnalExtra.slidesTitle"),
+                  icon: <Layers className="h-3.5 w-3.5 shrink-0" />,
+                  badge: songSlides.length,
+                },
+                {
+                  id: "styles",
+                  label: t("nav.styles"),
+                  icon: <Palette className="h-3.5 w-3.5 shrink-0" />,
+                },
+              ]}
+              activeTab={rightPaneTab}
+              onTabChange={setRightPaneTab}
+              actions={
+                rightPaneTab === "styles" ? (
+                  <StyleTabActions context="hymnal" target={styleTarget} />
+                ) : viewMode === "presentation" &&
+                  (sectionJumpTargets.length > 0 || songSlides.length > 0) ? (
+                  <>
+                    {/* Wide screens: show section jump + locate inline */}
+                    <div className="hidden min-[1600px]:flex items-center gap-1">
+                      {sectionJumpTargets.length > 0 && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <RoundIconButton
+                              size="sm"
+                              title={t("hymnalExtra.jumpToSectionMenuAria")}
+                              aria-label={t("hymnalExtra.jumpToSectionMenuAria")}
+                            >
+                              <ListMusic className="h-3.5 w-3.5" />
+                            </RoundIconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-64">
+                            <div className="max-h-72 overflow-y-auto overflow-x-hidden">
+                            <div className="px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground">
+                              {t("hymnalExtra.jumpToSectionMenuTitle")}
+                            </div>
+                            <DropdownMenuSeparator />
+                            {sectionJumpTargets.map((sec, sIdx) => {
+                              const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
+                              const isCurrentSection =
+                                activeSlideObj?.section?.trim().toLowerCase() ===
+                                sec.label.toLowerCase();
+                              return (
+                                <DropdownMenuItem
+                                  key={`${sec.label}-${sec.slideIndex}`}
+                                  onSelect={() => {
+                                    handleProjectSlide(sec.slideIndex);
+                                    window.requestAnimationFrame(() => {
+                                      scrollSlideIntoViewWithLookahead(
+                                        "data-hymnal-slide-index",
+                                        sec.slideIndex,
+                                        "center"
+                                      );
+                                    });
+                                  }}
+                                  className={`flex items-center gap-2 text-xs cursor-pointer ${
+                                    isCurrentSection ? "bg-primary/10 text-primary font-semibold" : ""
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center justify-center min-w-[22px] h-5 rounded-full bg-primary/15 text-primary px-1.5 text-[10px] font-mono font-semibold tabular-nums shrink-0">
+                                    {sIdx < 9 ? sIdx + 1 : `#${sec.slideIndex + 1}`}
+                                  </span>
+                                  <span className="truncate">{sec.label}</span>
+                                </DropdownMenuItem>
+                              );
+                            })}
+                            </div>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                      {songSlides.length > 0 && (
                         <RoundIconButton
                           size="sm"
-                          title={t("hymnalExtra.jumpToSectionMenuAria")}
-                          aria-label={t("hymnalExtra.jumpToSectionMenuAria")}
+                          title={t("hymnalExtra.locateSlideTitle")}
+                          aria-label={t("hymnalExtra.locateSlideTitle")}
+                          onClick={() => scrollToActiveHymnalSlide("center")}
                         >
-                          <ListMusic className="h-3.5 w-3.5" />
+                          <LocateFixed className="h-3.5 w-3.5" />
                         </RoundIconButton>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-64 max-h-72 overflow-y-auto">
-                        <div className="px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground">
-                          {t("hymnalExtra.jumpToSectionMenuTitle")}
-                        </div>
-                        <DropdownMenuSeparator />
-                        {sectionJumpTargets.map((sec, sIdx) => {
-                          const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
-                          const isCurrentSection =
-                            activeSlideObj?.section?.trim().toLowerCase() ===
-                            sec.label.toLowerCase();
-                          return (
-                            <DropdownMenuItem
-                              key={`${sec.label}-${sec.slideIndex}`}
-                              onSelect={() => {
-                                handleProjectSlide(sec.slideIndex);
-                                window.requestAnimationFrame(() => {
-                                  scrollSlideIntoViewWithLookahead(
-                                    "data-hymnal-slide-index",
-                                    sec.slideIndex,
-                                    "center"
-                                  );
-                                });
-                              }}
-                              className={`flex items-center gap-2 text-xs cursor-pointer ${
-                                isCurrentSection ? "bg-primary/10 text-primary font-semibold" : ""
-                              }`}
-                            >
-                              <span className="inline-flex items-center justify-center min-w-[22px] h-5 rounded-full bg-primary/15 text-primary px-1.5 text-[10px] font-mono font-semibold tabular-nums shrink-0">
-                                {sIdx < 9 ? sIdx + 1 : `#${sec.slideIndex + 1}`}
-                              </span>
-                              <span className="truncate">{sec.label}</span>
-                            </DropdownMenuItem>
-                          );
-                        })}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                  {viewMode === "presentation" && songSlides.length > 0 && (
-                    <RoundIconButton
-                      size="sm"
-                      title={t("hymnalExtra.locateSlideTitle")}
-                      aria-label={t("hymnalExtra.locateSlideTitle")}
-                      onClick={() => scrollToActiveHymnalSlide("center")}
-                    >
-                      <LocateFixed className="h-3.5 w-3.5" />
-                    </RoundIconButton>
-                  )}
-                </div>
-              </div>
+                      )}
+                    </div>
 
-        {!activeSong ? (
+                    {/* Compact right pane: collapse into single 3-dots menu */}
+                    <div className="min-[1600px]:hidden">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <RoundIconButton
+                            size="sm"
+                            title={t("hymnalExtra.jumpToSectionMenuAria")}
+                            aria-label={t("hymnalExtra.jumpToSectionMenuAria")}
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </RoundIconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-60">
+                          <div className="max-h-72 overflow-y-auto overflow-x-hidden">
+                          {songSlides.length > 0 && (
+                            <DropdownMenuItem onSelect={() => scrollToActiveHymnalSlide("center")}>
+                              <LocateFixed className="h-3.5 w-3.5 text-primary" />
+                              <span>{t("hymnalExtra.locateSlideTitle")}</span>
+                            </DropdownMenuItem>
+                          )}
+                          {sectionJumpTargets.length > 0 && (
+                            <>
+                              {songSlides.length > 0 && <DropdownMenuSeparator />}
+                              <div className="px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+                                {t("hymnalExtra.jumpToSectionMenuTitle")}
+                              </div>
+                              {sectionJumpTargets.map((sec, sIdx) => {
+                                const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
+                                const isCurrentSection =
+                                  activeSlideObj?.section?.trim().toLowerCase() ===
+                                  sec.label.toLowerCase();
+                                return (
+                                  <DropdownMenuItem
+                                    key={`compact-${sec.label}-${sec.slideIndex}`}
+                                    onSelect={() => {
+                                      handleProjectSlide(sec.slideIndex);
+                                      window.requestAnimationFrame(() => {
+                                        scrollSlideIntoViewWithLookahead(
+                                          "data-hymnal-slide-index",
+                                          sec.slideIndex,
+                                          "center"
+                                        );
+                                      });
+                                    }}
+                                    className={`flex items-center gap-2 text-xs cursor-pointer ${
+                                      isCurrentSection ? "bg-primary/10 text-primary font-semibold" : ""
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center justify-center min-w-[22px] h-5 rounded-full bg-primary/15 text-primary px-1.5 text-[10px] font-mono font-semibold tabular-nums shrink-0">
+                                      {sIdx < 9 ? sIdx + 1 : `#${sec.slideIndex + 1}`}
+                                    </span>
+                                    <span className="truncate">{sec.label}</span>
+                                  </DropdownMenuItem>
+                                );
+                              })}
+                            </>
+                          )}
+                          </div>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </>
+                ) : viewMode === "simple" ? (
+                  <>
+                    {/* Wide screens: show A- / A+ inline */}
+                    <div className="hidden min-[1600px]:flex items-center gap-1">
+                      <RoundIconButton
+                        size="sm"
+                        title={`${t("hymnalExtra.fontSizeLabel")} (-)`}
+                        aria-label={`${t("hymnalExtra.fontSizeLabel")} (-)`}
+                        disabled={simpleFontSize <= 12}
+                        onClick={() => setSimpleFontSize((s) => Math.max(12, s - 2))}
+                        className="text-[10.5px] font-bold"
+                      >
+                        A-
+                      </RoundIconButton>
+                      <RoundIconButton
+                        size="sm"
+                        title={`${t("hymnalExtra.fontSizeLabel")} (+)`}
+                        aria-label={`${t("hymnalExtra.fontSizeLabel")} (+)`}
+                        disabled={simpleFontSize >= 32}
+                        onClick={() => setSimpleFontSize((s) => Math.min(32, s + 2))}
+                        className="text-[10.5px] font-bold"
+                      >
+                        A+
+                      </RoundIconButton>
+                    </div>
+
+                    {/* Compact right pane: collapse into single 3-dots menu */}
+                    <div className="min-[1600px]:hidden">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <RoundIconButton
+                            size="sm"
+                            title={t("hymnalExtra.fontSizeLabel")}
+                            aria-label={t("hymnalExtra.fontSizeLabel")}
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </RoundIconButton>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
+                            <span>{t("hymnalExtra.fontSizeLabel")}</span>
+                            <span className="font-mono text-primary tabular-nums">
+                              {simpleFontSize}px
+                            </span>
+                          </div>
+                          <DropdownMenuSeparator />
+                          <div className="p-1.5 grid grid-cols-2 gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs font-semibold"
+                              disabled={simpleFontSize <= 12}
+                              onClick={() => setSimpleFontSize((s) => Math.max(12, s - 2))}
+                            >
+                              A-
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs font-semibold"
+                              disabled={simpleFontSize >= 32}
+                              onClick={() => setSimpleFontSize((s) => Math.min(32, s + 2))}
+                            >
+                              A+
+                            </Button>
+                          </div>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </>
+                ) : null
+              }
+            />
+
+        {rightPaneTab === "styles" ? (
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
+            <ProjectionStyleControls
+              context="hymnal"
+              target={styleTarget}
+              onTargetChange={setStyleTarget}
+            />
+          </div>
+        ) : !activeSong ? (
           <div className="flex-1 flex items-center justify-center p-4">
             <EmptyState
               compact
@@ -2644,71 +3167,10 @@ export const HymnalWorkspace: React.FC = () => {
           </div>
         ) : (
           <>
-            {/* Quick Section Jump Pills (click or keys 1..9) */}
-            {viewMode === "presentation" && sectionJumpTargets.length > 1 && (
-              <div className="px-3.5 pt-2.5 pb-1 flex items-center gap-1 flex-wrap shrink-0">
-                {sectionJumpTargets.map((sec, sIdx) => {
-                  const activeSlideObj = songSlides[isThisSongLive ? liveIndex : 0];
-                  const isCurrentSection =
-                    activeSlideObj?.section?.trim().toLowerCase() === sec.label.toLowerCase();
-                  return (
-                    <button
-                      key={`${sec.label}-${sec.slideIndex}`}
-                      type="button"
-                      onClick={() => handleProjectSlide(sec.slideIndex)}
-                      title={
-                        sIdx < 9
-                          ? t("hymnalExtra.jumpToSectionKey", {
-                              section: sec.label,
-                              key: sIdx + 1,
-                            })
-                          : t("hymnalExtra.jumpToSection", { section: sec.label })
-                      }
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold transition-colors ${
-                        isCurrentSection
-                          ? "bg-primary text-primary-foreground shadow-sm"
-                          : "bg-muted/70 text-muted-foreground hover:bg-accent hover:text-foreground"
-                      }`}
-                    >
-                      {sIdx < 9 && (
-                        <span className="text-[9.5px] font-mono opacity-75">{sIdx + 1}</span>
-                      )}
-                      <span className="truncate max-w-[90px]">{sec.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
             {/* Scrollable Slides List / Simple ChordPro View */}
-            <div
-              className={`flex-1 min-h-0 overflow-y-auto px-3.5 pb-3 space-y-2 ${
-                viewMode === "presentation" && sectionJumpTargets.length > 1 ? "pt-1.5" : "pt-2.5"
-              }`}
-            >
+            <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-3 space-y-2">
               {viewMode === "simple" ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span className="text-[11px] text-muted-foreground">
-                      {t("hymnalExtra.fontSizeLabel")}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => setSimpleFontSize((s) => Math.max(12, s - 2))}
-                    >
-                      A-
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => setSimpleFontSize((s) => Math.min(32, s + 2))}
-                    >
-                      A+
-                    </Button>
-                  </div>
                   {activeSong.slides.map((slide) => (
                     <div key={slide.uuid} className="rounded-xl border p-3 bg-muted/20 space-y-1.5">
                       <div className="text-[11px] font-semibold text-primary uppercase tracking-wide">
@@ -2877,8 +3339,47 @@ export const HymnalWorkspace: React.FC = () => {
                 })
               )}
             </div>
+
+            {/* Slides Footer: Project to External Display / Stop Projecting */}
+            <div className="p-3 pt-2 shrink-0">
+              {(() => {
+                const isProjectingExternal = projectorOpen && isThisSongLive;
+                return (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isProjectingExternal ? "outline" : "default"}
+                    className={`w-full h-8 text-xs ${
+                      isProjectingExternal
+                        ? "border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        : ""
+                    }`}
+                    disabled={!isProjectingExternal && songSlides.length === 0}
+                    onClick={() => {
+                      if (isProjectingExternal) {
+                        useProjectionStore.getState().clearScreen();
+                      } else {
+                        handleProjectSlide(isThisSongLive ? liveIndex : 0);
+                        void openExternalProjectorIfClosed();
+                      }
+                    }}
+                  >
+                    {isProjectingExternal ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" /> {t("common.stopProjecting")}
+                      </>
+                    ) : (
+                      <>
+                        <Send className="h-3.5 w-3.5" /> {t("common.project")}
+                      </>
+                    )}
+                  </Button>
+                );
+              })()}
+            </div>
           </>
         )}
+          </div>
           </div>
         </Card>
       )}
@@ -3072,6 +3573,7 @@ export const HymnalWorkspace: React.FC = () => {
                   youtubeUrlDraft.trim() || null
                 );
                 setActiveSong(updated);
+                void refreshSongs();
                 setYoutubeModalOpen(false);
                 notifySuccess(
                   youtubeUrlDraft.trim()

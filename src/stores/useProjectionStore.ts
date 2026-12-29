@@ -137,6 +137,7 @@ interface ProjectionState {
   songTone: string | null;
   songTypeColor: string | null;
   songIsMix: boolean;
+  bibleColor: string | null;
   preferences: ProjectorPreferences;
   projectorOpen: boolean;
   stageOpen: boolean;
@@ -156,6 +157,7 @@ interface ProjectionState {
   screensaverLogo: LiveScreensaverLogo | null;
   songAudioState: LiveSongAudioState | null;
   songVideoState: LiveSongVideoState | null;
+  songYoutubeState: LiveSongVideoState | null;
   audioOutputInfo: AudioOutputInfo | null;
   setlistPlayback: SetlistPlaybackContext | null;
   slideTransition: SlideTransitionStyle;
@@ -173,6 +175,7 @@ interface ProjectionState {
   setScreensaverLogo: (logo: LiveScreensaverLogo | null) => void;
   setSongAudioState: (audioState: LiveSongAudioState | null) => void;
   setSongVideoState: (videoState: LiveSongVideoState | null) => void;
+  setSongYoutubeState: (youtubeState: LiveSongVideoState | null) => void;
   setAudioOutputInfo: (info: AudioOutputInfo | null) => void;
   loadCustomStyles: (force?: boolean) => Promise<void>;
   setCustomStyles: (styles: ProjectorStylePreset[]) => void;
@@ -188,6 +191,7 @@ interface ProjectionState {
       songTone?: string | null;
       songTypeColor?: string | null;
       songIsMix?: boolean;
+      bibleColor?: string | null;
       transposeSemitones?: number;
       preserveSetlistPlayback?: boolean;
     }
@@ -221,6 +225,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   songTone: null,
   songTypeColor: null,
   songIsMix: false,
+  bibleColor: null,
   preferences: DEFAULT_PREFERENCES,
   projectorOpen: false,
   stageOpen: false,
@@ -240,6 +245,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
   screensaverLogo: loadSavedScreensaverLogo(),
   songAudioState: null,
   songVideoState: null,
+  songYoutubeState: null,
   audioOutputInfo: null,
   setlistPlayback: null,
   slideTransition: getSavedSlideTransition(),
@@ -335,6 +341,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   setSongVideoState: (songVideoState) => set({ songVideoState }),
 
+  setSongYoutubeState: (songYoutubeState) => set({ songYoutubeState }),
+
   setAudioOutputInfo: (audioOutputInfo) => set({ audioOutputInfo }),
 
   loadCustomStyles: async (force = false) => {
@@ -369,17 +377,6 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     const clampedIndex = Math.max(0, Math.min(startIndex, Math.max(0, slides.length - 1)));
     const resolvedSongUuid =
       source === "song" ? (meta?.songUuid ?? inferSongUuidFromSlides(slides)) : null;
-    const prevMedia = get().mediaOverlay;
-    const keepMedia =
-      prevMedia !== null &&
-      source === "song" &&
-      !prevMedia.songUuid.startsWith("channel:") &&
-      (resolvedSongUuid !== null
-        ? prevMedia.songUuid === resolvedSongUuid
-        : slides.some(
-            (s) =>
-              s.id === `${prevMedia.songUuid}-cover` || s.id.startsWith(prevMedia.songUuid)
-          ));
     set({
       source,
       slides,
@@ -391,8 +388,9 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       songTone: meta?.songTone ?? null,
       songTypeColor: meta?.songTypeColor ?? null,
       songIsMix: meta?.songIsMix ?? false,
+      bibleColor: meta?.bibleColor ?? null,
       transposeSemitones: meta?.transposeSemitones ?? get().transposeSemitones,
-      mediaOverlay: keepMedia ? prevMedia : null,
+      mediaOverlay: null,
       ...(meta?.preserveSetlistPlayback ? {} : { setlistPlayback: null }),
     });
     get().broadcastNow();
@@ -402,7 +400,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     const { slides } = get();
     if (slides.length === 0) return;
     const clamped = Math.max(0, Math.min(index, slides.length - 1));
-    set({ slideIndex: clamped, panicMode: "normal", scrollRatio: 0 });
+    set({ slideIndex: clamped, panicMode: "normal", scrollRatio: 0, mediaOverlay: null });
     get().broadcastNow();
   },
 
@@ -410,7 +408,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     const { slides, slideIndex, preferences, setlistPlayback } = get();
     if (slides.length === 0) return;
     if (slideIndex + 1 < slides.length) {
-      set({ slideIndex: slideIndex + 1, panicMode: "normal", scrollRatio: 0 });
+      set({ slideIndex: slideIndex + 1, panicMode: "normal", scrollRatio: 0, mediaOverlay: null });
       get().broadcastNow();
     } else if (
       setlistPlayback &&
@@ -418,7 +416,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     ) {
       void setlistPlayback.onNavigateItem(setlistPlayback.activeIndex + 1, false);
     } else if (preferences.loopEnabled) {
-      set({ slideIndex: 0, panicMode: "normal", scrollRatio: 0 });
+      set({ slideIndex: 0, panicMode: "normal", scrollRatio: 0, mediaOverlay: null });
       get().broadcastNow();
     } else {
       set({ autoplayActive: false });
@@ -429,7 +427,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     const { slides, slideIndex, setlistPlayback } = get();
     if (slides.length === 0) return;
     if (slideIndex > 0) {
-      set({ slideIndex: slideIndex - 1, panicMode: "normal", scrollRatio: 0 });
+      set({ slideIndex: slideIndex - 1, panicMode: "normal", scrollRatio: 0, mediaOverlay: null });
       get().broadcastNow();
     } else if (setlistPlayback && setlistPlayback.activeIndex > 0) {
       void setlistPlayback.onNavigateItem(setlistPlayback.activeIndex - 1, true);
@@ -463,6 +461,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       songTone: null,
       songTypeColor: null,
       songIsMix: false,
+      bibleColor: null,
       autoplayActive: false,
       autoplayRemainingSeconds: null,
       scrollRatio: 0,
@@ -512,6 +511,8 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       state.songAudioState !== null && deletedSet.has(state.songAudioState.songUuid);
     const shouldClearSongVideo =
       state.songVideoState !== null && deletedSet.has(state.songVideoState.songUuid);
+    const shouldClearSongYoutube =
+      state.songYoutubeState !== null && deletedSet.has(state.songYoutubeState.songUuid);
 
     const nextQuickQueue = state.quickQueue.filter((item) => !deletedSet.has(item.uuid));
     const quickQueueChanged = nextQuickQueue.length !== state.quickQueue.length;
@@ -585,6 +586,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
             songTone: null,
             songTypeColor: null,
             songIsMix: false,
+            bibleColor: null,
             autoplayActive: false,
             autoplayRemainingSeconds: null,
             scrollRatio: 0,
@@ -593,6 +595,7 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
       mediaOverlay: nextMediaOverlay,
       songAudioState: shouldClearSongAudio ? null : state.songAudioState,
       songVideoState: shouldClearSongVideo ? null : state.songVideoState,
+      songYoutubeState: shouldClearSongYoutube ? null : state.songYoutubeState,
       quickQueue: nextQuickQueue,
       setlistPlayback: nextSetlistPlayback,
     });
@@ -610,10 +613,11 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
 
   setAutoplayActive: (active) => {
     const prev = get().autoplayActive;
-    if (prev === active) return;
+    const hasOverlay = get().mediaOverlay !== null;
+    if (prev === active && !(active && hasOverlay)) return;
     set({
       autoplayActive: active,
-      ...(active ? {} : { autoplayRemainingSeconds: null }),
+      ...(active ? { mediaOverlay: null } : { autoplayRemainingSeconds: null }),
     });
     get().broadcastNow();
   },

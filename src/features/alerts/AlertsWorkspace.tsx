@@ -14,6 +14,7 @@ import {
   Image as ImageIcon,
   LocateFixed,
   MoreVertical,
+  Palette,
   Pause,
   Play,
   Plus,
@@ -35,6 +36,7 @@ import { readFile } from "@tauri-apps/plugin-fs";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "@/lib/tauriApi";
 import { useT } from "@/i18n";
+import { openExternalProjectorIfClosed } from "@/lib/setlistPlayback";
 import { applySlideLineFormatting } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore } from "@/stores/useAppStore";
@@ -42,7 +44,10 @@ import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjec
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
-import { ProjectionStyleControls } from "@/features/projector/ProjectionStyleControls";
+import { AlertsLiveToolsStrip } from "@/features/projector/VisorBottomStrip";
+import { ProjectionStyleControls, StyleTabActions } from "@/features/projector/ProjectionStyleControls";
+import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
+import type { VisorTarget } from "@/lib/visorStyles";
 import {
   createMediaItemFromFile,
   createMediaItemFromPath,
@@ -64,7 +69,7 @@ import { ShortcutKbd } from "@/components/ui/kbd";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Slider } from "@/components/ui/slider";
-import { TablePagination } from "@/components/ui/table-pagination";
+import { TablePagination, useAutoPageSize } from "@/components/ui/table-pagination";
 import { openContextMenu } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
@@ -111,6 +116,8 @@ export const AlertsWorkspace: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   const [isComposingNew, setIsComposingNew] = useState(false);
+  const [rightPaneTab, setRightPaneTab] = useState<"editor" | "styles">("editor");
+  const [styleTarget, setStyleTarget] = useState<VisorTarget>("internal");
 
   const [draftTitle, setDraftTitle] = useState("");
   const [draftText, setDraftText] = useState("");
@@ -593,7 +600,14 @@ export const AlertsWorkspace: React.FC = () => {
   const hasActiveEditor = isComposingNew || selectedAlert !== null;
 
   const [alertPage, setAlertPage] = useState(1);
-  const alertPageSize = 15;
+  const alertsListRef = useRef<HTMLDivElement | null>(null);
+  const { pageSize: alertPageSize } = useAutoPageSize(alertsListRef, {
+    rowHeight: 68,
+    paddingY: 12,
+    minRows: 5,
+    fallback: 12,
+    reattachKey: `${activeTab}:${channelMode}`,
+  });
 
   const filteredAlerts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -780,18 +794,7 @@ export const AlertsWorkspace: React.FC = () => {
       songTone: null,
     });
 
-    try {
-      const [actualProj, actualStage] = await api
-        .getDisplayWindowsStatus()
-        .catch(() => [projectorOpen, stageOpen] as [boolean, boolean]);
-      if (!actualProj) {
-        await api.openProjectorWindow(preferences.projectorMonitor, true);
-        setDisplayStatus(true, actualStage);
-        window.setTimeout(() => broadcastNow(), 350);
-      }
-    } catch (err) {
-      showErrorDialog(t("alertsExtra.cannotOpenProjector"), err);
-    }
+    await openExternalProjectorIfClosed();
   };
 
   const handleSaveAlert = async (saveAsNew = false) => {
@@ -935,38 +938,26 @@ export const AlertsWorkspace: React.FC = () => {
           </div>
         </CardHeader>
 
-        {/* Channel Mode Switcher: Alertas | Multimedia */}
-        <div className="px-3.5 pt-1 pb-2 shrink-0">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1">
-            <button
-              type="button"
-              onClick={() => setChannelMode("alerts")}
-              className={`h-7 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                channelMode === "alerts"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Bell className="h-3 w-3" />
-              <span>{t("alerts.alertsTab")}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setChannelMode("media")}
-              className={`h-7 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                channelMode === "media"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Film className="h-3 w-3" />
-              <span>{t("mediaChannel.heading")}</span>
-              {mediaItems.length > 0 && (
-                <span className="text-[10px] opacity-80 tabular-nums">({mediaItems.length})</span>
-              )}
-            </button>
-          </div>
-        </div>
+        {/* Channel Mode Switcher: Alertas | Multimedia (underline tabs) */}
+        <SidePaneTabBar
+          fullWidth
+          className="h-9 px-3 border-b border-border/60 mb-2"
+          tabs={[
+            {
+              id: "alerts",
+              label: t("alerts.alertsTab"),
+              icon: <Bell className="h-3.5 w-3.5 shrink-0" />,
+            },
+            {
+              id: "media",
+              label: t("mediaChannel.heading"),
+              icon: <Film className="h-3.5 w-3.5 shrink-0" />,
+              badge: mediaItems.length > 0 ? mediaItems.length : null,
+            },
+          ]}
+          activeTab={channelMode}
+          onTabChange={setChannelMode}
+        />
 
         {channelMode === "alerts" ? (
         <>
@@ -987,7 +978,7 @@ export const AlertsWorkspace: React.FC = () => {
           />
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+        <div ref={alertsListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
           {filteredAlerts.length === 0 ? (
             <div className="h-full flex items-center justify-center p-3">
               <EmptyState
@@ -1443,7 +1434,7 @@ export const AlertsWorkspace: React.FC = () => {
                 </div>
               </CardHeader>
 
-              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
+              <div className="flex-1 min-h-0 flex flex-col pb-2.5 text-xs">
                 <LocalVisorStage
                   mode="alerts"
                   payload={mediaPreviewPayload}
@@ -1795,9 +1786,9 @@ export const AlertsWorkspace: React.FC = () => {
           />
         </div>
       ) : (
-        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)] overflow-hidden">
-          <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
-          <CardHeader className="h-[56px] py-0">
+        <Card className="h-full min-h-0 min-w-0 flex flex-col overflow-hidden">
+          <CardHeader className="relative z-10 h-[56px] py-0 px-4 flex items-center justify-between gap-3 shrink-0">
+            {/* Left: Alert Title, Subtitle & Status Badges */}
             <div className="flex items-center gap-2 min-w-0">
               <Bell className="h-4 w-4 text-primary shrink-0" />
               <div className="min-w-0">
@@ -1816,21 +1807,15 @@ export const AlertsWorkspace: React.FC = () => {
               >
                 {isThisAlertLive ? t("alertsExtra.badgeLive") : t("alertsExtra.badgePreview")}
               </Badge>
+              {isDirty && (
+                <Badge variant="outline" className="text-[10px] shrink-0 hidden sm:inline-flex">
+                  {t("alertsExtra.unsavedBadge")}
+                </Badge>
+              )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {isThisAlertLive && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 px-2.5 text-[11px]"
-                  onClick={clearScreen}
-                >
-                  <EyeOff className="h-3.5 w-3.5" /> {t("alertsExtra.removeFromScreen")}
-                </Button>
-              )}
-
+            {/* Far Right: Close X */}
+            <div className="flex items-center justify-end gap-1.5 shrink-0">
               <Button
                 type="button"
                 size="icon"
@@ -1844,8 +1829,10 @@ export const AlertsWorkspace: React.FC = () => {
             </div>
           </CardHeader>
 
-            {/* LEFT/CENTER: Edge-to-edge Local Visor + Quick Style Controls (identical to Hymnal & Bible) */}
-            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden text-xs">
+          {/* 2-Column Split Body: Left Local Visor + Right Editor/Styles Tabs */}
+          <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)_clamp(290px,22vw,440px)]">
+            {/* LEFT/CENTER: Clean Local Visor + Live Tools Quick Strip */}
+            <div className="min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden text-xs">
               <LocalVisorStage
                 mode="alerts"
                 payload={alertPreviewPayload}
@@ -1887,27 +1874,42 @@ export const AlertsWorkspace: React.FC = () => {
                 }
               />
 
-              <div className="p-4 space-y-4">
-                <ProjectionStyleControls context="alerts" />
-              </div>
+              <AlertsLiveToolsStrip />
             </div>
-          </div>
 
-          {/* RIGHT: Full-height contrasting side pane */}
-          <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
-              <div className="h-[56px] px-3.5 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Bell className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="text-xs font-semibold truncate">
-                    {t("alertsExtra.editAlertTitle")}
-                  </span>
+          {/* RIGHT: Floating flat rounded container with Alert Editor | Styles tabs */}
+          <div className="relative z-10 min-h-0 m-2.5 ml-0 rounded-2xl flex flex-col overflow-hidden surface-side-pane">
+              <SidePaneTabBar
+                tabs={[
+                  {
+                    id: "editor",
+                    label: t("alertsExtra.editAlertTitle"),
+                    icon: <Bell className="h-3.5 w-3.5 shrink-0" />,
+                  },
+                  {
+                    id: "styles",
+                    label: t("nav.styles"),
+                    icon: <Palette className="h-3.5 w-3.5 shrink-0" />,
+                  },
+                ]}
+                activeTab={rightPaneTab}
+                onTabChange={setRightPaneTab}
+                actions={
+                  rightPaneTab === "styles" ? (
+                    <StyleTabActions context="alerts" target={styleTarget} />
+                  ) : null
+                }
+              />
+              {rightPaneTab === "styles" ? (
+                <div className="flex-1 min-h-0 overflow-y-auto p-3.5">
+                  <ProjectionStyleControls
+                    context="alerts"
+                    target={styleTarget}
+                    onTargetChange={setStyleTarget}
+                  />
                 </div>
-                {isDirty && (
-                  <Badge variant="outline" className="text-[10px] shrink-0">
-                    {t("alertsExtra.unsavedBadge")}
-                  </Badge>
-                )}
-              </div>
+              ) : (
+              <>
               <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-2.5 pb-4 space-y-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="alert-title" className="text-xs">
@@ -1940,18 +1942,39 @@ export const AlertsWorkspace: React.FC = () => {
               </div>
 
               <div className="p-3.5 space-y-2 shrink-0">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="w-full h-8 text-xs"
-                  disabled={draftSlides.length === 0}
-                  onClick={() => handleProjectNow()}
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {isThisAlertLive
-                    ? t("alertsExtra.updateOnScreen")
-                    : t("alertsExtra.projectToExternal")}
-                </Button>
+                {(() => {
+                  const isProjectingExternal = projectorOpen && isThisAlertLive;
+                  return (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={isProjectingExternal ? "outline" : "default"}
+                      className={`w-full h-8 text-xs ${
+                        isProjectingExternal
+                          ? "border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          : ""
+                      }`}
+                      disabled={!isProjectingExternal && draftSlides.length === 0}
+                      onClick={() => {
+                        if (isProjectingExternal) {
+                          clearScreen();
+                        } else {
+                          void handleProjectNow();
+                        }
+                      }}
+                    >
+                      {isProjectingExternal ? (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" /> {t("common.stopProjecting")}
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-3.5 w-3.5" /> {t("common.project")}
+                        </>
+                      )}
+                    </Button>
+                  );
+                })()}
 
                 <div className="flex items-center gap-2">
                   <Button
@@ -1985,6 +2008,9 @@ export const AlertsWorkspace: React.FC = () => {
                   )}
                 </div>
               </div>
+              </>
+              )}
+          </div>
           </div>
         </Card>
       )}

@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult};
 use crate::models::MonitorDescriptor;
+#[cfg(not(target_os = "windows"))]
 use std::time::Duration;
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
@@ -8,6 +9,8 @@ use tauri::{
 
 pub const PROJECTOR_WINDOW_LABEL: &str = "projector";
 pub const STAGE_WINDOW_LABEL: &str = "stage";
+
+static DISPLAY_WINDOW_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Lists all connected physical monitors for native Tauri multi-monitor projection.
 pub fn list_available_monitors(app: &AppHandle) -> AppResult<Vec<MonitorDescriptor>> {
@@ -74,6 +77,9 @@ pub fn open_or_focus_display_window(
     preferred_monitor: Option<&str>,
     fullscreen: bool,
 ) -> AppResult<()> {
+    let _guard = DISPLAY_WINDOW_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let monitors = list_available_monitors(app).unwrap_or_default();
     let target_monitor = preferred_monitor
         .and_then(|name| monitors.iter().find(|m| m.name == name))
@@ -209,8 +215,12 @@ fn schedule_fullscreen(app: AppHandle, label: String, target_monitor: Option<Mon
 }
 
 pub fn close_display_window(app: &AppHandle, label: &str) -> AppResult<()> {
+    let _guard = DISPLAY_WINDOW_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(window) = app.get_webview_window(label) {
         let was_fullscreen = window.is_fullscreen().unwrap_or(false);
+        #[cfg(target_os = "macos")]
         if was_fullscreen {
             // On macOS, calling destroy()/close() synchronously right after set_fullscreen(false)
             // is ignored by WindowServer during the Space transition animation.
@@ -221,6 +231,9 @@ pub fn close_display_window(app: &AppHandle, label: &str) -> AppResult<()> {
             let label_owned = label.to_string();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(650)).await;
+                let _g = DISPLAY_WINDOW_LOCK
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 if let Some(win) = app_clone.get_webview_window(&label_owned) {
                     if !win.is_visible().unwrap_or(false) {
                         if win.destroy().is_err() {
@@ -230,6 +243,16 @@ pub fn close_display_window(app: &AppHandle, label: &str) -> AppResult<()> {
                 }
             });
         } else {
+            let _ = window.hide();
+            if window.destroy().is_err() {
+                let _ = window.close();
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            if was_fullscreen {
+                let _ = window.set_fullscreen(false);
+            }
             let _ = window.hide();
             if window.destroy().is_err() {
                 let _ = window.close();

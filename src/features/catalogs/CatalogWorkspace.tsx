@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Disc3,
   Globe,
@@ -32,7 +32,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { TablePagination } from "@/components/ui/table-pagination";
+import { TablePagination, useAutoPageSize } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { PageHeader } from "@/components/ui/page-header";
@@ -161,7 +161,13 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
   const [search, setSearch] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const tableBodyRef = useRef<HTMLDivElement | null>(null);
+  const {
+    pageSize,
+    autoPageSize,
+    isAutoPageSize,
+    setManualPageSize,
+  } = useAutoPageSize(tableBodyRef, { rowHeight: 46, minRows: 5, fallback: 10 });
 
   // Add-only form state (left floating container)
   const [addName, setAddName] = useState("");
@@ -575,7 +581,7 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
             </div>
 
             {/* Scrollable Table Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
+            <div ref={tableBodyRef} className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/60">
           {paginatedItems.length === 0 ? (
             <EmptyState
               icon={
@@ -778,8 +784,11 @@ export const CatalogWorkspace: React.FC<CatalogWorkspaceProps> = ({ kind }) => {
                 totalItems={filteredItems.length}
                 page={page}
                 pageSize={pageSize}
+                autoPageSize={autoPageSize}
+                isAutoPageSize={isAutoPageSize}
+                onResetAutoPageSize={() => setManualPageSize(null)}
                 onPageChange={setPage}
-                onPageSizeChange={setPageSize}
+                onPageSizeChange={(next) => setManualPageSize(next)}
               />
             </div>
           </div>

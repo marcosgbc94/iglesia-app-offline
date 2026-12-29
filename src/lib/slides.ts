@@ -1,5 +1,6 @@
 import type { BibleVerse, PresentationSlide, Song } from "@/types/models";
 import { stripChords } from "@/lib/chordpro";
+import { formatSongTitle } from "@/lib/utils";
 import { tCurrent } from "@/i18n";
 
 /**
@@ -38,10 +39,11 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
         ? `#${song.number}`
         : null;
 
+    const displayTitle = formatSongTitle(song.title);
     slides.push({
       id: `${song.uuid}-cover`,
       kind: "cover",
-      title: song.title,
+      title: displayTitle,
       subtitle: [
         coverSourceLabel || null,
         song.toneName ? tCurrent("common.keyPrefix", { tone: song.toneName }) : null,
@@ -49,20 +51,21 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
       ]
         .filter(Boolean)
         .join("  •  "),
-      text: song.title,
+      text: displayTitle,
       tone: song.toneName,
       footerCredits,
       licenseRequired,
     });
   }
 
+  const displaySongTitle = formatSongTitle(song.title);
   for (const slide of song.slides) {
     const cleanText = stripChords(slide.chordText || slide.text);
     slides.push({
       id: slide.uuid,
       kind: song.isNote ? "note" : "lyric",
       section: slide.section,
-      title: song.isMix ? slide.mixTitle || song.title : song.title,
+      title: song.isMix ? formatSongTitle(slide.mixTitle || song.title) : displaySongTitle,
       text: cleanText,
       chordText: slide.chordText,
       tone: slide.tone || song.toneName,
@@ -78,7 +81,7 @@ export function buildSongSlideSequence(song: Song, churchCcli?: string | null): 
       id: `${song.uuid}-end`,
       kind: "end",
       section: endLabel,
-      title: song.title,
+      title: displaySongTitle,
       text: endLabel,
       footerCredits,
       licenseRequired,

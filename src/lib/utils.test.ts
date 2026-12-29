@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { useI18nStore } from "@/i18n";
-import { formatLocalDateTime, formatRelativeTime, formatRelativeTimeEs } from "@/lib/utils";
+import { formatLocalDateTime, formatRelativeTime, formatRelativeTimeEs, formatSongTitle } from "@/lib/utils";
 
 describe("formatRelativeTimeEs", () => {
   const base = Date.parse("2026-12-15T20:00:00Z");
@@ -68,5 +68,17 @@ describe("locale-aware time & date formatters", () => {
     expect(formatLocalDateTime(null)).toBe("No date recorded");
     expect(formatLocalDateTime("invalid-date")).toBe("invalid-date");
     expect(formatLocalDateTime(sampleIso)).toBe(new Date(sampleIso).toLocaleString("en", expectedOptions));
+  });
+});
+
+describe("formatSongTitle", () => {
+  it("capitalizes words while keeping Spanish/English connector words lowercase", () => {
+    expect(formatSongTitle("A cada instante de mi vida")).toBe("A Cada Instante de Mi Vida");
+    expect(formatSongTitle("A solas con jesús")).toBe("A Solas con Jesús");
+    expect(formatSongTitle("A la casa de jairo iba jesús")).toBe("A la Casa de Jairo Iba Jesús");
+    expect(formatSongTitle("A jesucristo ven sin tardar")).toBe("A Jesucristo Ven sin Tardar");
+    expect(formatSongTitle("¡oh cuán grande es él!")).toBe("¡Oh Cuán Grande Es Él!");
+    expect(formatSongTitle("A CADA INSTANTE DE MI VIDA")).toBe("A Cada Instante de Mi Vida");
+    expect(formatSongTitle("Abre mis ojos, oh cristo")).toBe("Abre Mis Ojos, Oh Cristo");
   });
 });

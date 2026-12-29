@@ -146,6 +146,12 @@ pub struct SongSummary {
     pub active: bool,
     pub views: i64,
     pub is_favorite: bool,
+    #[serde(default)]
+    pub has_audio: bool,
+    #[serde(default)]
+    pub has_video: bool,
+    #[serde(default)]
+    pub has_youtube: bool,
     pub authors_label: String,
     pub source_subtitle: Option<String>,
     pub tags: Vec<Tag>,
@@ -158,6 +164,9 @@ pub struct SongSummary {
 #[serde(rename_all = "camelCase")]
 pub struct SongFilter {
     pub query: Option<String>,
+    /// Optional search scope: "general" (default, excludes slide lyrics), "title", "content", "type", "author", "reference", "tag"
+    #[serde(default)]
+    pub search_field: Option<String>,
     pub song_type_uuid: Option<String>,
     #[serde(default)]
     pub music_genre_uuid: Option<String>,

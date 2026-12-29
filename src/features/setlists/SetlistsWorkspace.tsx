@@ -46,7 +46,7 @@ import { Badge } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/ui/page-container";
 import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-menu";
 import { ShortcutKbd } from "@/components/ui/kbd";
-import { TablePagination } from "@/components/ui/table-pagination";
+import { TablePagination, useAutoPageSize } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -134,7 +134,13 @@ export const SetlistsWorkspace: React.FC = () => {
   const [setlists, setSetlists] = useState<Setlist[]>([]);
   const [listQuery, setListQuery] = useState("");
   const [setlistPage, setSetlistPage] = useState(1);
-  const setlistPageSize = 10;
+  const setlistsListRef = useRef<HTMLDivElement | null>(null);
+  const { pageSize: setlistPageSize } = useAutoPageSize(setlistsListRef, {
+    rowHeight: 64,
+    paddingY: 16,
+    minRows: 5,
+    fallback: 10,
+  });
   const [selected, setSelected] = useState<Setlist | null>(null);
 
   // Right picker state
@@ -796,7 +802,7 @@ export const SetlistsWorkspace: React.FC = () => {
             />
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+          <div ref={setlistsListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
             {paginatedSetlists.length === 0 ? (
               <EmptyState
                 compact

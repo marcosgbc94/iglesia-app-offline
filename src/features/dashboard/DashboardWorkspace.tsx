@@ -29,6 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ActivityAreaChart } from "@/components/ui/charts";
 import { extractSongInitials, getContrastingTextColor } from "@/components/songs/SongAvatar";
 import type { Alert, BibleFavorite, BibleVersion, Setlist, SongSummary } from "@/types/models";
 
@@ -154,13 +155,6 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   const recentAlerts = useMemo(() => alerts.slice(0, 4), [alerts]);
   const recentFavorites = useMemo(() => bibleFavorites.slice(0, 4), [bibleFavorites]);
 
-  const maxActivityDay = useMemo(() => {
-    return Math.max(
-      1,
-      ...activityDays.map((d) => Math.max(d.songsOpened, d.versesOpened))
-    );
-  }, [activityDays]);
-
   const h = new Date().getHours();
   const greeting =
     h < 12
@@ -187,143 +181,123 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         icon={<Home className="h-5 w-5" />}
         title={`${greeting}, ${displayName}`}
         subtitle={[todayLabel, church?.name].filter(Boolean).join(" • ")}
-        action={
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setActiveTab("setlists")}
-            >
-              <ListMusic className="h-3.5 w-3.5" />
-              {t("dashboard.openSetlists")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setActiveTab("bible")}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              {t("dashboard.openBible")}
-            </Button>
-            <Button size="sm" onClick={() => setActiveTab("hymnal")}>
-              <Music className="h-3.5 w-3.5" />
-              {t("dashboard.openHymnal")}
-            </Button>
-          </div>
-        }
       />
 
-      {/* KPI Row — Gradient Accent Cards */}
+      {/* KPI Row — Bento / Stats-Style Accent Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
         <button
           type="button"
           onClick={() => setActiveTab("hymnal")}
-          className="card-gradient group relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-primary/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="card-gradient group relative overflow-hidden rounded-2xl border border-primary/35 dark:border-primary/25 bg-gradient-to-br from-primary/20 via-primary/10 to-card p-4 text-left shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div
-            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
-            style={{ background: "radial-gradient(circle, hsl(var(--primary) / 0.24) 0%, transparent 70%)" }}
-          />
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-muted-foreground truncate">
-                {t("dashboard.totalSongs")}
-              </div>
-              <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
-                {loading ? "—" : songs.length}
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                {favoriteSongsCount > 0
-                  ? t("dashboard.favoritesCount", { count: favoriteSongsCount })
-                  : t("dashboard.totalSongsSub")}
-              </div>
+          <Music className="pointer-events-none absolute -right-3 -bottom-3 h-24 w-24 text-primary opacity-[0.16] dark:opacity-[0.12] transition-transform duration-300 group-hover:scale-105" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-primary truncate">
+              {t("dashboard.totalSongs")}
+            </span>
+            <span className="h-8 w-8 rounded-xl bg-primary/20 text-primary ring-1 ring-primary/30 flex items-center justify-center shrink-0">
+              <Music className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="relative z-10 mt-2">
+            <div className="text-3xl font-black tracking-tight tabular-nums leading-none">
+              {loading ? "—" : songs.length}
             </div>
-            <div className="h-11 w-11 rounded-2xl bg-primary/20 text-primary ring-1 ring-primary/25 flex items-center justify-center shrink-0">
-              <Music className="h-5 w-5" />
+            <div className="text-[11px] text-muted-foreground mt-1 truncate">
+              {favoriteSongsCount > 0
+                ? t("dashboard.favoritesCount", { count: favoriteSongsCount })
+                : t("dashboard.totalSongsSub")}
             </div>
+          </div>
+          <div className="relative z-10 mt-3 pt-2.5 border-t border-primary/20 dark:border-primary/15 flex items-center justify-between gap-2 text-xs font-semibold text-primary">
+            <span className="truncate">{t("dashboard.openHymnal")}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("bible")}
-          className="card-gradient group relative overflow-hidden rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-sky-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="card-gradient group relative overflow-hidden rounded-2xl border border-sky-500/40 dark:border-sky-500/25 bg-gradient-to-br from-sky-500/20 via-sky-500/10 to-card p-4 text-left shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-600/60 dark:hover:border-sky-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div
-            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
-            style={{ background: "radial-gradient(circle, rgb(14 165 233 / 0.24) 0%, transparent 70%)" }}
-          />
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-muted-foreground truncate">
-                {t("dashboard.totalBibles")}
-              </div>
-              <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
-                {loading ? "—" : bibles.length}
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                {bibleFavorites.length > 0
-                  ? t("dashboard.favoriteVersesCount", { count: bibleFavorites.length })
-                  : t("dashboard.totalBiblesSub")}
-              </div>
+          <BookOpen className="pointer-events-none absolute -right-3 -bottom-3 h-24 w-24 text-sky-600 dark:text-sky-500 opacity-[0.17] dark:opacity-[0.13] transition-transform duration-300 group-hover:scale-105" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 truncate">
+              {t("dashboard.totalBibles")}
+            </span>
+            <span className="h-8 w-8 rounded-xl bg-sky-500/20 text-sky-700 dark:text-sky-400 ring-1 ring-sky-500/35 dark:ring-sky-500/25 flex items-center justify-center shrink-0">
+              <BookOpen className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="relative z-10 mt-2">
+            <div className="text-3xl font-black tracking-tight tabular-nums leading-none">
+              {loading ? "—" : bibles.length}
             </div>
-            <div className="h-11 w-11 rounded-2xl bg-sky-500/20 text-sky-500 ring-1 ring-sky-500/25 flex items-center justify-center shrink-0">
-              <BookOpen className="h-5 w-5" />
+            <div className="text-[11px] text-muted-foreground mt-1 truncate">
+              {bibleFavorites.length > 0
+                ? t("dashboard.favoriteVersesCount", { count: bibleFavorites.length })
+                : t("dashboard.totalBiblesSub")}
             </div>
+          </div>
+          <div className="relative z-10 mt-3 pt-2.5 border-t border-sky-500/25 dark:border-sky-500/15 flex items-center justify-between gap-2 text-xs font-semibold text-sky-700 dark:text-sky-400">
+            <span className="truncate">{t("dashboard.openBible")}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("setlists")}
-          className="card-gradient group relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-emerald-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="card-gradient group relative overflow-hidden rounded-2xl border border-violet-500/40 dark:border-violet-500/25 bg-gradient-to-br from-violet-500/20 via-violet-500/10 to-card p-4 text-left shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-600/60 dark:hover:border-violet-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div
-            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
-            style={{ background: "radial-gradient(circle, rgb(16 185 129 / 0.24) 0%, transparent 70%)" }}
-          />
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-muted-foreground truncate">
-                {t("dashboard.totalSetlists")}
-              </div>
-              <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
-                {loading ? "—" : setlists.length}
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                {t("dashboard.totalSetlistsSub")}
-              </div>
+          <ListMusic className="pointer-events-none absolute -right-3 -bottom-3 h-24 w-24 text-violet-600 dark:text-violet-500 opacity-[0.17] dark:opacity-[0.13] transition-transform duration-300 group-hover:scale-105" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-400 truncate">
+              {t("dashboard.totalSetlists")}
+            </span>
+            <span className="h-8 w-8 rounded-xl bg-violet-500/20 text-violet-700 dark:text-violet-400 ring-1 ring-violet-500/35 dark:ring-violet-500/25 flex items-center justify-center shrink-0">
+              <ListMusic className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="relative z-10 mt-2">
+            <div className="text-3xl font-black tracking-tight tabular-nums leading-none">
+              {loading ? "—" : setlists.length}
             </div>
-            <div className="h-11 w-11 rounded-2xl bg-emerald-500/20 text-emerald-500 ring-1 ring-emerald-500/25 flex items-center justify-center shrink-0">
-              <ListMusic className="h-5 w-5" />
+            <div className="text-[11px] text-muted-foreground mt-1 truncate">
+              {t("dashboard.totalSetlistsSub")}
             </div>
+          </div>
+          <div className="relative z-10 mt-3 pt-2.5 border-t border-violet-500/25 dark:border-violet-500/15 flex items-center justify-between gap-2 text-xs font-semibold text-violet-700 dark:text-violet-400">
+            <span className="truncate">{t("dashboard.openSetlists")}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("alerts")}
-          className="card-gradient group relative overflow-hidden rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/18 via-card to-card p-4 text-left shadow-sm transition-all duration-200 hover:border-amber-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="card-gradient group relative overflow-hidden rounded-2xl border border-amber-500/45 dark:border-amber-500/25 bg-gradient-to-br from-amber-500/22 via-amber-500/10 to-card p-4 text-left shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-600/65 dark:hover:border-amber-500/50 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div
-            className="card-glow-orb pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full transition-opacity group-hover:opacity-100 opacity-75"
-            style={{ background: "radial-gradient(circle, rgb(245 158 11 / 0.24) 0%, transparent 70%)" }}
-          />
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-muted-foreground truncate">
-                {t("dashboard.totalAlerts")}
-              </div>
-              <div className="text-2xl font-bold tracking-tight mt-1 tabular-nums">
-                {loading ? "—" : alerts.length}
-              </div>
-              <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                {t("dashboard.totalAlertsSub")}
-              </div>
+          <Bell className="pointer-events-none absolute -right-3 -bottom-3 h-24 w-24 text-amber-600 dark:text-amber-500 opacity-[0.18] dark:opacity-[0.13] transition-transform duration-300 group-hover:scale-105" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 truncate">
+              {t("dashboard.totalAlerts")}
+            </span>
+            <span className="h-8 w-8 rounded-xl bg-amber-500/22 text-amber-700 dark:text-amber-400 ring-1 ring-amber-500/40 dark:ring-amber-500/25 flex items-center justify-center shrink-0">
+              <Bell className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="relative z-10 mt-2">
+            <div className="text-3xl font-black tracking-tight tabular-nums leading-none">
+              {loading ? "—" : alerts.length}
             </div>
-            <div className="h-11 w-11 rounded-2xl bg-amber-500/20 text-amber-500 ring-1 ring-amber-500/25 flex items-center justify-center shrink-0">
-              <Bell className="h-5 w-5" />
+            <div className="text-[11px] text-muted-foreground mt-1 truncate">
+              {t("dashboard.totalAlertsSub")}
             </div>
+          </div>
+          <div className="relative z-10 mt-3 pt-2.5 border-t border-amber-500/25 dark:border-amber-500/15 flex items-center justify-between gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+            <span className="truncate">{t("dashboard.openAlerts")}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
           </div>
         </button>
       </div>
@@ -513,52 +487,18 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   {t("dashboard.noActivityWeek")}
                 </div>
               ) : (
-                <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
-                  {activityDays.map((d) => {
-                    const songPct = Math.round((d.songsOpened / maxActivityDay) * 100);
-                    const versePct = Math.round((d.versesOpened / maxActivityDay) * 100);
-                    return (
-                      <button
-                        key={d.date}
-                        type="button"
-                        onClick={() => setActiveTab("stats")}
-                        title={t("dashboardExtra.activityDayTooltip", {
-                          date: d.date,
-                          songs: d.songsOpened,
-                          verses: d.versesOpened,
-                        })}
-                        className="group flex flex-col items-center gap-1.5 h-full justify-end"
-                      >
-                        <div className="flex items-center justify-center gap-1 text-[10px] font-semibold tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
-                          <span className="text-primary">{d.songsOpened}</span>
-                          <span className="text-muted-foreground/50">/</span>
-                          <span className="text-sky-500">{d.versesOpened}</span>
-                        </div>
-                        <div className="flex-1 w-full flex items-end justify-center gap-1">
-                          <div className="w-3 h-full rounded-md bg-muted/40 flex items-end overflow-hidden">
-                            {d.songsOpened > 0 && (
-                              <div
-                                style={{ height: `${Math.max(10, songPct)}%` }}
-                                className="w-full rounded-t-sm bg-primary/90 transition-all group-hover:bg-primary"
-                              />
-                            )}
-                          </div>
-                          <div className="w-3 h-full rounded-md bg-muted/40 flex items-end overflow-hidden">
-                            {d.versesOpened > 0 && (
-                              <div
-                                style={{ height: `${Math.max(10, versePct)}%` }}
-                                className="w-full rounded-t-sm bg-sky-500/85 transition-all group-hover:bg-sky-400"
-                              />
-                            )}
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-medium text-muted-foreground capitalize">
-                          {formatShortDayLocalized(d.date, locale)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <ActivityAreaChart
+                  data={activityDays.map((d) => ({
+                    key: d.date,
+                    label: formatShortDayLocalized(d.date, locale),
+                    tooltipDate: d.date,
+                    songs: d.songsOpened,
+                    verses: d.versesOpened,
+                  }))}
+                  songsLabel={t("dashboard.songsShort")}
+                  versesLabel={t("dashboard.versesShort")}
+                  onSelectDay={() => setActiveTab("stats")}
+                />
               )}
             </CardContent>
           </Card>
@@ -651,48 +591,147 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               </span>
             </CardHeader>
             <CardContent className="relative pt-1 space-y-3">
-              <div className="rounded-xl bg-background/60 border border-border/50 px-3.5 py-2.5 flex items-center justify-between gap-2 backdrop-blur-sm">
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-                    {t("dashboard.onScreenNow")}
+              <div className="rounded-xl bg-background/65 border border-border/60 px-3.5 py-2.5 flex items-center justify-between gap-2.5 backdrop-blur-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                        source !== "none" && panicMode === "normal"
+                          ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)] animate-pulse"
+                          : panicMode === "blackout" || panicMode === "clear_text"
+                            ? "bg-amber-500"
+                            : "bg-muted-foreground/45"
+                      }`}
+                    />
+                    <span className="truncate">{t("dashboard.onScreenNow")}</span>
                   </div>
-                  <div className="text-xs font-semibold truncate mt-0.5">
+                  <div className="text-xs font-bold truncate mt-0.5 text-foreground">
                     {liveStatusLabel}
                   </div>
                 </div>
                 {source !== "none" && slides.length > 0 && (
-                  <Badge variant="secondary" className="text-[10px] tabular-nums shrink-0">
+                  <Badge variant="secondary" className="text-[10px] font-mono tabular-nums shrink-0">
                     {slideIndex + 1} / {slides.length}
                   </Badge>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  size="sm"
-                  variant={projectorOpen ? "default" : "outline"}
-                  className="w-full"
+              {/* Tactile Display Toggle Cards: Projector & Stage */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
                   onClick={onToggleProjector}
+                  className={`group relative overflow-hidden rounded-xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    projectorOpen
+                      ? "border-emerald-600/50 dark:border-emerald-500/45 bg-gradient-to-br from-emerald-500/22 via-emerald-500/10 to-card dark:to-background/80 shadow-sm"
+                      : "border-primary/30 dark:border-border/70 bg-card/90 dark:bg-background/70 shadow-sm hover:border-primary/60 hover:bg-card dark:hover:bg-background/95"
+                  }`}
                 >
-                  <Monitor className="h-3.5 w-3.5" />
-                  {projectorOpen ? t("dashboard.closeProjector") : t("dashboard.openProjector")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={stageOpen ? "default" : "outline"}
-                  className="w-full"
+                  <Monitor
+                    className={`pointer-events-none absolute -right-2.5 -bottom-2.5 h-14 w-14 transition-transform duration-300 group-hover:scale-105 ${
+                      projectorOpen
+                        ? "text-emerald-600 dark:text-emerald-500 opacity-[0.18] dark:opacity-[0.14]"
+                        : "text-primary opacity-[0.14] dark:opacity-[0.09]"
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span
+                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        projectorOpen
+                          ? "bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm"
+                          : "bg-primary/15 text-primary ring-1 ring-primary/30 dark:ring-primary/20 group-hover:bg-primary group-hover:text-primary-foreground"
+                      }`}
+                    >
+                      <Monitor className="h-4 w-4" />
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-semibold leading-none ${
+                        projectorOpen
+                          ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                          : "bg-muted text-muted-foreground border border-border/60 dark:border-transparent"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          projectorOpen ? "bg-emerald-600 dark:bg-emerald-500 animate-pulse" : "bg-muted-foreground/60"
+                        }`}
+                      />
+                      {projectorOpen ? t("dashboard.displayOn") : t("dashboard.displayOff")}
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-2.5">
+                    <div
+                      className={`text-xs font-bold leading-tight truncate ${
+                        projectorOpen
+                          ? "text-emerald-800 dark:text-emerald-200"
+                          : "text-foreground group-hover:text-primary transition-colors"
+                      }`}
+                    >
+                      {projectorOpen ? t("dashboard.closeProjector") : t("dashboard.openProjector")}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
                   onClick={onToggleStage}
+                  className={`group relative overflow-hidden rounded-xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    stageOpen
+                      ? "border-emerald-600/50 dark:border-emerald-500/45 bg-gradient-to-br from-emerald-500/22 via-emerald-500/10 to-card dark:to-background/80 shadow-sm"
+                      : "border-indigo-500/30 dark:border-border/70 bg-card/90 dark:bg-background/70 shadow-sm hover:border-indigo-600/60 dark:hover:border-indigo-500/50 hover:bg-card dark:hover:bg-background/95"
+                  }`}
                 >
-                  <Tv className="h-3.5 w-3.5" />
-                  {stageOpen ? t("dashboard.closeStage") : t("dashboard.openStage")}
-                </Button>
+                  <Tv
+                    className={`pointer-events-none absolute -right-2.5 -bottom-2.5 h-14 w-14 transition-transform duration-300 group-hover:scale-105 ${
+                      stageOpen
+                        ? "text-emerald-600 dark:text-emerald-500 opacity-[0.18] dark:opacity-[0.14]"
+                        : "text-indigo-600 dark:text-indigo-500 opacity-[0.15] dark:opacity-[0.10]"
+                    }`}
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span
+                      className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        stageOpen
+                          ? "bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm"
+                          : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 ring-1 ring-indigo-500/35 dark:ring-indigo-500/20 group-hover:bg-indigo-600 dark:group-hover:bg-indigo-500 group-hover:text-white"
+                      }`}
+                    >
+                      <Tv className="h-4 w-4" />
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-semibold leading-none ${
+                        stageOpen
+                          ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                          : "bg-muted text-muted-foreground border border-border/60 dark:border-transparent"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          stageOpen ? "bg-emerald-600 dark:bg-emerald-500 animate-pulse" : "bg-muted-foreground/60"
+                        }`}
+                      />
+                      {stageOpen ? t("dashboard.displayOn") : t("dashboard.displayOff")}
+                    </span>
+                  </div>
+                  <div className="relative z-10 mt-2.5">
+                    <div
+                      className={`text-xs font-bold leading-tight truncate ${
+                        stageOpen
+                          ? "text-emerald-800 dark:text-emerald-200"
+                          : "text-foreground group-hover:text-indigo-700 dark:group-hover:text-indigo-400 transition-colors"
+                      }`}
+                    >
+                      {stageOpen ? t("dashboard.closeStage") : t("dashboard.openStage")}
+                    </div>
+                  </div>
+                </button>
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
+              <div className="grid grid-cols-3 gap-1.5 pt-2.5 border-t border-border/50">
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="flex-1 h-8 text-xs text-muted-foreground hover:bg-background/50"
+                  className="h-8 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-background/65"
                   onClick={() => setActiveTab("styles")}
                 >
                   <Palette className="h-3.5 w-3.5" />
@@ -701,7 +740,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="flex-1 h-8 text-xs text-muted-foreground hover:bg-background/50"
+                  className="h-8 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-background/65"
                   onClick={() => setActiveTab("stats")}
                 >
                   <BarChart3 className="h-3.5 w-3.5" />
@@ -710,7 +749,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="flex-1 h-8 text-xs text-muted-foreground hover:bg-background/50"
+                  className="h-8 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-background/65"
                   onClick={() => setActiveTab("settings")}
                 >
                   <Settings className="h-3.5 w-3.5" />

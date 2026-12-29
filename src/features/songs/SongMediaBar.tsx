@@ -179,6 +179,9 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       if (st.songVideoState?.songUuid === song.uuid) {
         st.setSongVideoState(null);
       }
+      if (st.songYoutubeState?.songUuid === song.uuid) {
+        st.setSongYoutubeState(null);
+      }
       const activeOverlay = st.mediaOverlay;
       if (activeOverlay && activeOverlay.songUuid === song.uuid) {
         st.clearMediaOverlay();
@@ -240,6 +243,11 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
       } else if (action === "restart") {
         el.currentTime = 0;
         setAudioCurrent(0);
+      } else if (action === "stop") {
+        el.pause();
+        el.currentTime = 0;
+        setAudioPlaying(false);
+        setAudioCurrent(0);
       }
     };
     window.addEventListener("himnario:song-audio-cmd", onAudioCmd);
@@ -247,22 +255,17 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
   }, [audioSrc]);
 
   const hasLocalVideoReady = Boolean(videoMedia && videoSrc);
-  const videoKind: "video" | "youtube" | null = hasLocalVideoReady
-    ? "video"
-    : youtubeUrl
-      ? "youtube"
-      : null;
-  const videoLabel = hasLocalVideoReady
-    ? videoMedia!.originalFilename
-    : youtubeUrl ?? "";
-  const isThisSongVideoOverlay = Boolean(
-    videoKind && mediaOverlay?.songUuid === song.uuid && mediaOverlay.kind === videoKind
+  const isLocalVideoOverlay = Boolean(
+    hasLocalVideoReady && mediaOverlay?.songUuid === song.uuid && mediaOverlay.kind === "video"
+  );
+  const isYoutubeOverlay = Boolean(
+    youtubeUrl && mediaOverlay?.songUuid === song.uuid && mediaOverlay.kind === "youtube"
   );
 
-  // Publish compact video/YouTube state to bottom live bar (only when this song has video/YouTube)
+  // Publish local video state independently
   useEffect(() => {
     const setSongVideoState = useProjectionStore.getState().setSongVideoState;
-    if (!videoKind) {
+    if (!hasLocalVideoReady || !videoMedia) {
       if (useProjectionStore.getState().songVideoState?.songUuid === song.uuid) {
         setSongVideoState(null);
       }
@@ -270,29 +273,54 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
     }
     setSongVideoState({
       songUuid: song.uuid,
-      kind: videoKind,
-      label: videoLabel,
-      active: isThisSongVideoOverlay,
-      playing: isThisSongVideoOverlay ? Boolean(mediaOverlay?.playing) : false,
-      muted: isThisSongVideoOverlay ? Boolean(mediaOverlay?.muted) : false,
+      kind: "video",
+      label: videoMedia.originalFilename,
+      active: isLocalVideoOverlay,
+      playing: isLocalVideoOverlay ? Boolean(mediaOverlay?.playing) : false,
+      muted: isLocalVideoOverlay ? Boolean(mediaOverlay?.muted) : false,
     });
   }, [
     song.uuid,
-    videoKind,
-    videoLabel,
-    isThisSongVideoOverlay,
+    hasLocalVideoReady,
+    videoMedia?.originalFilename,
+    isLocalVideoOverlay,
     mediaOverlay?.playing,
     mediaOverlay?.muted,
   ]);
 
-  // Listen for independent video/YouTube transport commands from the bottom live bar pill
+  // Publish YouTube state independently so both local video and YouTube controls can coexist
+  useEffect(() => {
+    const setSongYoutubeState = useProjectionStore.getState().setSongYoutubeState;
+    if (!youtubeUrl) {
+      if (useProjectionStore.getState().songYoutubeState?.songUuid === song.uuid) {
+        setSongYoutubeState(null);
+      }
+      return;
+    }
+    setSongYoutubeState({
+      songUuid: song.uuid,
+      kind: "youtube",
+      label: youtubeUrl,
+      active: isYoutubeOverlay,
+      playing: isYoutubeOverlay ? Boolean(mediaOverlay?.playing) : false,
+      muted: isYoutubeOverlay ? Boolean(mediaOverlay?.muted) : false,
+    });
+  }, [
+    song.uuid,
+    youtubeUrl,
+    isYoutubeOverlay,
+    mediaOverlay?.playing,
+    mediaOverlay?.muted,
+  ]);
+
+  // Listen for independent local video transport commands
   useEffect(() => {
     const onVideoCmd = (e: Event) => {
       const action = (e as CustomEvent<string>).detail;
-      if (!videoKind) return;
+      if (!hasLocalVideoReady || !videoMedia || !videoSrc) return;
       const st = useProjectionStore.getState();
       const activeOv =
-        st.mediaOverlay?.songUuid === song.uuid && st.mediaOverlay.kind === videoKind
+        st.mediaOverlay?.songUuid === song.uuid && st.mediaOverlay.kind === "video"
           ? st.mediaOverlay
           : null;
 
@@ -302,12 +330,12 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
         } else {
           st.setMediaOverlay({
             songUuid: song.uuid,
-            kind: videoKind,
-            url: videoKind === "video" ? videoSrc! : youtubeUrl!,
-            label: videoLabel,
+            kind: "video",
+            url: videoSrc,
+            label: videoMedia.originalFilename,
             playing: true,
             muted: false,
-            volume: videoKind === "video" ? videoVolume : youtubeVolume,
+            volume: videoVolume,
             currentTime: 0,
             seekVersion: Date.now(),
             playOnAllVisors: st.playMediaOnAllVisors,
@@ -322,7 +350,46 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
     };
     window.addEventListener("himnario:song-video-cmd", onVideoCmd);
     return () => window.removeEventListener("himnario:song-video-cmd", onVideoCmd);
-  }, [song.uuid, videoKind, videoSrc, youtubeUrl, videoLabel, videoVolume, youtubeVolume]);
+  }, [song.uuid, hasLocalVideoReady, videoMedia?.originalFilename, videoSrc, videoVolume]);
+
+  // Listen for independent YouTube transport commands
+  useEffect(() => {
+    const onYoutubeCmd = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      if (!youtubeUrl) return;
+      const st = useProjectionStore.getState();
+      const activeOv =
+        st.mediaOverlay?.songUuid === song.uuid && st.mediaOverlay.kind === "youtube"
+          ? st.mediaOverlay
+          : null;
+
+      if (action === "toggle_play") {
+        if (activeOv) {
+          st.updateMediaOverlay({ playing: !activeOv.playing });
+        } else {
+          st.setMediaOverlay({
+            songUuid: song.uuid,
+            kind: "youtube",
+            url: youtubeUrl,
+            label: youtubeUrl,
+            playing: true,
+            muted: false,
+            volume: youtubeVolume,
+            currentTime: 0,
+            seekVersion: Date.now(),
+            playOnAllVisors: st.playMediaOnAllVisors,
+            externalProjectorOpen: st.projectorOpen,
+          });
+        }
+      } else if (action === "toggle_mute" && activeOv) {
+        st.updateMediaOverlay({ muted: !activeOv.muted });
+      } else if (action === "stop" && activeOv) {
+        st.clearMediaOverlay();
+      }
+    };
+    window.addEventListener("himnario:song-youtube-cmd", onYoutubeCmd);
+    return () => window.removeEventListener("himnario:song-youtube-cmd", onYoutubeCmd);
+  }, [song.uuid, youtubeUrl, youtubeVolume]);
 
   if (!audioMedia && !videoMedia && !youtubeUrl) {
     return null;
@@ -476,8 +543,12 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
     }
   };
 
+  if (!audioMedia && !videoMedia && !youtubeUrl) {
+    return null;
+  }
+
   return (
-    <div className="px-3.5 pt-2.5 space-y-2 shrink-0">
+    <div className="relative z-10 px-3.5 pt-2 pb-2 space-y-1.5 shrink-0">
       {/* Hidden operator-only audio element (ensures audio plays ONCE) */}
       {audioSrc && (
         <audio
@@ -495,7 +566,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
       {/* AUDIO CONTROLS */}
       {audioMedia && (
-        <div className="rounded-lg border border-border/80 bg-muted/35 px-3 py-2 flex items-center gap-2.5">
+        <div className="rounded-xl bg-muted/40 dark:bg-white/[0.035] px-3 py-2 flex items-center gap-2.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -558,6 +629,26 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
               className="w-16"
               aria-label={t("songMedia.audioVolumeAria")}
             />
+            {(audioPlaying || audioCurrent > 0) && (
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="h-7 w-7"
+                onClick={() => {
+                  const el = audioRef.current;
+                  if (el) {
+                    el.pause();
+                    el.currentTime = 0;
+                  }
+                  setAudioPlaying(false);
+                  setAudioCurrent(0);
+                }}
+                title={t("songMedia.stopAudio")}
+              >
+                <Square className="h-3 w-3" />
+              </Button>
+            )}
             {canEdit && (
               <Button
                 type="button"
@@ -576,7 +667,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
       {/* LOCAL VIDEO CONTROLS */}
       {videoMedia && (
-        <div className="rounded-lg border border-border/80 bg-muted/35 px-3 py-2 flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-muted/40 dark:bg-white/[0.035] px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -713,7 +804,7 @@ export const SongMediaBar: React.FC<SongMediaBarProps> = ({
 
       {/* YOUTUBE URL CONTROLS */}
       {youtubeUrl && (
-        <div className="rounded-lg border border-border/80 bg-muted/35 px-3 py-2 flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-muted/40 dark:bg-white/[0.035] px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <Tooltip>
               <TooltipTrigger asChild>

@@ -860,7 +860,7 @@ pub fn export_songs_pdf(
         if let Some(sub) = song.source_subtitle.as_deref().filter(|s| !s.trim().is_empty()) {
             meta_parts.push(sub.to_string());
         } else if let Some(num) = song.number.as_deref().filter(|s| !s.trim().is_empty()) {
-            meta_parts.push(format!("#{}", num));
+            meta_parts.push(format!("Nro. {}", num));
         }
         let authors_str = song
             .authors

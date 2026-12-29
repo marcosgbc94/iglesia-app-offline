@@ -7,6 +7,7 @@ pub struct SongSourceField {
     pub uuid: String,
     pub source_uuid: String,
     pub name: String,
+    pub abbreviation: Option<String>,
     pub data_type: String,
     pub sort_order: i64,
     pub searchable: bool,
@@ -18,6 +19,8 @@ pub struct SongSourceField {
 pub struct SongSourceFieldInput {
     pub uuid: Option<String>,
     pub name: String,
+    #[serde(default)]
+    pub abbreviation: Option<String>,
     pub data_type: String,
     pub sort_order: i64,
     pub searchable: bool,

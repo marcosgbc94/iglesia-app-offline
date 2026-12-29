@@ -3,7 +3,9 @@ use crate::models::User;
 use crate::services::alert_service::ensure_alerts_table_and_seed;
 use crate::services::setlist_service::ensure_setlist_mixed_items_schema;
 use crate::services::songs::fts::rebuild_song_fts;
-use crate::services::source_service::ensure_song_sources_tables_and_seed;
+use crate::services::source_service::{
+    compute_field_projections, ensure_song_sources_tables_and_seed, list_fields_for_source,
+};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -95,6 +97,8 @@ pub struct ExportedTag {
 pub struct ExportedSourceField {
     pub uuid: String,
     pub name: String,
+    #[serde(default)]
+    pub abbreviation: Option<String>,
     pub data_type: String,
     pub sort_order: i64,
     pub searchable: bool,
@@ -373,7 +377,7 @@ pub fn export_content_package(
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut field_stmt = conn.prepare(
-        "SELECT uuid, nombre, tipo_dato, orden, es_buscable, mostrar_en_listado FROM fuente_campos WHERE fuente_uuid = ?1 ORDER BY orden ASC",
+        "SELECT uuid, nombre, abreviatura, tipo_dato, orden, es_buscable, mostrar_en_listado FROM fuente_campos WHERE fuente_uuid = ?1 ORDER BY orden ASC",
     )?;
     for src in &mut sources {
         src.fields = field_stmt
@@ -381,10 +385,11 @@ pub fn export_content_package(
                 Ok(ExportedSourceField {
                     uuid: r.get(0)?,
                     name: r.get(1)?,
-                    data_type: r.get(2)?,
-                    sort_order: r.get(3)?,
-                    searchable: r.get::<_, i64>(4)? != 0,
-                    show_in_list: r.get::<_, i64>(5)? != 0,
+                    abbreviation: r.get(2)?,
+                    data_type: r.get(3)?,
+                    sort_order: r.get(4)?,
+                    searchable: r.get::<_, i64>(5)? != 0,
+                    show_in_list: r.get::<_, i64>(6)? != 0,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -850,7 +855,40 @@ pub fn import_content_package(
             }
         }
 
-        // Sources + field UUID remapping
+        // Sources + field UUID remapping (accent- and case-insensitive name matching)
+        let normalize_name = |raw: &str| -> String {
+            raw.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+                .chars()
+                .map(|c| match c {
+                    'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
+                    'é' | 'è' | 'ê' | 'ë' => 'e',
+                    'í' | 'ì' | 'î' | 'ï' => 'i',
+                    'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+                    'ú' | 'ù' | 'û' | 'ü' => 'u',
+                    'ñ' => 'n',
+                    other => other,
+                })
+                .collect()
+        };
+
+        let mut existing_source_by_uuid: HashSet<String> = HashSet::new();
+        let mut existing_source_by_norm: HashMap<String, String> = HashMap::new();
+        {
+            let mut src_stmt = conn.prepare(
+                "SELECT uuid, nombre FROM fuentes_cancion ORDER BY eliminado ASC, actualizado_en DESC",
+            )?;
+            let rows = src_stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            for (u, n) in rows {
+                existing_source_by_uuid.insert(u.clone());
+                existing_source_by_norm.entry(normalize_name(&n)).or_insert(u);
+            }
+        }
+
         let mut source_map: HashMap<String, String> = HashMap::new();
         let mut field_map: HashMap<String, String> = HashMap::new();
         for src in &package.sources {
@@ -858,13 +896,12 @@ pub fn import_content_package(
             if trimmed.is_empty() {
                 continue;
             }
-            let existing: Option<String> = conn
-                .query_row(
-                    "SELECT uuid FROM fuentes_cancion WHERE uuid = ?1 OR LOWER(TRIM(nombre)) = LOWER(TRIM(?2)) LIMIT 1",
-                    params![&src.uuid, trimmed],
-                    |r| r.get(0),
-                )
-                .optional()?;
+            let norm_name = normalize_name(trimmed);
+            let existing: Option<String> = if existing_source_by_uuid.contains(&src.uuid) {
+                Some(src.uuid.clone())
+            } else {
+                existing_source_by_norm.get(&norm_name).cloned()
+            };
 
             let target_source_uuid = if let Some(existing_uuid) = existing {
                 conn.execute(
@@ -883,24 +920,35 @@ pub fn import_content_package(
                     "INSERT INTO fuentes_cancion (uuid, nombre, tipo, url_base, activo, eliminado, actualizado_en) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
                     params![&new_uuid, trimmed, kind, &src.base_url, i64::from(src.active), &now],
                 )?;
+                existing_source_by_uuid.insert(new_uuid.clone());
+                existing_source_by_norm.insert(norm_name, new_uuid.clone());
                 summary.sources_imported += 1;
                 new_uuid
             };
 
             source_map.insert(src.uuid.clone(), target_source_uuid.clone());
 
+            let existing_fields_for_source = list_fields_for_source(conn, &target_source_uuid)?;
+            let mut existing_field_by_uuid: HashSet<String> = HashSet::new();
+            let mut existing_field_by_norm: HashMap<String, String> = HashMap::new();
+            for ef in &existing_fields_for_source {
+                existing_field_by_uuid.insert(ef.uuid.clone());
+                existing_field_by_norm
+                    .entry(normalize_name(&ef.name))
+                    .or_insert_with(|| ef.uuid.clone());
+            }
+
             for field in &src.fields {
                 let field_name = field.name.trim();
                 if field_name.is_empty() {
                     continue;
                 }
-                let existing_field: Option<String> = conn
-                    .query_row(
-                        "SELECT uuid FROM fuente_campos WHERE fuente_uuid = ?1 AND (uuid = ?2 OR LOWER(TRIM(nombre)) = LOWER(TRIM(?3))) LIMIT 1",
-                        params![&target_source_uuid, &field.uuid, field_name],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
+                let norm_field = normalize_name(field_name);
+                let existing_field: Option<String> = if existing_field_by_uuid.contains(&field.uuid) {
+                    Some(field.uuid.clone())
+                } else {
+                    existing_field_by_norm.get(&norm_field).cloned()
+                };
                 if let Some(ef) = existing_field {
                     field_map.insert(field.uuid.clone(), ef);
                 } else {
@@ -918,22 +966,34 @@ pub fn import_content_package(
                     } else {
                         field.uuid.clone()
                     };
+                    let clean_abbrev = field
+                        .abbreviation
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
                     conn.execute(
-                        "INSERT INTO fuente_campos (uuid, fuente_uuid, nombre, tipo_dato, orden, es_buscable, mostrar_en_listado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        "INSERT INTO fuente_campos (uuid, fuente_uuid, nombre, abreviatura, tipo_dato, orden, es_buscable, mostrar_en_listado) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                         params![
                             &new_field_uuid,
                             &target_source_uuid,
                             field_name,
+                            clean_abbrev,
                             dtype,
                             field.sort_order,
                             i64::from(field.searchable),
                             i64::from(field.show_in_list)
                         ],
                     )?;
+                    existing_field_by_uuid.insert(new_field_uuid.clone());
+                    existing_field_by_norm.insert(norm_field, new_field_uuid.clone());
                     field_map.insert(field.uuid.clone(), new_field_uuid);
                 }
             }
         }
+
+        // Cache fields per mapped source UUID to recompute fresh subtitles/abbreviations on import
+        let mut fields_by_source_cache: HashMap<String, Vec<crate::models::SongSourceField>> =
+            HashMap::new();
 
         // Preload tones by lowercase name
         let mut tone_stmt = conn.prepare("SELECT id, nombre FROM tonos")?;
@@ -1095,12 +1155,23 @@ pub fn import_content_package(
                 }
             }
 
-            // Source links (with remapped field UUIDs inside values_json)
+            // Source links (with remapped field UUIDs inside values_json + freshly computed projections)
             for link in &song.source_links {
                 let Some(mapped_source) = source_map.get(&link.source_uuid) else {
                     continue;
                 };
                 let remapped_values = remap_values_json(&link.values_json, &field_map);
+                let fields = if let Some(cached) = fields_by_source_cache.get(mapped_source) {
+                    cached
+                } else {
+                    let loaded = list_fields_for_source(conn, mapped_source)?;
+                    fields_by_source_cache.insert(mapped_source.clone(), loaded);
+                    fields_by_source_cache.get(mapped_source).unwrap()
+                };
+                let values_map: HashMap<String, String> =
+                    serde_json::from_str(&remapped_values).unwrap_or_default();
+                let (computed_search, computed_visible, computed_cover) =
+                    compute_field_projections(fields, &values_map);
                 let link_uuid = Uuid::new_v4().to_string();
                 conn.execute(
                     r#"
@@ -1116,9 +1187,9 @@ pub fn import_content_package(
                         mapped_source,
                         i64::from(link.is_primary),
                         &remapped_values,
-                        &link.search_text,
-                        &link.visible_subtitle,
-                        &link.cover_subtitle,
+                        &computed_search,
+                        &computed_visible,
+                        &computed_cover,
                         &now,
                     ],
                 )?;

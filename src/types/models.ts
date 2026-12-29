@@ -136,6 +136,7 @@ export interface SongSourceField {
   uuid: string;
   sourceUuid: string;
   name: string;
+  abbreviation?: string | null;
   dataType: "text" | "number" | "url";
   sortOrder: number;
   searchable: boolean;
@@ -145,6 +146,7 @@ export interface SongSourceField {
 export interface SongSourceFieldInput {
   uuid?: string | null;
   name: string;
+  abbreviation?: string | null;
   dataType: "text" | "number" | "url";
   sortOrder: number;
   searchable: boolean;
@@ -272,6 +274,9 @@ export interface SongSummary {
   active: boolean;
   views: number;
   isFavorite: boolean;
+  hasAudio?: boolean;
+  hasVideo?: boolean;
+  hasYoutube?: boolean;
   authorsLabel: string;
   sourceSubtitle?: string | null;
   tags: Tag[];
@@ -280,8 +285,18 @@ export interface SongSummary {
   updatedAt: string;
 }
 
+export type SongSearchField =
+  | "general"
+  | "title"
+  | "content"
+  | "type"
+  | "author"
+  | "reference"
+  | "tag";
+
 export interface SongFilter {
   query?: string;
+  searchField?: SongSearchField;
   songTypeUuid?: string;
   musicGenreUuid?: string;
   languageUuid?: string;

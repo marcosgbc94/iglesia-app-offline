@@ -188,6 +188,35 @@
       max-width: 1880px;
     }
   }
+  /* Progressive max-height caps for full-height workspaces on tall monitors
+     (wraps breadcrumb + page content together so breadcrumb stays glued to the main block) */
+  @media (min-height: 980px) {
+    .workspace-frame-capped {
+      max-height: 860px;
+      margin-top: auto;
+      margin-bottom: auto;
+    }
+  }
+  @media (min-height: 1100px) {
+    .workspace-frame-capped {
+      max-height: 940px;
+    }
+  }
+  @media (min-height: 1260px) {
+    .workspace-frame-capped {
+      max-height: 1020px;
+    }
+  }
+  @media (min-height: 1440px) {
+    .workspace-frame-capped {
+      max-height: 1120px;
+    }
+  }
+  @media (min-height: 1700px) {
+    .workspace-frame-capped {
+      max-height: 1240px;
+    }
+  }
   .surface-card {
     @apply rounded-2xl border bg-card shadow-sm overflow-hidden;
   }

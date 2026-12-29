@@ -107,6 +107,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [setlists, setSetlists] = useState<Setlist[]>([]);
   const [defaultBibleCode, setDefaultBibleCode] = useState<string>("");
+  const [bibleColorByCode, setBibleColorByCode] = useState<Map<string, string>>(new Map());
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -127,6 +128,11 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         setSetlists(sl);
         const firstActive = bibles.find((b) => b.active) ?? bibles[0];
         if (firstActive) setDefaultBibleCode(firstActive.code);
+        const colorMap = new Map<string, string>();
+        for (const b of bibles) {
+          if (b.color) colorMap.set(b.code, b.color);
+        }
+        setBibleColorByCode(colorMap);
       })
       .catch(() => {});
   }, [open, initialQuery]);
@@ -189,7 +195,10 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
               },
             ],
             0,
-            { songTitle: `${refLabel} (${v.bibleCode})` }
+            {
+              songTitle: `${refLabel} (${v.bibleCode})`,
+              bibleColor: bibleColorByCode.get(v.bibleCode) ?? null,
+            }
           );
           openBibleReading({
             id: `cmd-${v.bibleCode}-${v.bookIndex}-${v.chapter}`,
@@ -411,6 +420,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
     query,
     songs,
     verses,
+    bibleColorByCode,
     alerts,
     setlists,
     setSelectedSongUuid,

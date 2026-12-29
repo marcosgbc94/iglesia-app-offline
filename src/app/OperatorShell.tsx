@@ -107,7 +107,7 @@ const ShortcutsGuideDialog = lazy(() =>
 const AboutLegalDialog = lazy(() =>
   import("@/components/legal/AboutLegalDialog").then((m) => ({ default: m.AboutLegalDialog }))
 );
-import { Button, RoundIconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Breadcrumb,
   BreadcrumbEllipsis,
@@ -219,6 +219,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     mediaOverlay,
     songTypeColor,
     songIsMix,
+    bibleColor,
     lowerThird,
     setLowerThird,
     stageMessage,
@@ -830,6 +831,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   const isAdmin = activeUser?.role === "Administrator";
   const canManageCatalogs = isAdmin || activeUser?.role === "Editor";
 
+  const topLiveNavItems: {
+    id: ActiveNavTab;
+    label: string;
+    icon: React.ReactNode;
+    shortcutId: ShortcutActionId;
+  }[] = [
+    { id: "hymnal", label: t("nav.hymnal"), icon: <Music className="h-3.5 w-3.5 shrink-0" />, shortcutId: "nav_hymnal" },
+    { id: "bible", label: t("nav.bible"), icon: <BookOpen className="h-3.5 w-3.5 shrink-0" />, shortcutId: "nav_bible" },
+    { id: "alerts", label: t("nav.alerts"), icon: <Bell className="h-3.5 w-3.5 shrink-0" />, shortcutId: "nav_alerts" },
+  ];
+
   const mainNavItems: {
     id: ActiveNavTab;
     label: string;
@@ -837,9 +849,6 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     shortcutId?: ShortcutActionId;
   }[] = [
     { id: "dashboard", label: t("nav.dashboard"), icon: <Home className="h-4 w-4 shrink-0" />, shortcutId: "nav_dashboard" },
-    { id: "hymnal", label: t("nav.hymnal"), icon: <Music className="h-4 w-4 shrink-0" />, shortcutId: "nav_hymnal" },
-    { id: "bible", label: t("nav.bible"), icon: <BookOpen className="h-4 w-4 shrink-0" />, shortcutId: "nav_bible" },
-    { id: "alerts", label: t("nav.alerts"), icon: <Bell className="h-4 w-4 shrink-0" />, shortcutId: "nav_alerts" },
     { id: "setlists", label: t("nav.setlists"), icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
   ];
 
@@ -1088,16 +1097,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
           <div className="h-5 w-px bg-border/80 mx-1 shrink-0" />
 
-          <div className="flex items-center gap-0.5 pl-1">
+          <div className="inline-flex items-center gap-0.5 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] p-0.5 shadow-sm shrink-0">
             <Tooltip>
               <TooltipTrigger asChild>
-                <RoundIconButton
+                <button
+                  type="button"
                   disabled={!canGoBack}
                   onClick={goBack}
                   aria-label={t("header.back")}
+                  className="h-7 w-7 rounded-full flex items-center justify-center transition-all text-muted-foreground hover:text-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.09] disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                </RoundIconButton>
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
                 <span>{prevTab ? `${t("header.back")}: ${TAB_LABELS[prevTab]}` : t("header.back")}</span>
@@ -1107,13 +1118,15 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <RoundIconButton
+                <button
+                  type="button"
                   disabled={!canGoForward}
                   onClick={goForward}
                   aria-label={t("header.forward")}
+                  className="h-7 w-7 rounded-full flex items-center justify-center transition-all text-muted-foreground hover:text-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.09] disabled:opacity-35 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <ChevronRight className="h-4 w-4" />
-                </RoundIconButton>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
               </TooltipTrigger>
               <TooltipContent className="flex items-center gap-2">
                 <span>{nextTab ? `${t("header.forward")}: ${TAB_LABELS[nextTab]}` : t("header.forward")}</span>
@@ -1123,34 +1136,64 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           </div>
         </div>
 
-        {/* Center: Centered Global Search Bar (opens Command Palette on click or typing) */}
+        {/* Center: Primary Live Module Tabs (Hymnal, Bible, Alerts) */}
         <div className="flex items-center justify-center min-w-0">
-          <div
-            data-tour="command-palette"
-            onClick={() => {
-              setCommandPaletteSeedQuery("");
-              setCommandPaletteOpen(true);
-            }}
-            className="w-full max-w-[360px] h-8 rounded-full border border-border/75 bg-background/70 hover:bg-background/95 hover:border-border px-3 flex items-center gap-2 cursor-text transition-all shadow-sm"
+          <nav
+            aria-label={t("shell.mainModulesAria")}
+            className="inline-flex items-center gap-0.5 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] p-0.5 shadow-sm"
           >
-            <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <input
-              type="text"
-              value=""
-              aria-label={t("header.quickSearch")}
-              placeholder={t("header.searchPlaceholder")}
-              onChange={(e) => {
-                const typed = e.target.value;
-                setCommandPaletteSeedQuery(typed);
-                setCommandPaletteOpen(true);
-              }}
-              className="flex-1 min-w-0 bg-transparent text-xs outline-none placeholder:text-muted-foreground cursor-text"
-            />
-            <ShortcutKbd combo="Mod+K" className="shrink-0" />
-          </div>
+            {topLiveNavItems.map((item) => {
+              const active = activeTab === item.id;
+              const isLiveOnProjector =
+                projectorOpen &&
+                panicMode === "normal" &&
+                ((item.id === "hymnal" && source === "song") ||
+                  (item.id === "bible" && source === "bible") ||
+                  (item.id === "alerts" && source === "alert"));
+              return (
+                <Tooltip key={item.id}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setActiveTab(item.id)}
+                      className={`relative h-7 rounded-full px-3.5 inline-flex items-center gap-1.5 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                        active
+                          ? "bg-primary text-primary-foreground font-semibold shadow-sm"
+                          : "font-medium text-muted-foreground hover:text-foreground hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                      }`}
+                    >
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                      {isLiveOnProjector && (
+                        <span
+                          aria-label={t("shell.liveOnExternalAria")}
+                          className={`h-1.5 w-1.5 rounded-full shrink-0 animate-pulse ${
+                            active
+                              ? "bg-emerald-200 shadow-[0_0_6px_rgba(167,243,208,0.95)]"
+                              : "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.9)]"
+                          }`}
+                        />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent className="flex items-center gap-2">
+                    <span>{item.label}</span>
+                    {isLiveOnProjector && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 text-[10px] font-semibold">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        {t("header.liveBadge")}
+                      </span>
+                    )}
+                    <ShortcutKbd combo={shortcuts[item.shortcutId]} />
+                  </TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* Right: Cloud Sync (optional) + 3-Theme Pill + Concentric Profile pill */}
+        {/* Right: Cloud Sync (optional) + Global Search Icon + 3-Theme Pill + Concentric Profile pill */}
         <div className="flex items-center justify-end gap-1.5">
           {/* Cloud Sync Button — ONLY rendered when compiled with feature flag `cloud-sync` */}
           {cloudSyncEnabled && (
@@ -1161,6 +1204,28 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <div className="h-5 w-px bg-border/80 mx-1 shrink-0" />
             </>
           )}
+
+          {/* Global Search Icon Button (opens Command Palette) */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                data-tour="command-palette"
+                aria-label={t("header.quickSearch")}
+                onClick={() => {
+                  setCommandPaletteSeedQuery("");
+                  setCommandPaletteOpen(true);
+                }}
+                className="h-8 w-8 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] hover:bg-background/95 hover:border-border text-muted-foreground hover:text-foreground flex items-center justify-center transition-all shadow-sm shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <Search className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent className="flex items-center gap-2">
+              <span>{t("header.quickSearch")}</span>
+              <ShortcutKbd combo="Mod+K" />
+            </TooltipContent>
+          </Tooltip>
 
           {/* 3-Theme Switcher Pill (Light / Dark / System) */}
           <div
@@ -1296,61 +1361,55 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
                 <DropdownMenuSeparator className="my-1.5" />
 
-                {/* Circular Footer Action Buttons: Sign Out & Exit App */}
-                <div className="grid grid-cols-2 gap-2 px-1 pt-1 pb-0.5">
-                  <DropdownMenuItem
-                    onSelect={async () => {
-                      const guard = useAppStore.getState().navigationGuard;
-                      if (guard) {
-                        guard(() => {
-                          useAppStore.getState().setNavigationGuard(null);
-                          onLockSession();
-                        });
-                        return;
-                      }
-                      const confirmed = await confirmAction({
-                        title: `${t("header.signOut")}?`,
-                        description: t("header.signOutConfirmDesc"),
-                        confirmLabel: t("header.signOut"),
-                        variant: "destructive",
+                {/* Session & Exit */}
+                <DropdownMenuItem
+                  onSelect={async () => {
+                    const guard = useAppStore.getState().navigationGuard;
+                    if (guard) {
+                      guard(() => {
+                        useAppStore.getState().setNavigationGuard(null);
+                        onLockSession();
                       });
-                      if (confirmed) onLockSession();
-                    }}
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-xl py-2 px-2 cursor-pointer focus:bg-amber-500/10"
-                  >
-                    <span className="h-10 w-10 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30 group-hover:bg-amber-500 group-hover:text-white group-focus:bg-amber-500 group-focus:text-white shadow-sm flex items-center justify-center transition-all duration-150">
-                      <LogOut className="h-4 w-4" />
-                    </span>
-                    <span className="text-[10.5px] font-medium text-muted-foreground group-hover:text-amber-600 dark:group-hover:text-amber-400 text-center leading-tight">
-                      {t("header.signOut")}
-                    </span>
-                  </DropdownMenuItem>
+                      return;
+                    }
+                    const confirmed = await confirmAction({
+                      title: `${t("header.signOut")}?`,
+                      description: t("header.signOutConfirmDesc"),
+                      confirmLabel: t("header.signOut"),
+                      variant: "destructive",
+                    });
+                    if (confirmed) onLockSession();
+                  }}
+                  className="rounded-lg py-1.5 gap-2.5"
+                >
+                  <span className="h-6 w-6 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <LogOut className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="font-medium">{t("header.signOut")}</span>
+                </DropdownMenuItem>
 
-                  <DropdownMenuItem
-                    onSelect={async () => {
-                      const confirmed = await confirmAction({
-                        title: t("header.exitAppConfirmTitle"),
-                        description: t("header.exitAppConfirmDesc"),
-                        confirmLabel: t("header.exitApp"),
-                        variant: "destructive",
-                      });
-                      if (!confirmed) return;
-                      try {
-                        await api.exitApp();
-                      } catch {
-                        window.close();
-                      }
-                    }}
-                    className="group flex flex-col items-center justify-center gap-1.5 rounded-xl py-2 px-2 cursor-pointer focus:bg-destructive/10"
-                  >
-                    <span className="h-10 w-10 rounded-full bg-destructive/15 text-destructive ring-1 ring-destructive/30 group-hover:bg-destructive group-hover:text-destructive-foreground group-focus:bg-destructive group-focus:text-destructive-foreground shadow-sm flex items-center justify-center transition-all duration-150">
-                      <Power className="h-4 w-4" />
-                    </span>
-                    <span className="text-[10.5px] font-semibold text-destructive/90 group-hover:text-destructive text-center leading-tight">
-                      {t("header.exitAppShort")}
-                    </span>
-                  </DropdownMenuItem>
-                </div>
+                <DropdownMenuItem
+                  onSelect={async () => {
+                    const confirmed = await confirmAction({
+                      title: t("header.exitAppConfirmTitle"),
+                      description: t("header.exitAppConfirmDesc"),
+                      confirmLabel: t("header.exitApp"),
+                      variant: "destructive",
+                    });
+                    if (!confirmed) return;
+                    try {
+                      await api.exitApp();
+                    } catch {
+                      window.close();
+                    }
+                  }}
+                  className="rounded-lg py-1.5 gap-2.5"
+                >
+                  <span className="h-6 w-6 rounded-md bg-destructive/15 text-destructive flex items-center justify-center shrink-0">
+                    <Power className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="font-medium">{t("header.exitApp")}</span>
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -1503,6 +1562,53 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               : "bg-[hsl(var(--workspace-surface))] bg-workspace-surface rounded-tl-3xl border-t border-l border-border/50"
           }`}
         >
+          {battery.onBattery && !lowPowerMode && !batteryPromptDismissed && (
+            <div className="shrink-0 px-6 pt-2">
+              <PageContainer>
+                <div
+                  role="status"
+                  className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BatteryMedium className="h-4 w-4 text-amber-500 shrink-0" />
+                    <span className="text-foreground/90 leading-snug">
+                      {battery.level != null
+                        ? t("shell.batteryLowPowerBannerWithLevel", { level: battery.level })
+                        : t("shell.batteryLowPowerBanner")}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px]"
+                      onClick={handleEnableLowPowerFromBattery}
+                    >
+                      {t("shell.batteryLowPowerEnable")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                      onClick={dismissBatteryPrompt}
+                    >
+                      {t("shell.batteryLowPowerDismiss")}
+                    </Button>
+                  </div>
+                </div>
+              </PageContainer>
+            </div>
+          )}
+
+          {/* Unified Workspace Frame: keeps Breadcrumb glued directly above main content when vertically centered */}
+          <div
+            className={`flex-1 min-h-0 flex flex-col w-full overflow-hidden ${
+              activeTab !== "dashboard" && activeTab !== "stats"
+                ? "workspace-frame-capped"
+                : ""
+            }`}
+          >
           {/* Responsive shadcn/ui Breadcrumb bar across all screens */}
           <div className="shrink-0 px-6 pt-3.5 pb-0.5">
             <PageContainer>
@@ -1585,45 +1691,6 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             </PageContainer>
           </div>
 
-          {battery.onBattery && !lowPowerMode && !batteryPromptDismissed && (
-            <div className="shrink-0 pt-2">
-              <PageContainer>
-                <div
-                  role="status"
-                  className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <BatteryMedium className="h-4 w-4 text-amber-500 shrink-0" />
-                    <span className="text-foreground/90 leading-snug">
-                      {battery.level != null
-                        ? t("shell.batteryLowPowerBannerWithLevel", { level: battery.level })
-                        : t("shell.batteryLowPowerBanner")}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 px-2.5 text-[11px]"
-                      onClick={handleEnableLowPowerFromBattery}
-                    >
-                      {t("shell.batteryLowPowerEnable")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                      onClick={dismissBatteryPrompt}
-                    >
-                      {t("shell.batteryLowPowerDismiss")}
-                    </Button>
-                  </div>
-                </div>
-              </PageContainer>
-            </div>
-          )}
-
           <div className="flex-1 min-h-0 overflow-hidden">
           {activeTab === "dashboard" && (
             <DashboardWorkspace
@@ -1653,6 +1720,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
             {activeTab === "sources" && isAdmin && <SourcesWorkspace />}
             {activeTab === "settings" && <SettingsWorkspace />}
           </Suspense>
+          </div>
           </div>
         </main>
 
@@ -1708,6 +1776,17 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 size="md"
                 className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl border border-white/25 shadow-md`}
               />
+            ) : !hasMediaOverlay && isLiveActive && source === "bible" && bibleColor?.trim() ? (
+              <div
+                className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl flex items-center justify-center shrink-0 bg-black/30 shadow-inner`}
+                style={{
+                  backgroundImage: `linear-gradient(${bibleColor.trim()}2e, ${bibleColor.trim()}2e)`,
+                  border: `1px solid ${bibleColor.trim()}55`,
+                  color: bibleColor.trim(),
+                }}
+              >
+                <BookOpen className="h-4.5 w-4.5" />
+              </div>
             ) : (
               <div
                 className={`${liveBarDock ? "h-9 w-9" : "h-10 w-10"} rounded-xl flex items-center justify-center shrink-0 border border-white/20 ${

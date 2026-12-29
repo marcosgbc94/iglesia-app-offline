@@ -1,10 +1,14 @@
 const FADE_CLASSES = ["scroll-fade-top", "scroll-fade-bottom", "scroll-fade-both"] as const;
 
 function updateElementScrollFade(el: HTMLElement): void {
+  const role = el.getAttribute("role");
   if (
     el.tagName === "TEXTAREA" ||
     el.tagName === "SELECT" ||
-    el.hasAttribute("data-no-scroll-fade")
+    el.hasAttribute("data-no-scroll-fade") ||
+    role === "menu" ||
+    role === "dialog" ||
+    role === "listbox"
   ) {
     return;
   }
