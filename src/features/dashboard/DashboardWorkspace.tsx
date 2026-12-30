@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ActivityAreaChart } from "@/components/ui/charts";
 import { extractSongInitials, getContrastingTextColor } from "@/components/songs/SongAvatar";
+import { formatSongTitle } from "@/lib/utils";
 import type { Alert, BibleFavorite, BibleVersion, Setlist, SongSummary } from "@/types/models";
 
 interface DailyPoint {
@@ -74,6 +75,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     setActiveTab,
     setSelectedSongUuid,
     setSelectedAlertUuid,
+    setSelectedSetlistUuid,
     openBibleReading,
   } = useAppStore();
   const {
@@ -172,7 +174,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         ? t("liveBar.badgeClearText")
         : panicMode === "screensaver" || source === "none"
           ? t("header.screensaver")
-          : songTitle || t("header.liveBadge");
+          : source === "song" && songTitle
+            ? formatSongTitle(songTitle)
+            : songTitle || t("header.liveBadge");
 
   return (
     <div className="page-shell overflow-y-auto pb-24">
@@ -440,7 +444,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
                         <div className="w-full mt-2 px-0.5">
                           <div className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
-                            {song.title}
+                            {formatSongTitle(song.title)}
                           </div>
                           <div className="text-[10.5px] text-muted-foreground truncate mt-0.5">
                             {subLabel}
@@ -538,7 +542,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                     <button
                       key={sl.uuid}
                       type="button"
-                      onClick={() => setActiveTab("setlists")}
+                      onClick={() => {
+                        setSelectedSetlistUuid(sl.uuid);
+                        setActiveTab("setlists");
+                      }}
                       className="w-full flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1 text-left hover:text-primary transition-colors"
                     >
                       <div className="min-w-0">

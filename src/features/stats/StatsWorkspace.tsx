@@ -37,7 +37,7 @@ import { writeFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { api } from "@/lib/tauriApi";
 import { buildDailyActivityPdfBytes } from "@/lib/pdfReport";
 import { toIntlLocale, useT } from "@/i18n";
-import { formatBytes } from "@/lib/utils";
+import { formatBytes, formatSongTitle } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Badge } from "@/components/ui/badge";
@@ -865,7 +865,9 @@ export const StatsWorkspace: React.FC = () => {
                     >
                       <span className="text-xs font-bold text-primary tabular-nums">{idx + 1}</span>
                       <div className="min-w-0 pr-3 space-y-1">
-                        <div className="text-xs font-medium truncate">{song.title}</div>
+                        <div className="text-xs font-medium truncate">
+                          {formatSongTitle(song.title)}
+                        </div>
                         <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                           <div
                             className="h-full rounded-full bg-primary/75"
@@ -919,7 +921,9 @@ export const StatsWorkspace: React.FC = () => {
                       onClick={() => openSongInHymnal(song.uuid)}
                       className="w-full grid grid-cols-[1fr_100px] items-center px-3 py-1.5 text-left hover:bg-accent/40 transition-colors"
                     >
-                      <span className="text-xs font-medium truncate pr-3">{song.title}</span>
+                      <span className="text-xs font-medium truncate pr-3">
+                        {formatSongTitle(song.title)}
+                      </span>
                       <span className="text-right text-[11px] text-muted-foreground tabular-nums">
                         {formatDateByLocale(song.createdAt, locale, {
                           year: "numeric",

@@ -51,6 +51,7 @@ interface AppState {
   selectedSongUuid: string | null;
   songOpenSeq: number;
   selectedAlertUuid: string | null;
+  selectedSetlistUuid: string | null;
   viewProgress: { tab: ActiveNavTab; current: number; total: number } | null;
   breadcrumbSubLabel: BreadcrumbSubLabel | null;
   bibleReadings: OpenBibleReading[];
@@ -77,6 +78,7 @@ interface AppState {
   setUiTheme: (theme: "light" | "dark" | "system") => void;
   setSelectedSongUuid: (uuid: string | null, options?: { autoProject?: boolean }) => void;
   setSelectedAlertUuid: (uuid: string | null) => void;
+  setSelectedSetlistUuid: (uuid: string | null) => void;
   setViewProgress: (progress: { tab: ActiveNavTab; current: number; total: number } | null) => void;
   setBreadcrumbSubLabel: (sub: BreadcrumbSubLabel | null) => void;
   openBibleReading: (reading: OpenBibleReading) => void;
@@ -96,6 +98,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedSongUuid: null,
   songOpenSeq: 0,
   selectedAlertUuid: null,
+  selectedSetlistUuid: null,
   viewProgress: null,
   breadcrumbSubLabel: null,
   bibleReadings: [],
@@ -114,6 +117,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           church: church !== undefined ? church : state.church,
           selectedSongUuid: null,
           selectedAlertUuid: null,
+          selectedSetlistUuid: null,
           bibleReadings: [],
           activeBibleReadingId: null,
           activeTab: "dashboard",
@@ -246,6 +250,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         uuid && options?.autoProject !== false ? state.songOpenSeq + 1 : state.songOpenSeq,
     })),
   setSelectedAlertUuid: (uuid) => set({ selectedAlertUuid: uuid }),
+  setSelectedSetlistUuid: (uuid) => set({ selectedSetlistUuid: uuid }),
   setViewProgress: (progress) =>
     set((state) => {
       const prev = state.viewProgress;

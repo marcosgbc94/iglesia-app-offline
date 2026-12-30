@@ -777,6 +777,7 @@
     "cdStartBtn": "Start",
     "reactionTitle": "Live reactions",
     "reactionSubtitle": "Brief transparent celebration effect shown only on the External Projector.",
+    "reactionDurationLabel": "Duration",
     "reactionActiveBadge": "On screen",
     "reactionExternalHint": "External Projector is closed. Open it to display live reactions.",
     "projectorRequiredHint": "Open the External Projector to activate this tool.",

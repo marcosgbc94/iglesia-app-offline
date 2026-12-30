@@ -402,7 +402,8 @@ export const LiveReactionCanvas: React.FC<LiveReactionCanvasProps> = React.memo(
         return;
       }
 
-      if (elapsed >= nextBurstAt && elapsed < duration * 0.68) {
+      const spawnCutoff = Math.max(duration * 0.68, duration - 1600);
+      if (elapsed >= nextBurstAt && elapsed < spawnCutoff) {
         if (reaction.kind === "fireworks") {
           spawnFireworkBurst(
             width * (0.2 + Math.random() * 0.6),

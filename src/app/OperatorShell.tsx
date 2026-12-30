@@ -154,6 +154,7 @@ import {
   markTourCompleted,
 } from "@/components/live/OnboardingTour";
 import { SongAvatar, getContrastingTextColor } from "@/components/songs/SongAvatar";
+import { formatSongTitle } from "@/lib/utils";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   comboHasModifier,
@@ -2023,10 +2024,14 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   {hasMediaOverlay
                     ? mediaOverlay?.label || t("shell.mediaVideo")
                     : !isLiveActive && songAudioState?.playing
-                      ? songAudioState.songTitle || songAudioState.filename
+                      ? songAudioState.songTitle
+                        ? formatSongTitle(songAudioState.songTitle)
+                        : songAudioState.filename
                       : !isLiveActive
                         ? t("liveBar.noActiveBroadcast")
-                        : songTitle || currentSlide?.title || t("header.liveBadge")}
+                        : source === "song"
+                          ? formatSongTitle(songTitle || currentSlide?.title || t("header.liveBadge"))
+                          : songTitle || currentSlide?.title || t("header.liveBadge")}
                 </span>
                 {panicMode !== "normal" && (
                   <span className="rounded-full bg-black/30 border border-white/20 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide shrink-0 text-white">

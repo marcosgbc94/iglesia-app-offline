@@ -883,7 +883,7 @@ export const HymnalWorkspace: React.FC = () => {
           tab: "hymnal",
           label: t("common.edit"),
           parent: {
-            label: editorTargetSong.title,
+            label: formatSongTitle(editorTargetSong.title),
             onClick: exitEditorToSong,
           },
           onTabClick: exitToHymnalList,
@@ -898,7 +898,7 @@ export const HymnalWorkspace: React.FC = () => {
     } else if (activeSong) {
       setBreadcrumbSubLabel({
         tab: "hymnal",
-        label: activeSong.title,
+        label: formatSongTitle(activeSong.title),
         onTabClick: () => setSelectedSongUuid(null),
       });
     } else {
@@ -3484,7 +3484,9 @@ export const HymnalWorkspace: React.FC = () => {
                     <Eye className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <SheetTitle className="truncate">{previewSong.title}</SheetTitle>
+                    <SheetTitle className="truncate">
+                      {formatSongTitle(previewSong.title)}
+                    </SheetTitle>
                     <SheetDescription className="mt-1 truncate">
                       {previewSong.authors.map((a) => a.name).join(", ") ||
                         t("hymnalExtra.unknownAuthor")}
@@ -4092,7 +4094,7 @@ export const HymnalWorkspace: React.FC = () => {
                   </div>
                 )}
                 <h1 className="text-2xl font-bold text-neutral-900 leading-tight">
-                  {pSong.title}
+                  {formatSongTitle(pSong.title)}
                 </h1>
                 <div className="text-xs text-neutral-600 mt-1 pb-3 mb-4 border-b border-neutral-300 flex flex-wrap gap-3">
                   {pSong.toneName && (

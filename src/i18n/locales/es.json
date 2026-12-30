@@ -777,6 +777,7 @@
     "cdStartBtn": "Iniciar",
     "reactionTitle": "Reacciones en vivo",
     "reactionSubtitle": "Efecto transparente de unos segundos solo en el Visor Externo.",
+    "reactionDurationLabel": "Duración",
     "reactionActiveBadge": "En pantalla",
     "reactionExternalHint": "El Visor Externo está cerrado. Ábrelo para ver las reacciones proyectadas.",
     "projectorRequiredHint": "Abre el Visor Externo para poder activar esta herramienta.",

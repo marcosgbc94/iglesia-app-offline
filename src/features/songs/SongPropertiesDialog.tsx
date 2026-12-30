@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { useT } from "@/i18n";
-import { formatLocalDateTime } from "@/lib/utils";
+import { formatLocalDateTime, formatSongTitle } from "@/lib/utils";
 import { showErrorDialog } from "@/stores/useNotificationStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
@@ -89,7 +89,7 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
             {t("songProperties.title")}
           </DialogTitle>
           <DialogDescription>
-            {song ? song.title : t("songProperties.defaultDesc")}
+            {song ? formatSongTitle(song.title) : t("songProperties.defaultDesc")}
           </DialogDescription>
         </DialogHeader>
 
@@ -106,7 +106,9 @@ export const SongPropertiesDialog: React.FC<SongPropertiesDialogProps> = ({
                   <Music className="h-4 w-4 text-primary shrink-0" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-sm truncate">{song.title}</span>
+                      <span className="font-bold text-sm truncate">
+                        {formatSongTitle(song.title)}
+                      </span>
                       {song.versionLabel && (
                         <Badge variant="outline" className="text-[10px] shrink-0">
                           {song.versionLabel}

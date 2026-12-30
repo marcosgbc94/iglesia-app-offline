@@ -36,6 +36,7 @@ import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "@/lib/tauriApi";
 import { toIntlLocale, useT } from "@/i18n";
 import { transposeChord } from "@/lib/chordpro";
+import { formatSongTitle } from "@/lib/utils";
 import { projectSetlistSequenceItem } from "@/lib/setlistPlayback";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore, type QuickQueueItem } from "@/stores/useProjectionStore";
@@ -138,6 +139,8 @@ export const SetlistsWorkspace: React.FC = () => {
     setActiveTab,
     setSelectedSongUuid,
     setSelectedAlertUuid,
+    selectedSetlistUuid,
+    setSelectedSetlistUuid,
     openBibleReading,
   } = useAppStore();
   const {
@@ -250,17 +253,24 @@ export const SetlistsWorkspace: React.FC = () => {
         setSelectedBibleCode(defaultBible.code);
       }
 
-      const activePb = useProjectionStore.getState().setlistPlayback;
-      const targetUuid =
-        preferredUuid !== undefined
-          ? preferredUuid
-          : (selected?.uuid ??
-            (activePb && activePb.setlistUuid !== "quick" ? activePb.setlistUuid : null));
-      if (targetUuid) {
-        setSelected(lists.find((l) => l.uuid === targetUuid) ?? null);
-      } else {
-        setSelected(null);
-      }
+      setSelected((prev) => {
+        if (preferredUuid !== undefined) {
+          return preferredUuid ? (lists.find((l) => l.uuid === preferredUuid) ?? null) : null;
+        }
+        const requestedUuid = useAppStore.getState().selectedSetlistUuid;
+        if (requestedUuid) {
+          const matched = lists.find((l) => l.uuid === requestedUuid);
+          if (matched) return matched;
+        }
+        if (prev) {
+          return lists.find((l) => l.uuid === prev.uuid) ?? null;
+        }
+        const activePb = useProjectionStore.getState().setlistPlayback;
+        if (activePb && activePb.setlistUuid !== "quick") {
+          return lists.find((l) => l.uuid === activePb.setlistUuid) ?? null;
+        }
+        return null;
+      });
     } catch (err) {
       showErrorDialog(t("setlistsExtra.loadError"), String(err));
     }
@@ -269,6 +279,15 @@ export const SetlistsWorkspace: React.FC = () => {
   useEffect(() => {
     void loadAll();
   }, []);
+
+  useEffect(() => {
+    if (!selectedSetlistUuid || setlists.length === 0) return;
+    const match = setlists.find((l) => l.uuid === selectedSetlistUuid);
+    if (match) {
+      setSelected(match);
+      setSelectedSetlistUuid(null);
+    }
+  }, [selectedSetlistUuid, setlists, setSelectedSetlistUuid]);
 
   useEffect(() => {
     const onOpenActiveSetlist = () => {
@@ -1638,7 +1657,11 @@ export const SetlistsWorkspace: React.FC = () => {
                             {idx + 1}.
                           </span>
                           {renderItemBadge(asSetlistItem)}
-                          <span className="text-xs font-semibold truncate">{qItem.title}</span>
+                          <span className="text-xs font-semibold truncate">
+                            {(qItem.itemType ?? "song") === "song"
+                              ? formatSongTitle(qItem.title)
+                              : qItem.title}
+                          </span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0 ml-auto">
                           <Tooltip>
@@ -2039,7 +2062,9 @@ export const SetlistsWorkspace: React.FC = () => {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="text-xs font-semibold truncate">
-                                  {item.songTitle}
+                                  {item.itemType === "song"
+                                    ? formatSongTitle(item.songTitle)
+                                    : item.songTitle}
                                 </span>
                                 {isProjected && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0 text-[10px] font-semibold shrink-0">
@@ -2497,7 +2522,9 @@ export const SetlistsWorkspace: React.FC = () => {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-xs font-semibold truncate">{song.title}</span>
+                            <span className="text-xs font-semibold truncate">
+                              {formatSongTitle(song.title)}
+                            </span>
                             {song.isFavorite && (
                               <Heart className="h-2.5 w-2.5 fill-rose-500 text-rose-500 shrink-0" />
                             )}
@@ -2923,7 +2950,9 @@ export const SetlistsWorkspace: React.FC = () => {
                         <span style={{ display: "inline-block", fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "#f3f4f6", color: "#374151", marginRight: 6, border: "1px solid #d1d5db" }}>
                           {kindLabel}
                         </span>
-                        {item.songTitle}
+                        {item.itemType === "song"
+                          ? formatSongTitle(item.songTitle)
+                          : item.songTitle}
                       </div>
                       {item.sourceSubtitle && (
                         <div style={{ fontSize: 11.5, color: "#6b7280", marginTop: 2 }}>

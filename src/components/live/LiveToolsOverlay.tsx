@@ -25,6 +25,7 @@ import {
 import { api } from "@/lib/tauriApi";
 import { searchFaqCatalog } from "@/lib/settingsFaqCatalog";
 import { useT } from "@/i18n";
+import { formatSongTitle } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { notifySuccess } from "@/stores/useNotificationStore";
@@ -237,7 +238,7 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
         out.push({
           id: `song-${song.uuid}`,
           group: t("commandPalette.groupSongs"),
-          title: song.title,
+          title: formatSongTitle(song.title),
           subtitle: [
             song.sourceSubtitle,
             song.toneName ? `${t("commandPalette.tonePrefix")} ${song.toneName}` : null,
@@ -1605,12 +1606,41 @@ const REACTION_PRESETS: ReactionPresetDef[] = [
   },
 ];
 
+const REACTION_DURATION_OPTIONS = [
+  { value: "5000", label: "5s" },
+  { value: "10000", label: "10s" },
+  { value: "15000", label: "15s" },
+  { value: "20000", label: "20s" },
+  { value: "30000", label: "30s" },
+  { value: "60000", label: "1m" },
+] as const;
+
 export const ReactionPopoverContent: React.FC<PopoverPanelProps> = ({ onClose }) => {
   const { t } = useT();
   const reaction = useProjectionStore((s) => s.reaction);
   const projectorOpen = useProjectionStore((s) => s.projectorOpen);
   const triggerReaction = useProjectionStore((s) => s.triggerReaction);
   const clearReaction = useProjectionStore((s) => s.clearReaction);
+  const [durationMs, setDurationMs] = useState<string>(() => {
+    try {
+      const saved = window.localStorage.getItem("himnario.reactions.durationMs");
+      if (saved && REACTION_DURATION_OPTIONS.some((o) => o.value === saved)) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return "5000";
+  });
+
+  const handleDurationChange = (val: string) => {
+    setDurationMs(val);
+    try {
+      window.localStorage.setItem("himnario.reactions.durationMs", val);
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -1640,6 +1670,25 @@ export const ReactionPopoverContent: React.FC<PopoverPanelProps> = ({ onClose })
         </button>
       </div>
 
+      {/* Duration selector */}
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-[11px] text-muted-foreground font-medium">
+          {t("liveTools.reactionDurationLabel")}
+        </Label>
+        <Select value={durationMs} onValueChange={handleDurationChange}>
+          <SelectTrigger className="h-7 w-24 text-xs rounded-lg">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {REACTION_DURATION_OPTIONS.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value} className="text-xs tabular-nums">
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       {/* Built-in Reaction Grid */}
       <div className="grid grid-cols-2 gap-1.5">
         {REACTION_PRESETS.map((preset) => {
@@ -1651,7 +1700,7 @@ export const ReactionPopoverContent: React.FC<PopoverPanelProps> = ({ onClose })
               disabled={!projectorOpen}
               onClick={() => {
                 if (!projectorOpen) return;
-                triggerReaction(preset.kind);
+                triggerReaction(preset.kind, Number(durationMs));
               }}
               className={`group flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-all enabled:active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed ${
                 isActive

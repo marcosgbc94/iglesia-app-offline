@@ -353,13 +353,13 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     get().broadcastNow();
   },
 
-  triggerReaction: (kind, durationMs = 4500) => {
+  triggerReaction: (kind, durationMs = 5000) => {
     if (reactionClearTimer) {
       clearTimeout(reactionClearTimer);
       reactionClearTimer = null;
     }
     const id = Date.now();
-    const safeDuration = Math.max(1500, Math.min(8000, durationMs));
+    const safeDuration = Math.max(1500, Math.min(60000, durationMs));
     set({ reaction: { id, kind, durationMs: safeDuration } });
     get().broadcastNow();
     reactionClearTimer = setTimeout(() => {

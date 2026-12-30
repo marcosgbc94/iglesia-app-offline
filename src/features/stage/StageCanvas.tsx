@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/i18n";
+import { formatSongTitle } from "@/lib/utils";
 import { parseChordProLine, transposeChord } from "@/lib/chordpro";
 import { MediaOverlayPlayer } from "@/components/media/MediaOverlayPlayer";
 import { CrossfadeLoopVideo, SingleLoopVideo } from "@/features/projector/ProjectionCanvas";
@@ -191,7 +192,9 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                   ? t("stageCanvas.alertOnScreen")
                   : isBibleLive
                     ? t("stageCanvas.bibleOnScreen")
-                    : songTitle || currentSlide?.title || t("stageCanvas.standby")}
+                    : songTitle
+                      ? formatSongTitle(songTitle)
+                      : currentSlide?.title || t("stageCanvas.standby")}
               </span>
               {style.showStageTone && transposedTone && (
                 <span

@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { useT } from "@/i18n";
+import { formatSongTitle } from "@/lib/utils";
 import { findDuplicateSongGroups, type DuplicateSongGroup } from "@/lib/songImporter";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
@@ -235,7 +236,7 @@ export const DuplicateSongsDialog: React.FC<DuplicateSongsDialogProps> = ({
                       >
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold text-xs truncate flex items-center gap-1.5">
-                            <span className="truncate">{song.title}</span>
+                            <span className="truncate">{formatSongTitle(song.title)}</span>
                             {song.versionLabel && (
                               <Badge variant="outline" className="text-[9.5px] shrink-0">
                                 {song.versionLabel}

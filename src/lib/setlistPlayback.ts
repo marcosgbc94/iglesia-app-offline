@@ -1,5 +1,6 @@
 import { api } from "@/lib/tauriApi";
 import { tCurrent } from "@/i18n";
+import { formatSongTitle } from "@/lib/utils";
 import {
   applySlideLineFormatting,
   buildBibleVerseSlides,
@@ -121,7 +122,7 @@ export async function projectSetlistSequenceItem(
         startAtEnd ? Math.max(0, formatted.length - 1) : 0,
         {
           songUuid: song.uuid,
-          songTitle: song.title,
+          songTitle: formatSongTitle(song.title),
           songTone: song.toneName,
           songTypeColor: song.songTypeColor ?? null,
           songIsMix: song.isMix,
