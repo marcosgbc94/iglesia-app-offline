@@ -17,6 +17,18 @@ export type ActiveNavTab =
   | "sources"
   | "settings";
 
+export interface BreadcrumbSubLabel {
+  tab: ActiveNavTab;
+  label: string;
+  /** Optional intermediate clickable level between the module tab and `label` (e.g. Song Title > Edit). */
+  parent?: {
+    label: string;
+    onClick: () => void;
+  };
+  /** Optional click handler on the module tab breadcrumb itself (e.g. Hymnal > Song Title > Edit). */
+  onTabClick?: () => void;
+}
+
 export interface OpenBibleReading {
   id: string;
   label?: string;
@@ -40,7 +52,7 @@ interface AppState {
   songOpenSeq: number;
   selectedAlertUuid: string | null;
   viewProgress: { tab: ActiveNavTab; current: number; total: number } | null;
-  breadcrumbSubLabel: { tab: ActiveNavTab; label: string } | null;
+  breadcrumbSubLabel: BreadcrumbSubLabel | null;
   bibleReadings: OpenBibleReading[];
   activeBibleReadingId: string | null;
   stylesInitialModule: "hymnal" | "bible" | "alerts" | "screensaver";
@@ -66,7 +78,7 @@ interface AppState {
   setSelectedSongUuid: (uuid: string | null, options?: { autoProject?: boolean }) => void;
   setSelectedAlertUuid: (uuid: string | null) => void;
   setViewProgress: (progress: { tab: ActiveNavTab; current: number; total: number } | null) => void;
-  setBreadcrumbSubLabel: (sub: { tab: ActiveNavTab; label: string } | null) => void;
+  setBreadcrumbSubLabel: (sub: BreadcrumbSubLabel | null) => void;
   openBibleReading: (reading: OpenBibleReading) => void;
   updateBibleReading: (id: string, patch: Partial<OpenBibleReading>) => void;
   closeBibleReading: (id: string) => void;
@@ -254,7 +266,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       const prev = state.breadcrumbSubLabel;
       if (
         prev === sub ||
-        (prev && sub && prev.tab === sub.tab && prev.label === sub.label)
+        (prev &&
+          sub &&
+          prev.tab === sub.tab &&
+          prev.label === sub.label &&
+          prev.parent?.label === sub.parent?.label &&
+          Boolean(prev.onTabClick) === Boolean(sub.onTabClick))
       ) {
         return state;
       }

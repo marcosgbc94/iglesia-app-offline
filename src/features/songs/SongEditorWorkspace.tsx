@@ -1068,6 +1068,18 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
   const requestLeaveRef = useRef(requestLeave);
   requestLeaveRef.current = requestLeave;
 
+  useEffect(() => {
+    useAppStore.getState().setNavigationGuard((proceed) => {
+      requestLeaveRef.current(() => {
+        onCancelRef.current();
+        proceed();
+      });
+    });
+    return () => {
+      useAppStore.getState().setNavigationGuard(null);
+    };
+  }, []);
+
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
 
@@ -1378,28 +1390,30 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
         }
       />
 
-      {/* 3-ISLAND POWERPOINT WORKSPACE (Left: Metadata, Center: Preview+Editor, Right: Slides) */}
-      <div className="flex-1 min-h-0 grid grid-cols-[clamp(300px,22vw,420px)_minmax(0,1fr)_clamp(220px,18vw,340px)] gap-4 overflow-hidden">
-        {/* RIGHT ISLAND: PowerPoint Slide Filmstrip */}
-        <Card className="order-3 h-full min-h-0 flex flex-col overflow-hidden">
-          <CardHeader className="flex-col items-stretch gap-2 py-2.5 shrink-0">
-            <div className="flex items-center justify-between gap-1">
+      {/* STANDARD 2-CARD WORKSPACE (Left: Metadata Card, Right: Unified Main Card [Preview+Editor | Floating Slides]) */}
+      <div className="flex-1 min-h-0 grid grid-cols-[clamp(300px,22vw,420px)_minmax(0,1fr)] gap-4 overflow-hidden">
+        {/* RIGHT UNIFIED MAIN CARD: Preview + Editor + Floating Slides Side Pane */}
+        <Card className="order-2 h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(230px,20vw,350px)] gap-2 overflow-hidden">
+          {/* RIGHT FLOATING SIDE PANE: PowerPoint Slide Filmstrip */}
+          <div className="order-2 relative z-10 min-h-0 m-2.5 ml-0 rounded-2xl flex flex-col overflow-hidden surface-side-pane">
+            <div className="flex flex-col items-stretch gap-2 px-3.5 py-2.5 border-b border-border/60 shrink-0">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <CardTitle className="text-xs truncate">{t("songEditor.slidesTitle")}</CardTitle>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+                <span className="rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground tabular-nums shrink-0">
                   {slides.length}
                 </span>
               </div>
-              <Button
-                type="button"
+              <RoundIconButton
                 size="sm"
-                variant="outlinePrimary"
-                className="h-6 px-2 text-[11px]"
+                active
+                tone="primary"
+                title={t("songEditor.addSlideBtn")}
+                aria-label={t("songEditor.addSlideBtn")}
                 onClick={() => handleAddBlankSlide(safeActiveIdx)}
               >
-                <Plus className="h-3 w-3" />
-                {t("songEditor.addSlideBtn")}
-              </Button>
+                <Plus className="h-3.5 w-3.5" />
+              </RoundIconButton>
             </div>
 
             {isMix && (
@@ -1429,7 +1443,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 </Button>
               </div>
             )}
-          </CardHeader>
+            </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 select-none">
             {slides.map((slide, idx) => {
@@ -1608,10 +1622,10 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                 </div>
               )}
           </div>
-        </Card>
+          </div>
 
-        {/* CENTER ISLAND: Active Slide Live Preview + Slide Editor */}
-        <Card className="order-2 h-full min-h-0 flex flex-col overflow-hidden">
+          {/* LEFT/CENTER PANE: Active Slide Live Preview + Slide Editor */}
+          <div className="order-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           {recoverableDraft && (
             <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-2 text-xs shrink-0">
               <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
@@ -1651,9 +1665,9 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           )}
           {showLivePreview && (
             <div className="shrink-0 flex flex-col">
-              <div className="px-4 pt-3 pb-2 flex justify-center">
+              <div className="px-3.5 pt-2.5 pb-2 flex justify-center">
                 <div
-                  className="aspect-video max-w-full rounded-xl overflow-hidden border border-border/70 shadow-sm bg-black"
+                  className="aspect-video max-w-full rounded-2xl overflow-hidden border border-border/70 shadow-sm bg-black"
                   style={{ height: `${previewHeight}px` }}
                 >
                   <ProjectionCanvas payload={previewPayload} visorTarget="internal" />
@@ -1714,7 +1728,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
           )}
 
           {activeSlide && (
-            <div className="flex-1 min-h-0 flex flex-col p-4 gap-3 overflow-y-auto">
+            <div className="flex-1 min-h-0 flex flex-col px-3.5 py-2.5 gap-2.5 overflow-y-auto">
               {/* Slide Metadata Bar */}
               <div className="flex flex-wrap items-end gap-2.5">
                 <div className="w-40 space-y-1">
@@ -1823,7 +1837,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
               </div>
 
               {/* Slide Text Editor (auto-splits on double newline!) */}
-              <div className="flex-1 min-h-[160px] flex flex-col gap-1.5">
+              <div className="flex-1 min-h-[100px] flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1 rounded-lg border border-border/70 bg-muted/30 p-0.5">
                     <Tooltip>
@@ -2023,7 +2037,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
                   value={activeSlide.text}
                   onChange={(e) => handleSlideTextChange(e.target.value)}
                   placeholder={t("songEditor.textareaPlaceholder")}
-                  className="flex-1 min-h-[160px] font-mono text-sm leading-relaxed resize-none"
+                  className="flex-1 min-h-[96px] font-mono text-sm leading-relaxed resize-none"
                 />
                 <p className="text-[11px] text-muted-foreground">
                   <span className="font-semibold text-foreground">
@@ -2038,6 +2052,7 @@ export const SongEditorWorkspace: React.FC<SongEditorWorkspaceProps> = ({
               </div>
             </div>
           )}
+          </div>
         </Card>
 
         {/* LEFT ISLAND: Metadata, Authors, Tags, Sources & License */}

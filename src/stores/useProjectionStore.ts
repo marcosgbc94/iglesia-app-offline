@@ -129,6 +129,21 @@ function loadSavedScreensaverLogo(): LiveScreensaverLogo | null {
   return null;
 }
 
+export interface QuickQueueItem {
+  uuid: string;
+  title: string;
+  /** Defaults to "song" when omitted. */
+  itemType?: "song" | "bible" | "alert";
+  bibleCode?: string | null;
+  bibleBookIndex?: number | null;
+  bibleBookName?: string | null;
+  bibleChapter?: number | null;
+  bibleVerseStart?: number | null;
+  bibleVerseEnd?: number | null;
+  alertUuid?: string | null;
+  alertText?: string | null;
+}
+
 interface ProjectionState {
   source: "song" | "bible" | "alert" | "none";
   slides: PresentationSlide[];
@@ -147,7 +162,7 @@ interface ProjectionState {
   autoplayActive: boolean;
   autoplayRemainingSeconds: number | null;
   scrollRatio: number;
-  quickQueue: { uuid: string; title: string }[];
+  quickQueue: QuickQueueItem[];
   customStyles: ProjectorStylePreset[];
   customStylesLoaded: boolean;
   backgroundAssets: BackgroundAsset[];
@@ -217,7 +232,7 @@ interface ProjectionState {
   setAutoplayActive: (active: boolean) => void;
   setAutoplayRemainingSeconds: (seconds: number | null) => void;
   setScrollRatio: (ratio: number) => void;
-  addToQuickQueue: (song: { uuid: string; title: string }) => void;
+  addToQuickQueue: (item: QuickQueueItem) => void;
   removeFromQuickQueue: (uuid: string) => void;
   clearQuickQueue: () => void;
   buildPayload: () => LiveProjectionPayload;
@@ -570,7 +585,9 @@ export const useProjectionStore = create<ProjectionState>((set, get) => ({
     const shouldClearSongYoutube =
       state.songYoutubeState !== null && deletedSet.has(state.songYoutubeState.songUuid);
 
-    const nextQuickQueue = state.quickQueue.filter((item) => !deletedSet.has(item.uuid));
+    const nextQuickQueue = state.quickQueue.filter(
+      (item) => (item.itemType ?? "song") !== "song" || !deletedSet.has(item.uuid)
+    );
     const quickQueueChanged = nextQuickQueue.length !== state.quickQueue.length;
 
     let nextSetlistPlayback = state.setlistPlayback;

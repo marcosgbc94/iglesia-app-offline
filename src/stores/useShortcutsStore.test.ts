@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   eventToShortcutCombo,
   formatShortcutKeys,
+  isBareNavigationCombo,
+  isBareOverlayGuardCombo,
   matchesShortcutEvent,
 } from "@/stores/useShortcutsStore";
 
@@ -48,5 +50,19 @@ describe("keyboard shortcuts helpers", () => {
     expect(matchesShortcutEvent(macCmdShiftA, "Mod+Shift+A")).toBe(true);
     expect(matchesShortcutEvent(winCtrlShiftA, "Mod+Shift+A")).toBe(true);
     expect(matchesShortcutEvent(macCmdShiftA, "Mod+A")).toBe(false);
+  });
+
+  it("identifies bare navigation combos and overlay-guarded combos", () => {
+    expect(isBareNavigationCombo("ArrowUp")).toBe(true);
+    expect(isBareNavigationCombo("ArrowDown")).toBe(true);
+    expect(isBareNavigationCombo("Space")).toBe(true);
+    expect(isBareNavigationCombo("ArrowLeft")).toBe(false);
+    expect(isBareNavigationCombo("Alt+ArrowUp")).toBe(false);
+    expect(isBareNavigationCombo("Mod+ArrowDown")).toBe(false);
+
+    expect(isBareOverlayGuardCombo("ArrowLeft")).toBe(true);
+    expect(isBareOverlayGuardCombo("ArrowUp")).toBe(true);
+    expect(isBareOverlayGuardCombo("Alt+ArrowUp")).toBe(false);
+    expect(isBareOverlayGuardCombo("B")).toBe(false);
   });
 });

@@ -12,8 +12,12 @@ import {
   CopyPlus,
   ExternalLink,
   FileDown,
+  Film,
   GripVertical,
+  Heart,
+  List,
   ListMusic,
+  MoreVertical,
   Music,
   Play,
   Plus,
@@ -26,6 +30,7 @@ import {
   StickyNote,
   Trash2,
   X,
+  Youtube,
 } from "lucide-react";
 import { save as saveFileDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "@/lib/tauriApi";
@@ -33,7 +38,7 @@ import { toIntlLocale, useT } from "@/i18n";
 import { transposeChord } from "@/lib/chordpro";
 import { projectSetlistSequenceItem } from "@/lib/setlistPlayback";
 import { useAppStore } from "@/stores/useAppStore";
-import { useProjectionStore } from "@/stores/useProjectionStore";
+import { useProjectionStore, type QuickQueueItem } from "@/stores/useProjectionStore";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
@@ -48,6 +53,22 @@ import { openContextMenu, type ContextMenuEntry } from "@/components/ui/context-
 import { ShortcutKbd } from "@/components/ui/kbd";
 import { TablePagination, useAutoPageSize } from "@/components/ui/table-pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
+import { SongAvatar, getContrastingTextColor } from "@/components/songs/SongAvatar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog,
@@ -133,7 +154,10 @@ export const SetlistsWorkspace: React.FC = () => {
   // Setlists state
   const [setlists, setSetlists] = useState<Setlist[]>([]);
   const [listQuery, setListQuery] = useState("");
+  const [listFilterMonth, setListFilterMonth] = useState<string>("all");
+  const [listFilterYear, setListFilterYear] = useState<string>("all");
   const [setlistPage, setSetlistPage] = useState(1);
+  const listSearchInputRef = useRef<HTMLInputElement | null>(null);
   const setlistsListRef = useRef<HTMLDivElement | null>(null);
   const { pageSize: setlistPageSize } = useAutoPageSize(setlistsListRef, {
     rowHeight: 64,
@@ -147,8 +171,31 @@ export const SetlistsWorkspace: React.FC = () => {
   const [pickerTab, setPickerTab] = useState<PickerTab>("songs");
   const [allSongs, setAllSongs] = useState<SongSummary[]>([]);
   const [songQuery, setSongQuery] = useState("");
+  const [songQuickFilter, setSongQuickFilter] = useState<
+    "all" | "favorites" | "audio" | "video" | "youtube"
+  >("all");
+  const [songPickerPage, setSongPickerPage] = useState(1);
+  const songPickerSearchRef = useRef<HTMLInputElement | null>(null);
+  const songPickerListRef = useRef<HTMLDivElement | null>(null);
+  const { pageSize: songPickerPageSize } = useAutoPageSize(songPickerListRef, {
+    rowHeight: 50,
+    paddingY: 12,
+    minRows: 5,
+    fallback: 10,
+    reattachKey: pickerTab,
+  });
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [alertQuery, setAlertQuery] = useState("");
+  const [alertPickerPage, setAlertPickerPage] = useState(1);
+  const alertPickerSearchRef = useRef<HTMLInputElement | null>(null);
+  const alertPickerListRef = useRef<HTMLDivElement | null>(null);
+  const { pageSize: alertPickerPageSize } = useAutoPageSize(alertPickerListRef, {
+    rowHeight: 54,
+    paddingY: 12,
+    minRows: 5,
+    fallback: 10,
+    reattachKey: pickerTab,
+  });
 
   // Bible picker state
   const [bibles, setBibles] = useState<BibleVersion[]>([]);
@@ -174,6 +221,7 @@ export const SetlistsWorkspace: React.FC = () => {
   // Create / Edit modal state
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [formEditingUuid, setFormEditingUuid] = useState<string | null>(null);
+  const [formSaveQuickQueue, setFormSaveQuickQueue] = useState(false);
   const [formName, setFormName] = useState("");
   const [formDate, setFormDate] = useState("");
   const [formSaving, setFormSaving] = useState(false);
@@ -198,10 +246,16 @@ export const SetlistsWorkspace: React.FC = () => {
       setAlerts(alertList);
       setBibles(bibleList);
       if (bibleList.length > 0 && !selectedBibleCode) {
-        setSelectedBibleCode(bibleList[0].code);
+        const defaultBible = bibleList.find((b) => b.isDefault) ?? bibleList[0];
+        setSelectedBibleCode(defaultBible.code);
       }
 
-      const targetUuid = preferredUuid !== undefined ? preferredUuid : selected?.uuid;
+      const activePb = useProjectionStore.getState().setlistPlayback;
+      const targetUuid =
+        preferredUuid !== undefined
+          ? preferredUuid
+          : (selected?.uuid ??
+            (activePb && activePb.setlistUuid !== "quick" ? activePb.setlistUuid : null));
       if (targetUuid) {
         setSelected(lists.find((l) => l.uuid === targetUuid) ?? null);
       } else {
@@ -215,6 +269,21 @@ export const SetlistsWorkspace: React.FC = () => {
   useEffect(() => {
     void loadAll();
   }, []);
+
+  useEffect(() => {
+    const onOpenActiveSetlist = () => {
+      const pb = useProjectionStore.getState().setlistPlayback;
+      if (!pb) return;
+      if (pb.setlistUuid === "quick") {
+        setSelected(null);
+        return;
+      }
+      const match = setlists.find((l) => l.uuid === pb.setlistUuid);
+      if (match) setSelected(match);
+    };
+    window.addEventListener("himnario:open-active-setlist", onOpenActiveSetlist);
+    return () => window.removeEventListener("himnario:open-active-setlist", onOpenActiveSetlist);
+  }, [setlists]);
 
   // Load Bible books when selectedBibleCode changes
   useEffect(() => {
@@ -260,16 +329,46 @@ export const SetlistsWorkspace: React.FC = () => {
     [bibleBooks, selectedBookIndex]
   );
 
+  const availableSetlistYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const l of setlists) {
+      const y = l.serviceDate?.slice(0, 4);
+      if (y && /^\d{4}$/.test(y)) years.add(y);
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [setlists]);
+
+  const monthOptions = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(toIntlLocale(locale), { month: "long" });
+    return Array.from({ length: 12 }, (_, idx) => {
+      const raw = fmt.format(new Date(2024, idx, 15));
+      return {
+        value: String(idx + 1).padStart(2, "0"),
+        label: raw.charAt(0).toUpperCase() + raw.slice(1),
+      };
+    });
+  }, [locale]);
+
+  const hasListFilters =
+    Boolean(listQuery.trim()) || listFilterMonth !== "all" || listFilterYear !== "all";
+
   const filteredSetlists = useMemo(() => {
+    let list = setlists;
+    if (listFilterYear !== "all") {
+      list = list.filter((l) => l.serviceDate?.slice(0, 4) === listFilterYear);
+    }
+    if (listFilterMonth !== "all") {
+      list = list.filter((l) => l.serviceDate?.slice(5, 7) === listFilterMonth);
+    }
     const q = listQuery.trim().toLowerCase();
-    if (!q) return setlists;
-    return setlists.filter(
+    if (!q) return list;
+    return list.filter(
       (l) =>
         l.name.toLowerCase().includes(q) ||
         (l.serviceDate ?? "").toLowerCase().includes(q) ||
         l.items.some((i) => i.songTitle.toLowerCase().includes(q))
     );
-  }, [setlists, listQuery]);
+  }, [setlists, listQuery, listFilterYear, listFilterMonth]);
 
   const paginatedSetlists = useMemo(
     () =>
@@ -277,21 +376,167 @@ export const SetlistsWorkspace: React.FC = () => {
         (setlistPage - 1) * setlistPageSize,
         setlistPage * setlistPageSize
       ),
-    [filteredSetlists, setlistPage]
+    [filteredSetlists, setlistPage, setlistPageSize]
   );
 
+  const handleSearchToListKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    listRef: React.RefObject<HTMLDivElement | null>,
+    itemSelector: string
+  ) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = listRef.current?.querySelectorAll<HTMLElement>(itemSelector);
+    if (!items || items.length === 0) return;
+    e.preventDefault();
+    const targetEl = e.key === "ArrowDown" ? items[0] : items[items.length - 1];
+    targetEl.focus();
+    targetEl.scrollIntoView({ block: "nearest" });
+  };
+
+  const handleListItemKeyDown = (
+    e: React.KeyboardEvent<HTMLElement>,
+    listRef: React.RefObject<HTMLDivElement | null>,
+    itemSelector: string,
+    searchRef: React.RefObject<HTMLInputElement | null>,
+    onActivate: () => void
+  ) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onActivate();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>(itemSelector) ?? []);
+    const idx = items.indexOf(e.currentTarget);
+    if (idx < 0) return;
+    e.preventDefault();
+    if (e.key === "ArrowDown") {
+      const next = items[idx + 1];
+      if (next) {
+        next.focus();
+        next.scrollIntoView({ block: "nearest" });
+      }
+    } else {
+      const prev = items[idx - 1];
+      if (prev) {
+        prev.focus();
+        prev.scrollIntoView({ block: "nearest" });
+      } else {
+        searchRef.current?.focus();
+      }
+    }
+  };
+
+  const songByUuid = useMemo(() => {
+    const map = new Map<string, SongSummary>();
+    for (const s of allSongs) map.set(s.uuid, s);
+    return map;
+  }, [allSongs]);
+
+  const bibleColorByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of bibles) {
+      if (b.color) map.set(b.code, b.color);
+    }
+    return map;
+  }, [bibles]);
+
+  const renderItemBadge = (item: Pick<SetlistItem, "itemType" | "songUuid" | "songTitle" | "bibleCode">) => {
+    if (item.itemType === "song") {
+      const meta = item.songUuid ? songByUuid.get(item.songUuid) : undefined;
+      return (
+        <SongAvatar
+          size="sm"
+          title={item.songTitle}
+          color={meta?.songTypeColor}
+          typeName={meta?.songTypeName}
+          isMix={meta?.isMix}
+          className="h-7 w-7 text-[10px]"
+        />
+      );
+    }
+    if (item.itemType === "bible") {
+      const bibleColor = item.bibleCode ? bibleColorByCode.get(item.bibleCode) : undefined;
+      if (bibleColor) {
+        const fg = getContrastingTextColor(bibleColor);
+        return (
+          <span
+            className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 border shadow-xs"
+            style={{
+              backgroundColor: bibleColor,
+              color: fg,
+              borderColor:
+                fg === "#0f172a" ? "rgba(15, 23, 42, 0.16)" : "rgba(255, 255, 255, 0.14)",
+            }}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+          </span>
+        );
+      }
+      return (
+        <span className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 border bg-sky-500/10 text-sky-500 border-sky-500/30">
+          <BookOpen className="h-3.5 w-3.5" />
+        </span>
+      );
+    }
+    return (
+      <span className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 border bg-amber-500/10 text-amber-500 border-amber-500/30">
+        <Bell className="h-3.5 w-3.5" />
+      </span>
+    );
+  };
+
+  const songPickerCounts = useMemo(() => {
+    let favorites = 0;
+    let audio = 0;
+    let video = 0;
+    let youtube = 0;
+    for (const s of allSongs) {
+      if (s.isFavorite) favorites++;
+      if (s.hasAudio) audio++;
+      if (s.hasVideo) video++;
+      if (s.hasYoutube) youtube++;
+    }
+    return { favorites, audio, video, youtube };
+  }, [allSongs]);
+
   const filteredSongs = useMemo(() => {
+    let list = allSongs;
+    if (songQuickFilter === "favorites") {
+      list = list.filter((s) => s.isFavorite);
+    } else if (songQuickFilter === "audio") {
+      list = list.filter((s) => s.hasAudio);
+    } else if (songQuickFilter === "video") {
+      list = list.filter((s) => s.hasVideo);
+    } else if (songQuickFilter === "youtube") {
+      list = list.filter((s) => s.hasYoutube);
+    }
     const q = songQuery.trim().toLowerCase();
-    if (!q) return allSongs;
-    return allSongs.filter(
+    if (!q) return list;
+    return list.filter(
       (s) =>
         s.title.toLowerCase().includes(q) ||
         (s.sourceSubtitle ?? "").toLowerCase().includes(q) ||
         (s.code ?? "").toLowerCase().includes(q) ||
         (s.authorsLabel ?? "").toLowerCase().includes(q) ||
-        (s.toneName ?? "").toLowerCase().includes(q)
+        (s.toneName ?? "").toLowerCase().includes(q) ||
+        (s.songTypeName ?? "").toLowerCase().includes(q)
     );
-  }, [allSongs, songQuery]);
+  }, [allSongs, songQuery, songQuickFilter]);
+
+  useEffect(() => {
+    setSongPickerPage(1);
+  }, [songQuery, songQuickFilter]);
+
+  const paginatedSongs = useMemo(
+    () =>
+      filteredSongs.slice(
+        (songPickerPage - 1) * songPickerPageSize,
+        songPickerPage * songPickerPageSize
+      ),
+    [filteredSongs, songPickerPage, songPickerPageSize]
+  );
 
   const filteredAlerts = useMemo(() => {
     const q = alertQuery.trim().toLowerCase();
@@ -300,6 +545,19 @@ export const SetlistsWorkspace: React.FC = () => {
       (a) => a.title.toLowerCase().includes(q) || a.text.toLowerCase().includes(q)
     );
   }, [alerts, alertQuery]);
+
+  useEffect(() => {
+    setAlertPickerPage(1);
+  }, [alertQuery]);
+
+  const paginatedAlerts = useMemo(
+    () =>
+      filteredAlerts.slice(
+        (alertPickerPage - 1) * alertPickerPageSize,
+        alertPickerPage * alertPickerPageSize
+      ),
+    [filteredAlerts, alertPickerPage, alertPickerPageSize]
+  );
 
   const persistSelectedItems = async (nextItems: SetlistItemInput[]) => {
     if (!selected) return;
@@ -320,6 +578,7 @@ export const SetlistsWorkspace: React.FC = () => {
   // --- CRUD Setlist Modals ---
   const openCreateModal = () => {
     setFormEditingUuid(null);
+    setFormSaveQuickQueue(false);
     setFormName("");
     setFormDate("");
     setFormModalOpen(true);
@@ -327,6 +586,7 @@ export const SetlistsWorkspace: React.FC = () => {
 
   const openEditModal = (list: Setlist) => {
     setFormEditingUuid(list.uuid);
+    setFormSaveQuickQueue(false);
     setFormName(list.name);
     setFormDate(list.serviceDate ?? "");
     setFormModalOpen(true);
@@ -340,22 +600,42 @@ export const SetlistsWorkspace: React.FC = () => {
       const existing = formEditingUuid
         ? setlists.find((l) => l.uuid === formEditingUuid)
         : null;
+      const itemsToSave = formSaveQuickQueue
+        ? quickQueue.map(quickQueueItemToInput)
+        : existing
+          ? existing.items.map(toItemInput)
+          : [];
       const saved = await api.saveSetlist({
         uuid: formEditingUuid ?? undefined,
         name: formName.trim(),
         serviceDate: formDate || null,
-        items: existing ? existing.items.map(toItemInput) : [],
+        items: itemsToSave,
       });
-      notifySuccess(
-        formEditingUuid
-          ? t("setlistsExtra.updatedTitle")
-          : t("setlistsExtra.createdTitle"),
-        t("setlistsExtra.savedDesc", { name: saved.name })
-      );
+      if (formSaveQuickQueue) {
+        clearQuickQueue();
+        notifySuccess(
+          t("setlistsExtra.quickQueueSavedTitle"),
+          t("setlistsExtra.quickQueueSavedDesc", {
+            name: saved.name,
+            count: saved.items.length,
+          })
+        );
+      } else {
+        notifySuccess(
+          formEditingUuid
+            ? t("setlistsExtra.updatedTitle")
+            : t("setlistsExtra.createdTitle"),
+          t("setlistsExtra.savedDesc", { name: saved.name })
+        );
+      }
+      setFormSaveQuickQueue(false);
       setFormModalOpen(false);
       await loadAll(saved.uuid);
     } catch (err) {
-      showErrorDialog(t("setlistsExtra.saveError"), String(err));
+      showErrorDialog(
+        formSaveQuickQueue ? t("setlistsExtra.quickQueueSaveError") : t("setlistsExtra.saveError"),
+        String(err)
+      );
     } finally {
       setFormSaving(false);
     }
@@ -432,7 +712,7 @@ export const SetlistsWorkspace: React.FC = () => {
   };
 
   const handleAddBibleReading = async () => {
-    if (!selected || !selectedBibleCode || !currentBook) return;
+    if (!selectedBibleCode || !currentBook) return;
     const startNum = verseStart.trim() ? Math.max(1, Number(verseStart)) : null;
     const endNumRaw = verseEnd.trim() ? Number(verseEnd) : null;
     const endNum =
@@ -443,6 +723,26 @@ export const SetlistsWorkspace: React.FC = () => {
         ? `${currentBook.name} ${selectedChapter}:${startNum}-${endNum}`
         : `${currentBook.name} ${selectedChapter}:${startNum}`
       : `${currentBook.name} ${selectedChapter}`;
+
+    if (!selected) {
+      const displayTitle = `${refLabel} (${selectedBibleCode})`;
+      addToQuickQueue({
+        uuid: `bible:${selectedBibleCode}:${currentBook.bookIndex}:${selectedChapter}:${startNum ?? 0}-${endNum ?? 0}`,
+        title: displayTitle,
+        itemType: "bible",
+        bibleCode: selectedBibleCode,
+        bibleBookIndex: currentBook.bookIndex,
+        bibleBookName: currentBook.name,
+        bibleChapter: selectedChapter,
+        bibleVerseStart: startNum,
+        bibleVerseEnd: endNum,
+      });
+      notifySuccess(
+        t("setlistsExtra.addedToQuickQueueTitle"),
+        t("setlistsExtra.addedToQuickQueueDesc", { title: displayTitle })
+      );
+      return;
+    }
 
     const nextItems: SetlistItemInput[] = [
       ...selected.items.map(toItemInput),
@@ -466,7 +766,20 @@ export const SetlistsWorkspace: React.FC = () => {
   };
 
   const handleAddAlert = async (alert: Alert) => {
-    if (!selected) return;
+    if (!selected) {
+      addToQuickQueue({
+        uuid: `alert:${alert.uuid}`,
+        title: alert.title,
+        itemType: "alert",
+        alertUuid: alert.uuid,
+        alertText: alert.text,
+      });
+      notifySuccess(
+        t("setlistsExtra.addedToQuickQueueTitle"),
+        t("setlistsExtra.addedToQuickQueueDesc", { title: alert.title })
+      );
+      return;
+    }
     const nextItems: SetlistItemInput[] = [
       ...selected.items.map(toItemInput),
       {
@@ -542,20 +855,6 @@ export const SetlistsWorkspace: React.FC = () => {
     };
   }, [dragIndex, selected]);
 
-  const handleUpdateTranspose = async (idx: number, delta: number | "reset") => {
-    if (!selected) return;
-    const nextItems = selected.items.map((item, i) => {
-      const base = toItemInput(item);
-      if (i !== idx) return base;
-      const nextVal =
-        delta === "reset"
-          ? 0
-          : Math.max(-11, Math.min(11, item.transposeSemitones + delta));
-      return { ...base, transposeSemitones: nextVal };
-    });
-    await persistSelectedItems(nextItems);
-  };
-
   const handleSaveNote = async (idx: number) => {
     if (!selected) return;
     const nextItems = selected.items.map((item, i) => {
@@ -584,56 +883,136 @@ export const SetlistsWorkspace: React.FC = () => {
     await persistSelectedItems(nextItems);
   };
 
+  const quickQueueItemToInput = (q: QuickQueueItem): SetlistItemInput => {
+    const kind = q.itemType ?? "song";
+    if (kind === "bible") {
+      return {
+        itemType: "bible",
+        bibleCode: q.bibleCode ?? null,
+        bibleBookIndex: q.bibleBookIndex ?? null,
+        bibleBookName: q.bibleBookName ?? null,
+        bibleChapter: q.bibleChapter ?? null,
+        bibleVerseStart: q.bibleVerseStart ?? null,
+        bibleVerseEnd: q.bibleVerseEnd ?? null,
+        titleSnapshot: q.title,
+        notes: null,
+      };
+    }
+    if (kind === "alert") {
+      return {
+        itemType: "alert",
+        alertUuid: q.alertUuid ?? null,
+        titleSnapshot: q.title,
+        bodySnapshot: q.alertText ?? null,
+        notes: null,
+      };
+    }
+    return {
+      itemType: "song",
+      songUuid: q.uuid,
+      transposeSemitones: 0,
+      titleSnapshot: q.title,
+      notes: null,
+    };
+  };
+
+  const quickQueueItemToSetlistItem = (q: QuickQueueItem, idx: number): SetlistItem => {
+    const kind = q.itemType ?? "song";
+    return {
+      uuid: `quick-${q.uuid}`,
+      setlistUuid: "quick",
+      sortOrder: idx + 1,
+      itemType: kind,
+      songUuid: kind === "song" ? q.uuid : null,
+      songTitle: q.title,
+      transposeSemitones: 0,
+      bibleCode: kind === "bible" ? (q.bibleCode ?? null) : null,
+      bibleBookIndex: kind === "bible" ? (q.bibleBookIndex ?? null) : null,
+      bibleBookName: kind === "bible" ? (q.bibleBookName ?? null) : null,
+      bibleChapter: kind === "bible" ? (q.bibleChapter ?? null) : null,
+      bibleVerseStart: kind === "bible" ? (q.bibleVerseStart ?? null) : null,
+      bibleVerseEnd: kind === "bible" ? (q.bibleVerseEnd ?? null) : null,
+      alertUuid: kind === "alert" ? (q.alertUuid ?? null) : null,
+      alertBody: kind === "alert" ? (q.alertText ?? null) : null,
+    };
+  };
+
   // --- Quick Queue Actions ---
   const handleAppendQuickQueue = async () => {
     if (!selected || quickQueue.length === 0) return;
+    const count = quickQueue.length;
     const nextItems: SetlistItemInput[] = [
       ...selected.items.map(toItemInput),
-      ...quickQueue.map((q) => ({
-        itemType: "song" as const,
-        songUuid: q.uuid,
-        transposeSemitones: 0,
-        titleSnapshot: q.title,
-        notes: null,
-      })),
+      ...quickQueue.map(quickQueueItemToInput),
     ];
     await persistSelectedItems(nextItems);
+    clearQuickQueue();
     notifySuccess(
       t("setlistsExtra.quickQueueAppendedTitle"),
       t("setlistsExtra.quickQueueAppendedDesc", {
-        count: quickQueue.length,
+        count,
         name: selected.name,
       })
     );
   };
 
-  const handleSaveQuickQueueAsSetlist = async () => {
+  const handleSaveQuickQueueAsSetlist = () => {
     if (quickQueue.length === 0) return;
-    const today = new Date().toISOString().slice(0, 10);
-    try {
-      const saved = await api.saveSetlist({
-        name: t("setlistsExtra.quickQueueDefaultName", { date: formatDate(today) }),
-        serviceDate: today,
-        items: quickQueue.map((q) => ({
-          itemType: "song",
-          songUuid: q.uuid,
-          transposeSemitones: 0,
-          titleSnapshot: q.title,
-          notes: null,
-        })),
-      });
-      notifySuccess(
-        t("setlistsExtra.quickQueueSavedTitle"),
-        t("setlistsExtra.quickQueueSavedDesc", {
-          name: saved.name,
-          count: saved.items.length,
-        })
+    setFormEditingUuid(null);
+    setFormSaveQuickQueue(true);
+    setFormName("");
+    setFormDate("");
+    setFormModalOpen(true);
+  };
+
+  // --- Clean Up Related Open Items in Hymnal / Bible / Alerts ---
+  const cleanupSetlistRelatedItems = (setlistUuid: string, items: SetlistItem[]) => {
+    const proj = useProjectionStore.getState();
+    if (proj.setlistPlayback?.setlistUuid === setlistUuid) {
+      proj.clearScreen();
+    }
+    const app = useAppStore.getState();
+    const songUuids = new Set(
+      items.filter((i) => i.itemType === "song" && i.songUuid).map((i) => i.songUuid!)
+    );
+    if (app.selectedSongUuid && songUuids.has(app.selectedSongUuid)) {
+      app.setSelectedSongUuid(null);
+    }
+    const alertUuids = items
+      .filter((i) => i.itemType === "alert" && i.alertUuid)
+      .map((i) => i.alertUuid!);
+    if (alertUuids.length > 0) {
+      if (app.selectedAlertUuid && alertUuids.includes(app.selectedAlertUuid)) {
+        app.setSelectedAlertUuid(null);
+      }
+      window.dispatchEvent(
+        new CustomEvent("himnario:close-alerts-if-matching", { detail: alertUuids })
       );
-      await loadAll(saved.uuid);
-    } catch (err) {
-      showErrorDialog(t("setlistsExtra.quickQueueSaveError"), String(err));
+    }
+    for (const reading of app.bibleReadings) {
+      if (reading.id === "setlist-live-reading" || reading.id.startsWith("setlist-")) {
+        app.closeBibleReading(reading.id);
+      }
     }
   };
+
+  const handleCloseSetlist = (listToClose?: Setlist | null) => {
+    const target = listToClose ?? selected;
+    if (target) {
+      cleanupSetlistRelatedItems(target.uuid, target.items);
+    }
+    setSelected(null);
+  };
+
+  useEffect(() => {
+    const onCloseActive = (e: Event) => {
+      const tab = (e as CustomEvent<string>).detail;
+      if (tab !== "setlists" || !selected) return;
+      handleCloseSetlist(selected);
+    };
+    window.addEventListener("himnario:close-active-item", onCloseActive);
+    return () => window.removeEventListener("himnario:close-active-item", onCloseActive);
+  }, [selected]);
 
   // --- Open Item in its Own Module (without forcing projector) ---
   const handleOpenInModule = (item: SetlistItem) => {
@@ -678,15 +1057,7 @@ export const SetlistsWorkspace: React.FC = () => {
   };
 
   const handleProjectQuickQueueIndex = async (itemIndex: number) => {
-    const queueItems: SetlistItem[] = quickQueue.map((q, idx) => ({
-      uuid: `quick-${q.uuid}`,
-      setlistUuid: "quick",
-      sortOrder: idx + 1,
-      itemType: "song",
-      songUuid: q.uuid,
-      songTitle: q.title,
-      transposeSemitones: 0,
-    }));
+    const queueItems: SetlistItem[] = quickQueue.map(quickQueueItemToSetlistItem);
     await projectSetlistSequenceItem(
       "quick",
       t("setlistsExtra.quickQueueTitle"),
@@ -763,7 +1134,7 @@ export const SetlistsWorkspace: React.FC = () => {
             <div className="flex items-center gap-2 min-w-0">
               <ListMusic className="h-4 w-4 text-primary shrink-0" />
               <CardTitle className="truncate">{t("setlists.title")}</CardTitle>
-              <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
+              <span className="inline-flex items-center justify-center rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground tabular-nums shrink-0">
                 {filteredSetlists.length}
               </span>
             </div>
@@ -781,43 +1152,239 @@ export const SetlistsWorkspace: React.FC = () => {
             )}
           </CardHeader>
 
-          <div className="px-3.5 py-2.5 shrink-0">
-            <Input
-              data-global-search="true"
-              leftIcon={<Search />}
-              rightAddon={
-                !listQuery ? (
-                  <InputGroupAddon align="inline-end">
-                    <ShortcutKbd combo={focusSearchShortcut} />
-                  </InputGroupAddon>
-                ) : undefined
-              }
-              groupClassName="w-full rounded-full"
-              value={listQuery}
-              onChange={(e) => {
-                setListQuery(e.target.value);
-                setSetlistPage(1);
-              }}
-              placeholder={t("setlistsExtra.searchPlaceholder")}
-            />
+          <div className="px-3.5 pt-2.5 pb-2 space-y-2 shrink-0">
+            <div className="relative">
+              <Input
+                ref={listSearchInputRef}
+                data-global-search="true"
+                leftIcon={<Search />}
+                rightAddon={
+                  !listQuery ? (
+                    <InputGroupAddon align="inline-end">
+                      <ShortcutKbd combo={focusSearchShortcut} />
+                    </InputGroupAddon>
+                  ) : undefined
+                }
+                groupClassName="w-full rounded-full"
+                value={listQuery}
+                onChange={(e) => {
+                  setListQuery(e.target.value);
+                  setSetlistPage(1);
+                }}
+                onKeyDown={(e) =>
+                  handleSearchToListKeyDown(e, setlistsListRef, '[data-setlist-item="true"]')
+                }
+                placeholder={t("setlistsExtra.searchPlaceholder")}
+              />
+              {listQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListQuery("");
+                    setSetlistPage(1);
+                  }}
+                  aria-label={t("hymnalExtra.clearBtn")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Month & Year filters */}
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={listFilterMonth}
+                onValueChange={(val) => {
+                  setListFilterMonth(val);
+                  setSetlistPage(1);
+                }}
+              >
+                <SelectTrigger className="h-7 flex-1 min-w-0 rounded-full text-[11px] px-2.5 gap-1">
+                  <Calendar className="h-3 w-3 text-muted-foreground shrink-0" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs">
+                    {t("setlistsExtra.allMonths")}
+                  </SelectItem>
+                  {monthOptions.map((m) => (
+                    <SelectItem key={m.value} value={m.value} className="text-xs">
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={listFilterYear}
+                onValueChange={(val) => {
+                  setListFilterYear(val);
+                  setSetlistPage(1);
+                }}
+              >
+                <SelectTrigger className="h-7 w-[112px] shrink-0 rounded-full text-[11px] px-2.5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all" className="text-xs">
+                    {t("setlistsExtra.allYears")}
+                  </SelectItem>
+                  {availableSetlistYears.map((y) => (
+                    <SelectItem key={y} value={y} className="text-xs tabular-nums">
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {(listFilterMonth !== "all" || listFilterYear !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListFilterMonth("all");
+                    setListFilterYear("all");
+                    setSetlistPage(1);
+                  }}
+                  title={t("hymnalExtra.clearFiltersBtn")}
+                  aria-label={t("hymnalExtra.clearFiltersBtn")}
+                  className="h-7 w-7 rounded-full border border-border/70 bg-background hover:bg-accent text-muted-foreground hover:text-foreground inline-flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           <div ref={setlistsListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+            {/* Pinned Temporary Quick Queue entry (opens in main center panel) */}
+            {quickQueue.length > 0 && (() => {
+              const isQuickActive = !selected;
+              const qSongs = quickQueue.filter((i) => (i.itemType ?? "song") === "song").length;
+              const qBible = quickQueue.filter((i) => i.itemType === "bible").length;
+              const qAlerts = quickQueue.filter((i) => i.itemType === "alert").length;
+              return (
+                <div
+                  data-setlist-item="true"
+                  role="button"
+                  tabIndex={0}
+                  aria-selected={isQuickActive}
+                  onClick={() => setSelected(null)}
+                  onKeyDown={(e) =>
+                    handleListItemKeyDown(
+                      e,
+                      setlistsListRef,
+                      '[data-setlist-item="true"]',
+                      listSearchInputRef,
+                      () => setSelected(null)
+                    )
+                  }
+                  className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-center justify-between gap-2 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    isQuickActive
+                      ? "bg-primary/15 border-primary/35 shadow-sm"
+                      : "border-border/60 bg-muted/25 hover:bg-accent/50"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <ListMusic className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="text-xs font-semibold truncate">
+                        {t("setlistsExtra.quickQueueTitle")}
+                      </span>
+                      <span className="rounded-full bg-background/80 border border-border/70 px-1.5 py-0 text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
+                        {quickQueue.length}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[10px] text-muted-foreground mt-0.5">
+                      {qSongs > 0 && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Music className="h-2.5 w-2.5 text-primary" />
+                          {qSongs}
+                        </span>
+                      )}
+                      {qBible > 0 && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <BookOpen className="h-2.5 w-2.5 text-sky-500" />
+                          {qBible}
+                        </span>
+                      )}
+                      {qAlerts > 0 && (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Bell className="h-2.5 w-2.5 text-amber-500" />
+                          {qAlerts}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {canEdit && selected && (
+                    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <RoundIconButton
+                            size="sm"
+                            active
+                            tone="primary"
+                            aria-label={t("setlistsExtra.addToSetlistTooltip")}
+                            onClick={() => void handleAppendQuickQueue()}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </RoundIconButton>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("setlistsExtra.addToSetlistTooltip")}</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {paginatedSetlists.length === 0 ? (
-              <EmptyState
-                compact
-                icon={listQuery ? <SearchX className="h-5 w-5" /> : <ListMusic className="h-5 w-5" />}
-                title={
-                  listQuery
-                    ? t("setlistsExtra.noMatchesTitle")
-                    : t("setlistsExtra.emptyListTitle")
-                }
-                description={
-                  listQuery
-                    ? t("setlistsExtra.noMatchesDesc")
-                    : t("setlistsExtra.emptyListDesc")
-                }
-              />
+              quickQueue.length === 0 || hasListFilters ? (
+                <div className="h-full flex items-center justify-center p-3">
+                  <EmptyState
+                    compact
+                    icon={hasListFilters ? <SearchX className="h-5 w-5" /> : <ListMusic className="h-5 w-5" />}
+                    title={
+                      hasListFilters
+                        ? t("setlistsExtra.noMatchesTitle")
+                        : t("setlistsExtra.emptyListTitle")
+                    }
+                    description={
+                      hasListFilters
+                        ? t("setlistsExtra.noMatchesDesc")
+                        : t("setlistsExtra.emptyListDesc")
+                    }
+                    action={
+                      hasListFilters ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outlinePrimary"
+                          className="h-7 text-[11px]"
+                          onClick={() => {
+                            setListQuery("");
+                            setListFilterMonth("all");
+                            setListFilterYear("all");
+                            setSetlistPage(1);
+                          }}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> {t("hymnalExtra.clearFiltersBtn")}
+                        </Button>
+                      ) : canEdit ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outlinePrimary"
+                          className="h-7 text-[11px]"
+                          onClick={openCreateModal}
+                        >
+                          <Plus className="h-3.5 w-3.5" /> {t("setlists.newSetlist")}
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </div>
+              ) : null
             ) : (
               paginatedSetlists.map((list) => {
                 const isSelected = selected?.uuid === list.uuid;
@@ -828,7 +1395,20 @@ export const SetlistsWorkspace: React.FC = () => {
                 return (
                   <div
                     key={list.uuid}
-                    onClick={() => setSelected(isSelected ? null : list)}
+                    data-setlist-item="true"
+                    role="button"
+                    tabIndex={0}
+                    aria-selected={isSelected}
+                    onClick={() => (isSelected ? handleCloseSetlist(list) : setSelected(list))}
+                    onKeyDown={(e) =>
+                      handleListItemKeyDown(
+                        e,
+                        setlistsListRef,
+                        '[data-setlist-item="true"]',
+                        listSearchInputRef,
+                        () => (isSelected ? handleCloseSetlist(list) : setSelected(list))
+                      )
+                    }
                     onContextMenu={(e) => {
                       const items: ContextMenuEntry[] = [
                         {
@@ -836,7 +1416,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             ? t("setlistsExtra.closeSelection")
                             : t("setlistsExtra.openSetlist"),
                           icon: <ListMusic />,
-                          onSelect: () => setSelected(isSelected ? null : list),
+                          onSelect: () => (isSelected ? handleCloseSetlist(list) : setSelected(list)),
                         },
                       ];
                       if (canEdit) {
@@ -886,19 +1466,28 @@ export const SetlistsWorkspace: React.FC = () => {
                       }
                       openContextMenu(e, items, list.name);
                     }}
-                    className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-start justify-between gap-2 border ${
+                    className={`rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-center gap-2.5 border ${
                       isSelected
                         ? "bg-primary/15 border-primary/35 shadow-sm"
                         : "border-transparent hover:bg-accent/50"
                     }`}
                   >
+                    <div
+                      className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        isSelected
+                          ? "bg-primary/20 text-primary"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      <ListMusic className="h-3.5 w-3.5" />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-semibold truncate">{list.name}</div>
-                      <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                        <Calendar className="h-3 w-3 shrink-0" />
-                        <span>{formatDate(list.serviceDate)}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[10px] text-muted-foreground">
+                      <div className="flex items-center gap-2 text-[10.5px] text-muted-foreground mt-0.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-2.5 w-2.5 shrink-0" />
+                          <span>{formatDate(list.serviceDate)}</span>
+                        </span>
                         <span className="inline-flex items-center gap-0.5">
                           <Music className="h-2.5 w-2.5 text-primary" />
                           {songsCount}
@@ -919,49 +1508,36 @@ export const SetlistsWorkspace: React.FC = () => {
                     </div>
 
                     {canEdit && (
-                      <div
-                        className="flex items-center gap-0.5 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-6 w-6"
-                              onClick={() => openEditModal(list)}
+                      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={t("hymnalExtra.optionsTitle")}
+                              className="h-7 w-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
                             >
-                              <SquarePen className="h-3 w-3" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("setlistsExtra.editNameAndDateShort")}</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-6 w-6"
-                              onClick={() => openDuplicateModal(list)}
+                              <MoreVertical className="h-3.5 w-3.5" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem onSelect={() => openEditModal(list)}>
+                              <SquarePen className="h-3.5 w-3.5" />
+                              <span>{t("setlistsExtra.editNameAndDateShort")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openDuplicateModal(list)}>
+                              <CopyPlus className="h-3.5 w-3.5" />
+                              <span>{t("setlistsExtra.duplicateSetlist")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onSelect={() => void handleDeleteSetlist(list)}
                             >
-                              <CopyPlus className="h-3 w-3" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("setlistsExtra.duplicateSetlist")}</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-6 w-6 text-destructive hover:text-destructive"
-                              onClick={() => void handleDeleteSetlist(list)}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("setlistsExtra.deleteSetlist")}</TooltipContent>
-                        </Tooltip>
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>{t("setlistsExtra.deleteSetlist")}</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     )}
                   </div>
@@ -977,168 +1553,81 @@ export const SetlistsWorkspace: React.FC = () => {
             onPageChange={setSetlistPage}
             compact
           />
-
-          {/* Temporary Quick Queue */}
-          <div className="border-t p-3 space-y-2 bg-muted/25 max-h-48 overflow-y-auto shrink-0">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                {t("setlistsExtra.quickQueueShort", { count: quickQueue.length })}
-              </span>
-              {quickQueue.length > 0 && (
-                <div className="flex items-center gap-1.5">
-                  {canEdit && selected && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => void handleAppendQuickQueue()}
-                          className="text-[10px] font-medium text-primary hover:underline"
-                        >
-                          {t("setlistsExtra.addToSetlistShort")}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t("setlistsExtra.addToSetlistTooltip")}</TooltipContent>
-                    </Tooltip>
-                  )}
-                  {canEdit && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => void handleSaveQuickQueueAsSetlist()}
-                          className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
-                        >
-                          {t("common.save")}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>{t("setlistsExtra.saveQuickQueueTooltip")}</TooltipContent>
-                    </Tooltip>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmAction({
-                        title: t("setlistsExtra.clearQuickQueueTitle"),
-                        description: t("setlistsExtra.clearQuickQueueDesc"),
-                        confirmLabel: t("setlistsExtra.clearBtn"),
-                        variant: "destructive",
-                      });
-                      if (ok) clearQuickQueue();
-                    }}
-                    className="text-[10px] text-destructive hover:underline"
-                  >
-                    {t("setlistsExtra.clearBtn")}
-                  </button>
-                </div>
-              )}
-            </div>
-            {quickQueue.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground">
-                {t("setlistsExtra.quickQueueEmptyHint")}
-              </p>
-            ) : (
-              <div className="space-y-1">
-                {quickQueue.map((item) => (
-                  <div
-                    key={item.uuid}
-                    className="flex items-center justify-between text-xs bg-background px-2 py-1 rounded-md border border-border/70"
-                  >
-                    <button
-                      type="button"
-                      className="truncate text-left hover:text-primary flex-1"
-                      onClick={() =>
-                        handleOpenInModule({
-                          uuid: `quick-${item.uuid}`,
-                          setlistUuid: "quick",
-                          sortOrder: 0,
-                          itemType: "song",
-                          songUuid: item.uuid,
-                          songTitle: item.title,
-                          transposeSemitones: 0,
-                        })
-                      }
-                    >
-                      {item.title}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeFromQuickQueue(item.uuid)}
-                      className="text-muted-foreground hover:text-destructive ml-1"
-                      title={t("setlistsExtra.removeConfirm")}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </Card>
 
-        {/* UNIFIED CONTENT CARD: Active Setlist Order / Quick Queue + Full-height Resource Picker */}
-        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(280px,21vw,400px)] overflow-hidden">
+        {/* UNIFIED CONTENT CARD: Active Setlist Order / Quick Queue + Floating Resource Picker */}
+        <Card className="h-full min-h-0 min-w-0 grid grid-cols-[minmax(0,1fr)_clamp(280px,21vw,400px)] gap-2 overflow-hidden">
           <div className="min-w-0 min-h-0 flex flex-col overflow-hidden">
           {!selected ? (
             quickQueue.length > 0 ? (
               <>
-                <CardHeader className="min-h-[64px] py-3 gap-3 flex-wrap">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-bold truncate">
-                        {t("setlistsExtra.quickQueueTitle")}
-                      </h2>
-                      <span className="inline-flex items-center rounded-full bg-primary/15 text-primary px-2 py-0.5 text-[10px] font-semibold tabular-nums">
-                        {quickQueue.length === 1
-                          ? t("setlistsExtra.songCountOne")
-                          : t("setlistsExtra.songCountMany", { count: quickQueue.length })}
-                      </span>
+                <CardHeader className="min-h-[60px] py-2.5 gap-3 flex-nowrap items-center justify-between">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <ListMusic className="h-4 w-4 text-primary shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h2 className="text-sm font-bold truncate">
+                          {t("setlistsExtra.quickQueueTitle")}
+                        </h2>
+                        <span className="inline-flex items-center rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground tabular-nums shrink-0">
+                          {quickQueue.length === 1
+                            ? t("setlistsExtra.itemCountOne")
+                            : t("setlistsExtra.itemCountMany", { count: quickQueue.length })}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                        {t("setlistsExtra.quickQueueSubtitle")}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {t("setlistsExtra.quickQueueSubtitle")}
-                    </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {canEdit && (
-                      <Button
-                        size="sm"
-                        variant="outlinePrimary"
-                        className="h-7 text-xs"
-                        onClick={() => void handleSaveQuickQueueAsSetlist()}
-                      >
-                        <Save className="h-3.5 w-3.5" />
-                        {t("setlistsExtra.saveAsSetlist")}
-                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs"
+                            onClick={() => void handleSaveQuickQueueAsSetlist()}
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            {t("common.save")}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("setlistsExtra.saveQuickQueueTooltip")}</TooltipContent>
+                      </Tooltip>
                     )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs text-destructive hover:text-destructive"
-                      onClick={async () => {
-                        const ok = await confirmAction({
-                          title: t("setlistsExtra.clearQuickQueueTitle"),
-                          description: t("setlistsExtra.clearQuickQueueDesc"),
-                          confirmLabel: t("setlistsExtra.clearBtn"),
-                          variant: "destructive",
-                        });
-                        if (ok) clearQuickQueue();
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      {t("setlistsExtra.clearBtn")}
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <RoundIconButton
+                          tone="destructive"
+                          className="text-destructive hover:text-destructive hover:bg-destructive/15"
+                          aria-label={t("setlistsExtra.clearBtn")}
+                          onClick={async () => {
+                            const ok = await confirmAction({
+                              title: t("setlistsExtra.clearQuickQueueTitle"),
+                              description: t("setlistsExtra.clearQuickQueueDesc"),
+                              confirmLabel: t("setlistsExtra.clearBtn"),
+                              variant: "destructive",
+                            });
+                            if (ok) {
+                              cleanupSetlistRelatedItems(
+                                "quick",
+                                quickQueue.map(quickQueueItemToSetlistItem)
+                              );
+                              clearQuickQueue();
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </RoundIconButton>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("setlistsExtra.clearBtn")}</TooltipContent>
+                    </Tooltip>
                   </div>
                 </CardHeader>
                 <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
                   {quickQueue.map((qItem, idx) => {
-                    const asSetlistItem: SetlistItem = {
-                      uuid: `quick-${qItem.uuid}`,
-                      setlistUuid: "quick",
-                      sortOrder: idx + 1,
-                      itemType: "song",
-                      songUuid: qItem.uuid,
-                      songTitle: qItem.title,
-                      transposeSemitones: 0,
-                    };
+                    const asSetlistItem = quickQueueItemToSetlistItem(qItem, idx);
                     return (
                       <div
                         key={qItem.uuid}
@@ -1148,9 +1637,7 @@ export const SetlistsWorkspace: React.FC = () => {
                           <span className="text-xs font-bold text-muted-foreground w-5 text-right tabular-nums shrink-0">
                             {idx + 1}.
                           </span>
-                          <span className="h-7 w-7 rounded-md flex items-center justify-center shrink-0 border bg-primary/10 text-primary border-primary/30">
-                            <Music className="h-3.5 w-3.5" />
-                          </span>
+                          {renderItemBadge(asSetlistItem)}
                           <span className="text-xs font-semibold truncate">{qItem.title}</span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0 ml-auto">
@@ -1199,6 +1686,17 @@ export const SetlistsWorkspace: React.FC = () => {
                     );
                   })}
                 </div>
+                <div className="border-t border-border/60 px-4 py-2.5 flex items-center justify-end shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => void handleProjectQuickQueueIndex(0)}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {t("common.project")}
+                  </Button>
+                </div>
               </>
             ) : (
               <EmptyState
@@ -1217,149 +1715,203 @@ export const SetlistsWorkspace: React.FC = () => {
             )
           ) : (
             <>
-              <CardHeader className="min-h-[64px] py-3 gap-3 flex-wrap">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold truncate">{selected.name}</h2>
-                    <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums">
-                      {selected.items.length === 1
-                        ? t("setlistsExtra.itemCountOne")
-                        : t("setlistsExtra.itemCountMany", { count: selected.items.length })}
-                    </span>
+              <CardHeader className="min-h-[60px] py-2.5 gap-3 flex-nowrap items-center justify-between">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <ListMusic className="h-4 w-4 text-primary shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h2 className="text-sm font-bold truncate">{selected.name}</h2>
+                      <span className="inline-flex items-center rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground tabular-nums shrink-0">
+                        {selected.items.length === 1
+                          ? t("setlistsExtra.itemCountOne")
+                          : t("setlistsExtra.itemCountMany", { count: selected.items.length })}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5 truncate">
+                      <Calendar className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{formatDate(selected.serviceDate)}</span>
+                    </p>
                   </div>
-                  <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                    <Calendar className="h-3 w-3" />
-                    <span>{formatDate(selected.serviceDate)}</span>
-                  </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {/* Live sequence navigation across setlist items */}
                   {selected.items.length > 0 && (
-                    <div className="inline-flex items-center rounded-full border border-border/80 bg-muted/40 p-0.5 mr-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-6 w-6"
-                            disabled={activeProjectedIndex <= 0}
-                            onClick={() => {
-                              if (activeProjectedIndex > 0) {
-                                void handleProjectSetlistIndex(activeProjectedIndex - 1);
-                              }
-                            }}
-                          >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("setlistsExtra.prevServiceItem")}</TooltipContent>
-                      </Tooltip>
-                      <span className="px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-                        {activeProjectedIndex >= 0
-                          ? `${activeProjectedIndex + 1}/${selected.items.length}`
-                          : `0/${selected.items.length}`}
-                      </span>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-6 w-6"
-                            disabled={
-                              selected.items.length === 0 ||
-                              activeProjectedIndex >= selected.items.length - 1
-                            }
-                            onClick={() => {
-                              const nextIdx =
-                                activeProjectedIndex < 0 ? 0 : activeProjectedIndex + 1;
-                              void handleProjectSetlistIndex(nextIdx);
-                            }}
-                          >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("setlistsExtra.nextServiceItem")}</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  )}
-
-                  {canEdit && (
                     <>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                            onClick={() => openEditModal(selected)}
-                          >
-                            <SquarePen className="h-3.5 w-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("setlistsExtra.editNameAndDate")}</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                            onClick={() => openDuplicateModal(selected)}
-                          >
-                            <CopyPlus className="h-3.5 w-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{t("setlistsExtra.duplicateSetlist")}</TooltipContent>
-                      </Tooltip>
+                      <div className="inline-flex items-center rounded-full border border-border/80 bg-muted/40 p-0.5">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6"
+                              disabled={activeProjectedIndex <= 0}
+                              onClick={() => {
+                                if (activeProjectedIndex > 0) {
+                                  void handleProjectSetlistIndex(activeProjectedIndex - 1);
+                                }
+                              }}
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("setlistsExtra.prevServiceItem")}</TooltipContent>
+                        </Tooltip>
+                        <span className="px-1.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                          {activeProjectedIndex >= 0
+                            ? `${activeProjectedIndex + 1}/${selected.items.length}`
+                            : `0/${selected.items.length}`}
+                        </span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6"
+                              disabled={
+                                selected.items.length === 0 ||
+                                activeProjectedIndex >= selected.items.length - 1
+                              }
+                              onClick={() => {
+                                const nextIdx =
+                                  activeProjectedIndex < 0 ? 0 : activeProjectedIndex + 1;
+                                void handleProjectSetlistIndex(nextIdx);
+                              }}
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("setlistsExtra.nextServiceItem")}</TooltipContent>
+                        </Tooltip>
+                      </div>
+                      <span className="h-4 w-px bg-border/80 mx-0.5 shrink-0" aria-hidden="true" />
                     </>
                   )}
+
+                  {/* Full icon toolbar on wide screens */}
+                  <div className="hidden 2xl:flex items-center gap-1.5 shrink-0">
+                    {canEdit && (
+                      <>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                              onClick={() => openEditModal(selected)}
+                            >
+                              <SquarePen className="h-3.5 w-3.5" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("setlistsExtra.editNameAndDate")}</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                              onClick={() => openDuplicateModal(selected)}
+                            >
+                              <CopyPlus className="h-3.5 w-3.5" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("setlistsExtra.duplicateSetlist")}</TooltipContent>
+                        </Tooltip>
+                        <span className="h-4 w-px bg-border/80 mx-0.5 shrink-0" aria-hidden="true" />
+                      </>
+                    )}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          onClick={handleCopyWhatsapp}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("setlistsExtra.copyWhatsappTooltip")}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          onClick={() => void handlePrintSetlist()}
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("setlistsExtra.printOrderTooltip")}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          onClick={() => void handleExportPdf()}
+                        >
+                          <FileDown className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("setlistsExtra.exportPdf")}</TooltipContent>
+                    </Tooltip>
+                  </div>
+
+                  {/* Compact 3-dot menu on smaller screens */}
+                  <div className="flex 2xl:hidden items-center shrink-0">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <RoundIconButton
+                          size="sm"
+                          title={t("hymnalExtra.optionsTitle")}
+                          aria-label={t("hymnalExtra.optionsTitle")}
+                        >
+                          <MoreVertical className="h-3.5 w-3.5" />
+                        </RoundIconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-52">
+                        {canEdit && (
+                          <>
+                            <DropdownMenuItem onSelect={() => openEditModal(selected)}>
+                              <SquarePen className="h-3.5 w-3.5" />
+                              <span>{t("setlistsExtra.editNameAndDate")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openDuplicateModal(selected)}>
+                              <CopyPlus className="h-3.5 w-3.5" />
+                              <span>{t("setlistsExtra.duplicateSetlist")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                          </>
+                        )}
+                        <DropdownMenuItem onSelect={() => void handleCopyWhatsapp()}>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>{t("setlistsExtra.copySummary")}</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void handlePrintSetlist()}>
+                          <Printer className="h-3.5 w-3.5" />
+                          <span>{t("setlistsExtra.printSetlist")}</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void handleExportPdf()}>
+                          <FileDown className="h-3.5 w-3.5" />
+                          <span>{t("setlistsExtra.exportPdf")}</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  <span className="h-4 w-px bg-border/80 mx-0.5 shrink-0" aria-hidden="true" />
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
                         size="icon"
                         variant="ghost"
                         className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        onClick={handleCopyWhatsapp}
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t("setlistsExtra.copyWhatsappTooltip")}</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        onClick={() => void handlePrintSetlist()}
-                      >
-                        <Printer className="h-3.5 w-3.5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t("setlistsExtra.printOrderTooltip")}</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        onClick={() => void handleExportPdf()}
-                      >
-                        <FileDown className="h-3.5 w-3.5" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t("setlistsExtra.exportPdf")}</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                        onClick={() => setSelected(null)}
+                        onClick={() => handleCloseSetlist(selected)}
                       >
                         <X className="h-3.5 w-3.5" />
                       </Button>
@@ -1482,23 +2034,7 @@ export const SetlistsWorkspace: React.FC = () => {
                             </span>
 
                             {/* Type badge icon */}
-                            <span
-                              className={`h-7 w-7 rounded-md flex items-center justify-center shrink-0 border ${
-                                item.itemType === "bible"
-                                  ? "bg-sky-500/10 text-sky-500 border-sky-500/30"
-                                  : item.itemType === "alert"
-                                    ? "bg-amber-500/10 text-amber-500 border-amber-500/30"
-                                    : "bg-primary/10 text-primary border-primary/30"
-                              }`}
-                            >
-                              {item.itemType === "bible" ? (
-                                <BookOpen className="h-3.5 w-3.5" />
-                              ) : item.itemType === "alert" ? (
-                                <Bell className="h-3.5 w-3.5" />
-                              ) : (
-                                <Music className="h-3.5 w-3.5" />
-                              )}
-                            </span>
+                            {renderItemBadge(item)}
 
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 min-w-0">
@@ -1531,51 +2067,12 @@ export const SetlistsWorkspace: React.FC = () => {
                                       : item.toneName}
                                   </Badge>
                                 )}
-                                {item.itemType === "song" && item.transposeSemitones !== 0 && (
-                                  <Badge className="text-[10px] px-1.5 py-0">
-                                    {item.transposeSemitones > 0
-                                      ? `+${item.transposeSemitones}`
-                                      : item.transposeSemitones}{" "}
-                                    st
-                                  </Badge>
-                                )}
                               </div>
                             </div>
                           </div>
 
                           {/* Item actions */}
                           <div className="flex items-center gap-1 shrink-0 ml-auto flex-wrap">
-                            {canEdit && item.itemType === "song" && (
-                              <div className="inline-flex items-center rounded-full border border-border/70 bg-background overflow-hidden">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdateTranspose(idx, -1)}
-                                  className="h-7 px-2 text-[11px] font-medium hover:bg-accent rounded-l-full transition-colors"
-                                  title={t("setlistsExtra.transposeDownTooltip")}
-                                >
-                                  -1
-                                </button>
-                                {item.transposeSemitones !== 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleUpdateTranspose(idx, "reset")}
-                                    className="h-7 px-1.5 text-muted-foreground hover:text-foreground hover:bg-accent border-x border-border/60 transition-colors"
-                                    title={t("setlistsExtra.transposeResetTooltip")}
-                                  >
-                                    <RotateCcw className="h-3 w-3" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdateTranspose(idx, 1)}
-                                  className="h-7 px-2 text-[11px] font-medium hover:bg-accent rounded-r-full transition-colors"
-                                  title={t("setlistsExtra.transposeUpTooltip")}
-                                >
-                                  +1
-                                </button>
-                              </div>
-                            )}
-
                             {canEdit && (
                               <>
                                 <Tooltip>
@@ -1748,265 +2245,509 @@ export const SetlistsWorkspace: React.FC = () => {
                   </>
                 )}
               </div>
+              {selected.items.length > 0 && (
+                <div className="border-t border-border/60 px-4 py-2.5 flex items-center justify-end shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() =>
+                      void handleProjectSetlistIndex(
+                        activeProjectedIndex >= 0 ? activeProjectedIndex : 0
+                      )
+                    }
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {t("common.project")}
+                  </Button>
+                </div>
+              )}
             </>
           )}
           </div>
 
-          {/* RIGHT PANE: Full-height contrasting Resource Picker (Songs | Bible | Alerts) */}
-          <div className="h-full min-h-0 flex flex-col overflow-hidden surface-side-pane">
-          <div className="h-[56px] px-4 flex items-center gap-2 shrink-0">
-            <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
-            <span className="text-xs font-semibold truncate">
-              {t("setlistsExtra.addToServiceTitle")}
-            </span>
-          </div>
-          <div className="px-4 pt-2.5 pb-2 shrink-0">
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/[0.06] dark:bg-black/35 p-1">
-              <button
-                type="button"
-                onClick={() => setPickerTab("songs")}
-                className={`flex items-center justify-center gap-1 h-7 rounded-lg text-[11px] font-semibold transition-colors ${
-                  pickerTab === "songs"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-                }`}
-              >
-                <Music className="h-3 w-3" />
-                {t("setlistsExtra.tabSongs")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPickerTab("bible")}
-                className={`flex items-center justify-center gap-1 h-7 rounded-lg text-[11px] font-semibold transition-colors ${
-                  pickerTab === "bible"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-                }`}
-              >
-                <BookOpen className="h-3 w-3" />
-                {t("bible.title")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPickerTab("alerts")}
-                className={`flex items-center justify-center gap-1 h-7 rounded-lg text-[11px] font-semibold transition-colors ${
-                  pickerTab === "alerts"
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-                }`}
-              >
-                <Bell className="h-3 w-3" />
-                {t("alerts.alertsTab")}
-              </button>
+          {/* RIGHT PANE: Floating rounded Resource Picker (Songs | Bible | Alerts) */}
+          <div className="relative z-10 min-h-0 m-2.5 ml-0 rounded-2xl flex flex-col overflow-hidden surface-side-pane">
+            <div className="h-9 px-3.5 pt-1 flex items-center gap-2 shrink-0">
+              <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span className="text-xs font-semibold truncate">
+                {t("setlistsExtra.addToServiceTitle")}
+              </span>
             </div>
-          </div>
+            <SidePaneTabBar
+              fullWidth
+              tabs={[
+                {
+                  id: "songs",
+                  label: t("setlistsExtra.tabSongs"),
+                  icon: <Music className="h-3.5 w-3.5 shrink-0" />,
+                },
+                {
+                  id: "bible",
+                  label: t("bible.title"),
+                  icon: <BookOpen className="h-3.5 w-3.5 shrink-0" />,
+                },
+                {
+                  id: "alerts",
+                  label: t("alerts.alertsTab"),
+                  icon: <Bell className="h-3.5 w-3.5 shrink-0" />,
+                },
+              ]}
+              activeTab={pickerTab}
+              onTabChange={setPickerTab}
+            />
 
           {/* SONGS PICKER */}
           {pickerTab === "songs" && (
             <>
-              <div className="px-4 py-2 shrink-0">
-                <Input
-                  leftIcon={<Search />}
-                  groupClassName="rounded-full"
-                  value={songQuery}
-                  onChange={(e) => setSongQuery(e.target.value)}
-                  placeholder={t("setlistsExtra.searchSongsPlaceholder")}
-                />
-              </div>
-              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
-                {filteredSongs.length === 0 ? (
-                  <EmptyState
-                    compact
-                    icon={<SearchX className="h-5 w-5" />}
-                    title={t("setlistsExtra.noSongsTitle")}
-                    description={t("setlistsExtra.noSongsDesc")}
+              <div className="px-3.5 pt-2.5 pb-1.5 space-y-2 shrink-0">
+                <div className="relative">
+                  <Input
+                    ref={songPickerSearchRef}
+                    leftIcon={<Search />}
+                    groupClassName="rounded-full"
+                    value={songQuery}
+                    onChange={(e) => setSongQuery(e.target.value)}
+                    onKeyDown={(e) =>
+                      handleSearchToListKeyDown(e, songPickerListRef, '[data-picker-song-item="true"]')
+                    }
+                    placeholder={t("setlistsExtra.searchSongsPlaceholder")}
                   />
-                ) : (
-                  filteredSongs.map((song) => (
-                    <div
-                      key={song.uuid}
-                      className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-accent/40 transition-colors"
+                  {songQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSongQuery("")}
+                      aria-label={t("hymnalExtra.clearBtn")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium truncate">{song.title}</div>
-                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground mt-0.5 truncate">
-                          {song.sourceSubtitle && (
-                            <span className="truncate">{song.sourceSubtitle}</span>
-                          )}
-                          {song.toneName && (
-                            <span className="rounded bg-muted px-1 py-0 font-mono text-[10px] shrink-0">
-                              {song.toneName}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {(selected ? canEdit : true) && (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 shrink-0 text-primary hover:bg-primary/15 hover:text-primary"
-                          onClick={() => {
-                            if (selected) {
-                              void handleAddSong(song);
-                            } else {
-                              addToQuickQueue(song);
-                              notifySuccess(
-                                t("setlistsExtra.addedToQuickQueueTitle"),
-                                t("setlistsExtra.addedToQuickQueueDesc", { title: song.title })
-                              );
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Quick filter pills (uniform height & compact styling) */}
+                <div className="flex items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    title={t("hymnal.allSongs")}
+                    onClick={() => setSongQuickFilter("all")}
+                    className={`h-6 px-2 leading-none box-border rounded-full text-[11px] font-medium inline-flex items-center justify-center gap-1 border transition-colors ${
+                      songQuickFilter === "all"
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                    }`}
+                  >
+                    <List className="h-3 w-3 shrink-0" />
+                    <span className="tabular-nums">{allSongs.length}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    title={t("hymnal.favorites")}
+                    onClick={() =>
+                      setSongQuickFilter(songQuickFilter === "favorites" ? "all" : "favorites")
+                    }
+                    className={`h-6 px-2 leading-none box-border rounded-full text-[11px] font-medium inline-flex items-center justify-center gap-1 border transition-colors ${
+                      songQuickFilter === "favorites"
+                        ? "bg-rose-500 text-white border-rose-500"
+                        : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                    }`}
+                  >
+                    <Heart
+                      className={`h-3 w-3 shrink-0 ${
+                        songQuickFilter === "favorites" ? "fill-white" : "text-rose-500"
+                      }`}
+                    />
+                    <span className="tabular-nums">{songPickerCounts.favorites}</span>
+                  </button>
+
+                  {songPickerCounts.audio > 0 && (
+                    <button
+                      type="button"
+                      title={t("hymnalExtra.filterOnlyAudio")}
+                      onClick={() =>
+                        setSongQuickFilter(songQuickFilter === "audio" ? "all" : "audio")
+                      }
+                      className={`h-6 px-2 leading-none box-border rounded-full text-[11px] font-medium inline-flex items-center justify-center gap-1 border transition-colors ${
+                        songQuickFilter === "audio"
+                          ? "bg-emerald-600 text-white border-emerald-600"
+                          : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      <Music
+                        className={`h-3 w-3 shrink-0 ${
+                          songQuickFilter === "audio" ? "text-white" : "text-emerald-500"
+                        }`}
+                      />
+                      <span className="tabular-nums">{songPickerCounts.audio}</span>
+                    </button>
+                  )}
+
+                  {songPickerCounts.video > 0 && (
+                    <button
+                      type="button"
+                      title={t("hymnalExtra.filterOnlyVideo")}
+                      onClick={() =>
+                        setSongQuickFilter(songQuickFilter === "video" ? "all" : "video")
+                      }
+                      className={`h-6 px-2 leading-none box-border rounded-full text-[11px] font-medium inline-flex items-center justify-center gap-1 border transition-colors ${
+                        songQuickFilter === "video"
+                          ? "bg-sky-600 text-white border-sky-600"
+                          : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      <Film
+                        className={`h-3 w-3 shrink-0 ${
+                          songQuickFilter === "video" ? "text-white" : "text-sky-500"
+                        }`}
+                      />
+                      <span className="tabular-nums">{songPickerCounts.video}</span>
+                    </button>
+                  )}
+
+                  {songPickerCounts.youtube > 0 && (
+                    <button
+                      type="button"
+                      title={t("hymnalExtra.filterOnlyYoutube")}
+                      onClick={() =>
+                        setSongQuickFilter(songQuickFilter === "youtube" ? "all" : "youtube")
+                      }
+                      className={`h-6 px-2 leading-none box-border rounded-full text-[11px] font-medium inline-flex items-center justify-center gap-1 border transition-colors ${
+                        songQuickFilter === "youtube"
+                          ? "bg-red-600 text-white border-red-600"
+                          : "bg-background border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+                      }`}
+                    >
+                      <Youtube
+                        className={`h-3 w-3 shrink-0 ${
+                          songQuickFilter === "youtube" ? "text-white" : "text-red-500"
+                        }`}
+                      />
+                      <span className="tabular-nums">{songPickerCounts.youtube}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div ref={songPickerListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+                {filteredSongs.length === 0 ? (
+                  <div className="h-full flex items-center justify-center p-3">
+                    <EmptyState
+                      compact
+                      icon={<SearchX className="h-5 w-5" />}
+                      title={t("setlistsExtra.noSongsTitle")}
+                      description={t("setlistsExtra.noSongsDesc")}
+                      action={
+                        songQuery.trim() || songQuickFilter !== "all" ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outlinePrimary"
+                            className="h-7 text-[11px]"
+                            onClick={() => {
+                              setSongQuery("");
+                              setSongQuickFilter("all");
+                            }}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> {t("hymnalExtra.clearFiltersBtn")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </div>
+                ) : (
+                  paginatedSongs.map((song) => {
+                    const subtitle =
+                      song.sourceSubtitle?.trim() || song.authorsLabel?.trim() || null;
+                    return (
+                      <div
+                        key={song.uuid}
+                        data-picker-song-item="true"
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) =>
+                          handleListItemKeyDown(
+                            e,
+                            songPickerListRef,
+                            '[data-picker-song-item="true"]',
+                            songPickerSearchRef,
+                            () => {
+                              if (selected ? canEdit : true) {
+                                if (selected) {
+                                  void handleAddSong(song);
+                                } else {
+                                  addToQuickQueue(song);
+                                  notifySuccess(
+                                    t("setlistsExtra.addedToQuickQueueTitle"),
+                                    t("setlistsExtra.addedToQuickQueueDesc", { title: song.title })
+                                  );
+                                }
+                              }
                             }
-                          }}
-                          title={
-                            selected
-                              ? t("setlistsExtra.addSongToService")
-                              : t("setlistsExtra.addSongToQuickQueue")
-                          }
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  ))
+                          )
+                        }
+                        className="rounded-xl px-2.5 py-2 flex items-center gap-2.5 border border-transparent hover:bg-accent/50 hover:border-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
+                      >
+                        <SongAvatar
+                          size="sm"
+                          title={song.title}
+                          color={song.songTypeColor}
+                          typeName={song.songTypeName}
+                          isMix={song.isMix}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-semibold truncate">{song.title}</span>
+                            {song.isFavorite && (
+                              <Heart className="h-2.5 w-2.5 fill-rose-500 text-rose-500 shrink-0" />
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground mt-0.5 min-w-0">
+                            {subtitle && <span className="truncate">{subtitle}</span>}
+                            {song.toneName && (
+                              <span className="rounded bg-background/80 border border-border/60 px-1 py-0 font-mono text-[10px] shrink-0">
+                                {song.toneName}
+                              </span>
+                            )}
+                            {song.hasAudio && (
+                              <Music className="h-2.5 w-2.5 text-emerald-500 shrink-0" />
+                            )}
+                            {song.hasVideo && (
+                              <Film className="h-2.5 w-2.5 text-sky-500 shrink-0" />
+                            )}
+                            {song.hasYoutube && (
+                              <Youtube className="h-2.5 w-2.5 text-red-500 shrink-0" />
+                            )}
+                          </div>
+                        </div>
+                        {(selected ? canEdit : true) && (
+                          <RoundIconButton
+                            size="sm"
+                            active
+                            tone="primary"
+                            onClick={() => {
+                              if (selected) {
+                                void handleAddSong(song);
+                              } else {
+                                addToQuickQueue(song);
+                                notifySuccess(
+                                  t("setlistsExtra.addedToQuickQueueTitle"),
+                                  t("setlistsExtra.addedToQuickQueueDesc", { title: song.title })
+                                );
+                              }
+                            }}
+                            title={
+                              selected
+                                ? t("setlistsExtra.addSongToService")
+                                : t("setlistsExtra.addSongToQuickQueue")
+                            }
+                            aria-label={
+                              selected
+                                ? t("setlistsExtra.addSongToService")
+                                : t("setlistsExtra.addSongToQuickQueue")
+                            }
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </RoundIconButton>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </div>
+
+              <TablePagination
+                totalItems={filteredSongs.length}
+                page={songPickerPage}
+                pageSize={songPickerPageSize}
+                onPageChange={setSongPickerPage}
+                compact
+              />
             </>
           )}
 
           {/* BIBLE PICKER */}
           {pickerTab === "bible" && (
-            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               {bibles.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={<BookOpen className="h-5 w-5" />}
-                  title={t("setlistsExtra.noBiblesTitle")}
-                  description={t("setlistsExtra.noBiblesDesc")}
-                />
+                <div className="flex-1 flex items-center justify-center p-3.5">
+                  <EmptyState
+                    compact
+                    icon={<BookOpen className="h-5 w-5" />}
+                    title={t("setlistsExtra.noBiblesTitle")}
+                    description={t("setlistsExtra.noBiblesDesc")}
+                  />
+                </div>
               ) : (
                 <>
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">
-                      {t("setlistsExtra.bibleVersionLabel")}
-                    </Label>
-                    <select
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      value={selectedBibleCode}
-                      onChange={(e) => setSelectedBibleCode(e.target.value)}
-                    >
-                      {bibles.map((b) => (
-                        <option key={b.code} value={b.code}>
-                          {b.code} — {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="block text-[11px]">{t("setlistsExtra.bookLabel")}</Label>
-                    <select
-                      className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      value={selectedBookIndex}
-                      onChange={(e) => {
-                        setSelectedBookIndex(Number(e.target.value));
-                        setSelectedChapter(1);
-                      }}
-                    >
-                      {bibleBooks.map((b) => (
-                        <option key={b.bookIndex} value={b.bookIndex}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
+                  {/* Compact top selectors (standard shadcn Select with Bible colors) */}
+                  <div className="px-3.5 pt-2.5 pb-2 space-y-2 shrink-0">
                     <div className="space-y-1">
                       <Label className="block text-[11px]">
-                        {t("setlistsExtra.chapterLabel")}
+                        {t("setlistsExtra.bibleVersionLabel")}
                       </Label>
-                      <select
-                        className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                        value={selectedChapter}
-                        onChange={(e) => setSelectedChapter(Number(e.target.value))}
-                      >
-                        {Array.from(
-                          { length: currentBook?.totalChapters ?? 1 },
-                          (_, i) => i + 1
-                        ).map((ch) => (
-                          <option key={ch} value={ch}>
-                            {ch}
-                          </option>
-                        ))}
-                      </select>
+                      <Select value={selectedBibleCode} onValueChange={setSelectedBibleCode}>
+                        <SelectTrigger className="h-8 text-xs rounded-lg">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {bibles.map((b) => (
+                            <SelectItem key={b.code} value={b.code} className="text-xs">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                {b.color && (
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-black/15 dark:ring-white/20"
+                                    style={{ backgroundColor: b.color }}
+                                  />
+                                )}
+                                <span className="font-semibold shrink-0">{b.code}</span>
+                                <span className="text-muted-foreground truncate">— {b.name}</span>
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
 
-                    <div className="space-y-1">
-                      <Label className="block text-[11px]">
-                        {t("setlistsExtra.fromVerseLabel")}
-                      </Label>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={chapterVerses.length || 176}
-                        value={verseStart}
-                        onChange={(e) => setVerseStart(e.target.value)}
-                        placeholder="1"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label className="block text-[11px]">
-                        {t("setlistsExtra.toVerseLabel")}
-                      </Label>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={chapterVerses.length || 176}
-                        value={verseEnd}
-                        onChange={(e) => setVerseEnd(e.target.value)}
-                        placeholder={verseStart || t("setlistsExtra.endVersePlaceholder")}
-                      />
-                    </div>
-                  </div>
-
-                  {chapterVerses.length > 0 && (
-                    <div className="rounded-md border border-border/70 bg-muted/25 p-2.5 text-[11px] text-muted-foreground space-y-1 max-h-40 overflow-y-auto">
-                      <div className="font-semibold text-foreground">
-                        {t("setlistsExtra.biblePreviewTitle", {
-                          count: chapterVerses.length,
-                          chapter: selectedChapter,
-                        })}
+                    <div className="grid grid-cols-[minmax(0,1fr)_74px] gap-2">
+                      <div className="space-y-1 min-w-0">
+                        <Label className="block text-[11px]">{t("setlistsExtra.bookLabel")}</Label>
+                        <Select
+                          value={String(selectedBookIndex)}
+                          onValueChange={(val) => {
+                            setSelectedBookIndex(Number(val));
+                            setSelectedChapter(1);
+                          }}
+                        >
+                          <SelectTrigger className="h-8 text-xs rounded-lg">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {bibleBooks.map((b) => (
+                              <SelectItem
+                                key={b.bookIndex}
+                                value={String(b.bookIndex)}
+                                className="text-xs"
+                              >
+                                {b.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
-                      {chapterVerses
-                        .filter((v) => {
-                          const s = verseStart.trim() ? Number(verseStart) : 1;
-                          const e = verseEnd.trim()
-                            ? Number(verseEnd)
-                            : verseStart.trim()
-                              ? s
-                              : chapterVerses.length;
-                          return v.verse >= s && v.verse <= Math.max(s, e);
-                        })
-                        .slice(0, 4)
-                        .map((v) => (
-                          <p key={v.verse} className="leading-snug">
-                            <span className="font-semibold text-primary mr-1">{v.verse}</span>
-                            {v.text}
-                          </p>
-                        ))}
-                    </div>
-                  )}
 
-                  {canEdit && selected && (
-                    <Button
-                      variant="outlinePrimary"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => void handleAddBibleReading()}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      {t("setlistsExtra.addBibleReadingBtn")}
-                    </Button>
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">
+                          {t("setlistsExtra.chapterLabel")}
+                        </Label>
+                        <Select
+                          value={String(selectedChapter)}
+                          onValueChange={(val) => setSelectedChapter(Number(val))}
+                        >
+                          <SelectTrigger className="h-8 text-xs rounded-lg">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Array.from(
+                              { length: currentBook?.totalChapters ?? 1 },
+                              (_, i) => i + 1
+                            ).map((ch) => (
+                              <SelectItem key={ch} value={String(ch)} className="text-xs">
+                                {ch}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">
+                          {t("setlistsExtra.fromVerseLabel")}
+                        </Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={chapterVerses.length || 176}
+                          value={verseStart}
+                          onChange={(e) => setVerseStart(e.target.value)}
+                          placeholder="1"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="block text-[11px]">
+                          {t("setlistsExtra.toVerseLabel")}
+                        </Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={chapterVerses.length || 176}
+                          value={verseEnd}
+                          onChange={(e) => setVerseEnd(e.target.value)}
+                          placeholder={verseStart || t("setlistsExtra.endVersePlaceholder")}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Full-height scrollable verse preview list */}
+                  <div className="flex-1 min-h-0 flex flex-col px-3.5 pb-2 overflow-hidden">
+                    {chapterVerses.length > 0 && (() => {
+                      const s = verseStart.trim() ? Number(verseStart) : 1;
+                      const e = verseEnd.trim()
+                        ? Number(verseEnd)
+                        : verseStart.trim()
+                          ? s
+                          : chapterVerses.length;
+                      const rangeEnd = Math.max(s, e);
+                      const matchingVerses = chapterVerses.filter(
+                        (v) => v.verse >= s && v.verse <= rangeEnd
+                      );
+                      return (
+                        <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/70 bg-background/60 overflow-hidden">
+                          <div className="px-3 py-2 border-b border-border/50 flex items-center justify-between gap-2 shrink-0">
+                            <span className="text-[11px] font-semibold text-foreground truncate">
+                              {t("setlistsExtra.biblePreviewTitle", {
+                                count: matchingVerses.length,
+                                chapter: selectedChapter,
+                              })}
+                            </span>
+                            <span className="rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10px] font-medium text-muted-foreground tabular-nums shrink-0">
+                              {matchingVerses.length}
+                            </span>
+                          </div>
+                          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5 text-[11.5px] text-muted-foreground">
+                            {matchingVerses.map((v) => (
+                              <p
+                                key={v.verse}
+                                className="leading-relaxed rounded-lg px-2 py-1 hover:bg-accent/40 transition-colors"
+                              >
+                                <span className="font-semibold text-primary mr-1.5 tabular-nums">
+                                  {v.verse}
+                                </span>
+                                <span className="text-foreground/90">{v.text}</span>
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {(selected ? canEdit : true) && (
+                    <div className="px-3.5 pb-3 pt-1 shrink-0">
+                      <Button
+                        variant="outlinePrimary"
+                        size="sm"
+                        className="w-full h-8 text-xs"
+                        onClick={() => void handleAddBibleReading()}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {t("setlistsExtra.addBibleReadingBtn")}
+                      </Button>
+                    </div>
                   )}
                 </>
               )}
@@ -2016,50 +2757,114 @@ export const SetlistsWorkspace: React.FC = () => {
           {/* ALERTS PICKER */}
           {pickerTab === "alerts" && (
             <>
-              <div className="px-3 py-2.5 border-b shrink-0">
-                <Input
-                  leftIcon={<Search />}
-                  groupClassName="rounded-full"
-                  value={alertQuery}
-                  onChange={(e) => setAlertQuery(e.target.value)}
-                  placeholder={t("setlistsExtra.searchAlertsPlaceholder")}
-                />
-              </div>
-              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
-                {filteredAlerts.length === 0 ? (
-                  <EmptyState
-                    compact
-                    icon={<Bell className="h-5 w-5" />}
-                    title={t("setlistsExtra.noAlertsTitle")}
-                    description={t("setlistsExtra.noAlertsDesc")}
+              <div className="px-3.5 pt-2.5 pb-1.5 shrink-0">
+                <div className="relative">
+                  <Input
+                    ref={alertPickerSearchRef}
+                    leftIcon={<Search />}
+                    groupClassName="rounded-full"
+                    value={alertQuery}
+                    onChange={(e) => setAlertQuery(e.target.value)}
+                    onKeyDown={(e) =>
+                      handleSearchToListKeyDown(
+                        e,
+                        alertPickerListRef,
+                        '[data-picker-alert-item="true"]'
+                      )
+                    }
+                    placeholder={t("setlistsExtra.searchAlertsPlaceholder")}
                   />
+                  {alertQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setAlertQuery("")}
+                      aria-label={t("hymnalExtra.clearBtn")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div ref={alertPickerListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+                {filteredAlerts.length === 0 ? (
+                  <div className="h-full flex items-center justify-center p-3">
+                    <EmptyState
+                      compact
+                      icon={alertQuery.trim() ? <SearchX className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
+                      title={t("setlistsExtra.noAlertsTitle")}
+                      description={t("setlistsExtra.noAlertsDesc")}
+                      action={
+                        alertQuery.trim() ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outlinePrimary"
+                            className="h-7 text-[11px]"
+                            onClick={() => setAlertQuery("")}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> {t("hymnalExtra.clearFiltersBtn")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  </div>
                 ) : (
-                  filteredAlerts.map((alert) => (
+                  paginatedAlerts.map((alert) => (
                     <div
                       key={alert.uuid}
-                      className="px-3 py-2.5 flex items-start justify-between gap-2 hover:bg-accent/40 transition-colors"
+                      data-picker-alert-item="true"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) =>
+                        handleListItemKeyDown(
+                          e,
+                          alertPickerListRef,
+                          '[data-picker-alert-item="true"]',
+                          alertPickerSearchRef,
+                          () => {
+                            if (selected ? canEdit : true) {
+                              void handleAddAlert(alert);
+                            }
+                          }
+                        )
+                      }
+                      className="rounded-xl px-2.5 py-2 flex items-center gap-2.5 border border-transparent hover:bg-accent/50 hover:border-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
                     >
+                      <span className="h-7 w-7 rounded-lg bg-amber-500/12 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0">
+                        <Bell className="h-3.5 w-3.5" />
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium truncate">{alert.title}</div>
-                        <p className="text-[10px] text-muted-foreground line-clamp-2 mt-0.5">
+                        <div className="text-xs font-semibold truncate">{alert.title}</div>
+                        <p className="text-[10px] text-muted-foreground line-clamp-2 mt-0.5 leading-snug">
                           {alert.text}
                         </p>
                       </div>
-                      {canEdit && selected && (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 shrink-0 text-primary hover:bg-primary/15 hover:text-primary"
+                      {(selected ? canEdit : true) && (
+                        <RoundIconButton
+                          size="sm"
+                          active
+                          tone="primary"
                           onClick={() => void handleAddAlert(alert)}
                           title={t("setlistsExtra.addAlertToService")}
+                          aria-label={t("setlistsExtra.addAlertToService")}
                         >
                           <Plus className="h-3.5 w-3.5" />
-                        </Button>
+                        </RoundIconButton>
                       )}
                     </div>
                   ))
                 )}
               </div>
+
+              <TablePagination
+                totalItems={filteredAlerts.length}
+                page={alertPickerPage}
+                pageSize={alertPickerPageSize}
+                onPageChange={setAlertPickerPage}
+                compact
+              />
             </>
           )}
           </div>

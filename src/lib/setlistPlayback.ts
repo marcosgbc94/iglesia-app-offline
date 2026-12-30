@@ -17,6 +17,8 @@ interface ProjectSetlistItemOptions {
   bibles?: BibleVersion[];
 }
 
+const SETLIST_BIBLE_READING_ID = "setlist-live-reading";
+
 let openingProjectorPromise: Promise<void> | null = null;
 
 /**
@@ -134,6 +136,28 @@ export async function projectSetlistSequenceItem(
       item.bibleBookIndex != null &&
       item.bibleChapter != null
     ) {
+      const hasReusableSlot = app.bibleReadings.some((r) => r.id === SETLIST_BIBLE_READING_ID);
+      if (!hasReusableSlot) {
+        let maxOpenReadings = 8;
+        try {
+          const params = await api.listSystemParameters();
+          const limitParam = params.find((p) => p.key === "max_lecturas_biblia_abiertas");
+          const parsed = Number(limitParam?.value);
+          if (Number.isFinite(parsed) && parsed >= 1) {
+            maxOpenReadings = Math.floor(parsed);
+          }
+        } catch {
+          // fallback to default 8
+        }
+        if (app.bibleReadings.length >= maxOpenReadings) {
+          showErrorDialog(
+            tCurrent("setlistsExtra.bibleReadingsFullTitle"),
+            tCurrent("setlistsExtra.bibleReadingsFullDesc", { max: maxOpenReadings })
+          );
+          return;
+        }
+      }
+
       const [verses, bibleList] = await Promise.all([
         api.getBibleChapter(item.bibleCode, item.bibleBookIndex, item.bibleChapter),
         options.bibles && options.bibles.length > 0
@@ -146,6 +170,16 @@ export async function projectSetlistSequenceItem(
       const endV = item.bibleVerseEnd ?? (item.bibleVerseStart ?? verses.length);
       const selectedVerses = verses.filter((v) => v.verse >= startV && v.verse <= endV);
       const versesToUse = selectedVerses.length > 0 ? selectedVerses : verses;
+
+      app.openBibleReading({
+        id: SETLIST_BIBLE_READING_ID,
+        label: item.songTitle,
+        bibleCode: item.bibleCode,
+        bookIndex: item.bibleBookIndex,
+        bookName: item.bibleBookName ?? null,
+        chapter: item.bibleChapter,
+        selectedVerse: startV,
+      });
 
       const built: PresentationSlide[] = [];
       let prevSectionTitle: string | null = null;
@@ -186,6 +220,9 @@ export async function projectSetlistSequenceItem(
       );
       await ensureExternalProjectorOpen();
     } else if (item.itemType === "alert") {
+      if (item.alertUuid) {
+        app.setSelectedAlertUuid(item.alertUuid);
+      }
       const alertStyle = resolveModuleStyle(preferences, "alerts", "projector");
       const body = (item.alertBody ?? "").trim();
       const rawSlides: PresentationSlide[] = [

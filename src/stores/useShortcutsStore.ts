@@ -288,6 +288,34 @@ export function matchesShortcutEvent(e: KeyboardEvent, combo: string): boolean {
   return actualKey.toLowerCase() === expectedKey.toLowerCase();
 }
 
+const BARE_NAV_WARNING_KEYS = new Set(["arrowup", "arrowdown", "space", " ", "enter", "tab"]);
+const BARE_OVERLAY_GUARD_KEYS = new Set([
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "space",
+  " ",
+  "enter",
+  "tab",
+  "pageup",
+  "pagedown",
+  "home",
+  "end",
+]);
+
+/** Returns true when a shortcut uses a bare navigation key (without Ctrl/Alt/Shift) that may overlap with list/scroll navigation. */
+export function isBareNavigationCombo(combo: string): boolean {
+  if (!combo || comboHasModifier(combo)) return false;
+  return BARE_NAV_WARNING_KEYS.has(combo.trim().toLowerCase());
+}
+
+/** Returns true when a shortcut uses any bare directional/action key that should yield to open dialogs, menus, and listboxes. */
+export function isBareOverlayGuardCombo(combo: string): boolean {
+  if (!combo || comboHasModifier(combo)) return false;
+  return BARE_OVERLAY_GUARD_KEYS.has(combo.trim().toLowerCase());
+}
+
 interface ShortcutsState {
   shortcuts: Record<ShortcutActionId, string>;
   loaded: boolean;

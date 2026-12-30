@@ -118,6 +118,7 @@ import {
   DEFAULT_SHORTCUTS,
   SHORTCUT_ACTIONS,
   eventToShortcutCombo,
+  isBareNavigationCombo,
   useShortcutsStore,
   type ShortcutActionId,
 } from "@/stores/useShortcutsStore";
@@ -1429,6 +1430,11 @@ export const SettingsWorkspace: React.FC = () => {
                                     {t("settingsShortcuts.duplicateWith", {
                                       label: t(conflict.labelKey),
                                     })}
+                                  </div>
+                                )}
+                                {!conflict && isBareNavigationCombo(combo) && (
+                                  <div className="text-[10.5px] text-muted-foreground mt-0.5">
+                                    {t("settingsShortcuts.bareNavKeyHint")}
                                   </div>
                                 )}
                               </div>

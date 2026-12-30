@@ -316,21 +316,28 @@ export const BibleWorkspace: React.FC = () => {
     [chapterEntries]
   );
 
-  const isThisChapterLive =
-    livePayload.source === "bible" &&
-    chapterSlides.length > 0 &&
-    liveSlides.length === chapterSlides.length &&
-    liveSlides[0]?.id === chapterSlides[0]?.id;
+  const matchedLiveSlideIdx = useMemo(() => {
+    if (livePayload.source !== "bible" || !livePayload.currentSlide?.id || chapterSlides.length === 0) {
+      return -1;
+    }
+    const liveId = livePayload.currentSlide.id;
+    const exact = chapterSlides.findIndex((s) => s.id === liveId);
+    if (exact >= 0) return exact;
+    const liveBaseId = liveId.replace(/::part-\d+$/, "");
+    return chapterSlides.findIndex((s) => s.id.replace(/::part-\d+$/, "") === liveBaseId);
+  }, [livePayload.source, livePayload.currentSlide?.id, chapterSlides]);
+
+  const isThisChapterLive = matchedLiveSlideIdx >= 0;
 
   const activeChapterSlideIdx = useMemo(() => {
     if (isThisChapterLive) {
-      return Math.max(0, Math.min(livePayload.slideIndex, chapterEntries.length - 1));
+      return Math.max(0, Math.min(matchedLiveSlideIdx, chapterEntries.length - 1));
     }
     if (activeReading?.selectedVerse != null) {
       return chapterEntries.findIndex((e) => e.verse.verse === activeReading.selectedVerse);
     }
     return -1;
-  }, [isThisChapterLive, livePayload.slideIndex, chapterEntries, activeReading?.selectedVerse]);
+  }, [isThisChapterLive, matchedLiveSlideIdx, chapterEntries, activeReading?.selectedVerse]);
 
   const activeEntry = activeChapterSlideIdx >= 0 ? chapterEntries[activeChapterSlideIdx] ?? null : null;
 
@@ -417,11 +424,14 @@ export const BibleWorkspace: React.FC = () => {
     if (targetIdx < 0) return;
 
     lastRestoredReadingRef.current = restoreKey;
-    const entry = chapterEntries[targetIdx];
-    projectSlides("bible", chapterSlides, targetIdx, {
-      songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
-      bibleColor: bibleColorByCode.get(entry.verse.bibleCode) ?? null,
-    });
+    // Never overwrite an active setlist verse-range projection with the full chapter
+    if (!useProjectionStore.getState().setlistPlayback) {
+      const entry = chapterEntries[targetIdx];
+      projectSlides("bible", chapterSlides, targetIdx, {
+        songTitle: `${entry.verse.bookName} ${entry.verse.chapter}:${entry.verseLabel}`,
+        bibleColor: bibleColorByCode.get(entry.verse.bibleCode) ?? null,
+      });
+    }
 
     window.requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-bible-slide-idx="${targetIdx}"]`);
@@ -870,6 +880,7 @@ export const BibleWorkspace: React.FC = () => {
   const lastBibleFormatSigRef = useRef<string>("");
   useEffect(() => {
     if (livePayload.source !== "bible" || !readingReady || chapterSlides.length === 0) return;
+    if (useProjectionStore.getState().setlistPlayback) return;
     const activeVerseNum = activeReading?.selectedVerse;
     if (activeVerseNum == null) return;
     const sig = `${activeReading.bibleCode}:${activeReading.bookIndex}:${activeReading.chapter}:${enforceBibleMaxChars}:${maxCharsPerLine}:${splitBibleLongSlides}:${maxLinesPerSlide}:${chapterSlides.length}`;

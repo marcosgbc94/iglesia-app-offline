@@ -88,28 +88,30 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       placement: "bottom",
     },
     {
-      id: "live-tools",
-      selector: '[data-tour="live-tools"]',
-      title: t("tour.liveToolsTitle"),
-      description: t("tour.liveToolsDesc"),
-      icon: <Megaphone className="h-4 w-4 text-amber-500" />,
-      placement: "bottom",
-    },
-    {
-      id: "displays",
-      selector: '[data-tour="displays"]',
-      title: t("tour.displaysTitle"),
-      description: t("tour.displaysDesc"),
-      icon: <Monitor className="h-4 w-4 text-sky-500" />,
-      placement: "bottom",
-    },
-    {
       id: "live-bar",
       selector: '[data-tour="live-bar"]',
       title: t("tour.liveBarTitle"),
       description: t("tour.liveBarDesc"),
       tip: t("tour.liveBarTip"),
       icon: <Play className="h-4 w-4 text-emerald-500" />,
+      placement: "top",
+    },
+    {
+      id: "live-tools",
+      selector: '[data-tour="live-tools"]',
+      title: t("tour.liveToolsTitle"),
+      description: t("tour.liveToolsDesc"),
+      tip: t("tour.liveToolsTip"),
+      icon: <Megaphone className="h-4 w-4 text-amber-500" />,
+      placement: "top",
+    },
+    {
+      id: "displays",
+      selector: '[data-tour="displays"]',
+      title: t("tour.displaysTitle"),
+      description: t("tour.displaysDesc"),
+      tip: t("tour.displaysTip"),
+      icon: <Monitor className="h-4 w-4 text-sky-500" />,
       placement: "top",
     },
   ];
@@ -202,26 +204,36 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
     let top = targetRect.top;
     let left = targetRect.left;
 
-    if (step.placement === "right") {
-      left = targetRect.left + targetRect.width + 16;
-      top = targetRect.top + 24;
-    } else if (step.placement === "bottom") {
-      top = targetRect.top + targetRect.height + 14;
-      left = targetRect.left + targetRect.width / 2 - CARD_W / 2;
-    } else if (step.placement === "top") {
-      top = targetRect.top - CARD_H_EST - 14;
-      left = targetRect.left + targetRect.width / 2 - CARD_W / 2;
+    if (step.placement === "top") {
+      left = Math.max(
+        MARGIN,
+        Math.min(vw - CARD_W - MARGIN, targetRect.left + targetRect.width / 2 - CARD_W / 2)
+      );
+      const bottom = Math.max(MARGIN, vh - targetRect.top + 14);
+      cardStyle = {
+        bottom: `${Math.round(bottom)}px`,
+        left: `${Math.round(left)}px`,
+        width: `min(${CARD_W}px, calc(100vw - 2rem))`,
+      };
+    } else {
+      if (step.placement === "right") {
+        left = targetRect.left + targetRect.width + 16;
+        top = targetRect.top + 24;
+      } else if (step.placement === "bottom") {
+        top = targetRect.top + targetRect.height + 14;
+        left = targetRect.left + targetRect.width / 2 - CARD_W / 2;
+      }
+
+      // Clamp inside viewport
+      left = Math.max(MARGIN, Math.min(vw - CARD_W - MARGIN, left));
+      top = Math.max(MARGIN, Math.min(vh - CARD_H_EST - MARGIN, top));
+
+      cardStyle = {
+        top: `${Math.round(top)}px`,
+        left: `${Math.round(left)}px`,
+        width: `min(${CARD_W}px, calc(100vw - 2rem))`,
+      };
     }
-
-    // Clamp inside viewport
-    left = Math.max(MARGIN, Math.min(vw - CARD_W - MARGIN, left));
-    top = Math.max(MARGIN, Math.min(vh - CARD_H_EST - MARGIN, top));
-
-    cardStyle = {
-      top: `${Math.round(top)}px`,
-      left: `${Math.round(left)}px`,
-      width: `min(${CARD_W}px, calc(100vw - 2rem))`,
-    };
   }
 
   const titleText =

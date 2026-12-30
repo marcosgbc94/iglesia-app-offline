@@ -561,6 +561,16 @@ export const AlertsWorkspace: React.FC = () => {
     }
   }, [selectedAlertUuid, alerts]);
 
+  useEffect(() => {
+    const onCloseMatching = (e: Event) => {
+      const uuids = (e as CustomEvent<string[]>).detail;
+      if (!Array.isArray(uuids) || uuids.length === 0) return;
+      setSelectedUuid((prev) => (prev && uuids.includes(prev) ? null : prev));
+    };
+    window.addEventListener("himnario:close-alerts-if-matching", onCloseMatching);
+    return () => window.removeEventListener("himnario:close-alerts-if-matching", onCloseMatching);
+  }, []);
+
   const selectedAlert = useMemo(
     () => alerts.find((a) => a.uuid === selectedUuid) ?? null,
     [alerts, selectedUuid]

@@ -850,19 +850,61 @@ export const HymnalWorkspace: React.FC = () => {
 
   useEffect(() => {
     if (activeTab !== "hymnal") return;
+    const runWithGuard = (action: () => void) => {
+      const guard = useAppStore.getState().navigationGuard;
+      if (guard) {
+        guard(() => {
+          useAppStore.getState().setNavigationGuard(null);
+          action();
+        });
+        return;
+      }
+      action();
+    };
+    const exitEditorToSong = () => {
+      runWithGuard(() => {
+        setEditorWebDraft(null);
+        setEditorVersionSource(null);
+        setViewMode("presentation");
+      });
+    };
+    const exitToHymnalList = () => {
+      runWithGuard(() => {
+        setEditorWebDraft(null);
+        setEditorVersionSource(null);
+        setViewMode("presentation");
+        setSelectedSongUuid(null);
+      });
+    };
+
     if (viewMode === "editor") {
+      if (editorTargetSong) {
+        setBreadcrumbSubLabel({
+          tab: "hymnal",
+          label: t("common.edit"),
+          parent: {
+            label: editorTargetSong.title,
+            onClick: exitEditorToSong,
+          },
+          onTabClick: exitToHymnalList,
+        });
+      } else {
+        setBreadcrumbSubLabel({
+          tab: "hymnal",
+          label: t("hymnal.newSong"),
+          onTabClick: exitEditorToSong,
+        });
+      }
+    } else if (activeSong) {
       setBreadcrumbSubLabel({
         tab: "hymnal",
-        label: editorTargetSong
-          ? t("hymnalExtra.breadcrumbEdit", { title: editorTargetSong.title })
-          : t("hymnal.newSong"),
+        label: activeSong.title,
+        onTabClick: () => setSelectedSongUuid(null),
       });
-    } else if (activeSong) {
-      setBreadcrumbSubLabel({ tab: "hymnal", label: activeSong.title });
     } else {
       setBreadcrumbSubLabel(null);
     }
-  }, [activeTab, viewMode, activeSong?.uuid, activeSong?.title, editorTargetSong?.uuid, editorTargetSong?.title, setBreadcrumbSubLabel, t]);
+  }, [activeTab, viewMode, activeSong?.uuid, activeSong?.title, editorTargetSong?.uuid, editorTargetSong?.title, setBreadcrumbSubLabel, setSelectedSongUuid, t]);
 
   useEffect(() => {
     if (activeTab !== "hymnal") return;
@@ -1505,6 +1547,7 @@ export const HymnalWorkspace: React.FC = () => {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
+                  if (activeSong) return;
                   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
                   const items = hymnalSongListRef.current?.querySelectorAll<HTMLElement>(
                     '[data-hymnal-song-item="true"]'
@@ -1986,14 +2029,14 @@ export const HymnalWorkspace: React.FC = () => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedSongUuid(song.uuid, { autoProject: false });
-                    } else if (e.key === "ArrowDown") {
+                    } else if (!activeSong && e.key === "ArrowDown") {
                       e.preventDefault();
                       const next = e.currentTarget.nextElementSibling as HTMLElement | null;
                       if (next) {
                         next.focus();
                         next.scrollIntoView({ block: "nearest" });
                       }
-                    } else if (e.key === "ArrowUp") {
+                    } else if (!activeSong && e.key === "ArrowUp") {
                       e.preventDefault();
                       const prev = e.currentTarget.previousElementSibling as HTMLElement | null;
                       if (prev) {

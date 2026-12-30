@@ -11,8 +11,6 @@ interface SongAvatarProps {
   className?: string;
 }
 
-const STOP_WORDS = new Set(["de", "del", "la", "las", "el", "los", "y", "e", "en", "a", "al", "tu", "mi", "un", "una"]);
-
 export function extractSongInitials(title: string): string {
   const words = title
     .normalize("NFD")
@@ -25,9 +23,7 @@ export function extractSongInitials(title: string): string {
   if (words.length === 0) return "♪";
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
 
-  const meaningful = words.filter((w) => !STOP_WORDS.has(w.toLowerCase()));
-  const pool = meaningful.length >= 2 ? meaningful : words;
-  return `${pool[0][0]}${pool[1][0]}`.toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
 
 /**

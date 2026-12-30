@@ -157,6 +157,7 @@ import { SongAvatar, getContrastingTextColor } from "@/components/songs/SongAvat
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
   comboHasModifier,
+  isBareOverlayGuardCombo,
   matchesShortcutEvent,
   useShortcutsStore,
   type ShortcutActionId,
@@ -647,16 +648,22 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (recordingShortcut) return;
+      if (recordingShortcut || e.defaultPrevented) return;
       const target = e.target as HTMLElement | null;
       const isTyping = Boolean(
         target &&
           (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)
       );
+      const hasInteractiveOverlay = Boolean(
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]'
+        )
+      );
 
       const canTrigger = (combo: string) => {
         if (!matchesShortcutEvent(e, combo)) return false;
         if (isTyping && !comboHasModifier(combo)) return false;
+        if (hasInteractiveOverlay && isBareOverlayGuardCombo(combo)) return false;
         return true;
       };
 
@@ -1790,10 +1797,13 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   "musicGenres",
                   "sources",
                 ].includes(activeTab);
-                const subLabel =
+                const activeSub =
                   breadcrumbSubLabel && breadcrumbSubLabel.tab === activeTab
-                    ? breadcrumbSubLabel.label
+                    ? breadcrumbSubLabel
                     : null;
+                const subLabel = activeSub?.label ?? null;
+                const subParent = activeSub?.parent ?? null;
+                const subTabClick = activeSub?.onTabClick;
                 const currentTabLabel =
                   activeTab === "alerts" ? t("alerts.title") : TAB_LABELS[activeTab];
 
@@ -1836,11 +1846,27 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           {subLabel ? (
                             <>
                               <BreadcrumbItem className="hidden sm:inline-flex">
-                                <span className="text-muted-foreground">{currentTabLabel}</span>
+                                {subTabClick ? (
+                                  <BreadcrumbLink onClick={subTabClick}>
+                                    {currentTabLabel}
+                                  </BreadcrumbLink>
+                                ) : (
+                                  <span className="text-muted-foreground">{currentTabLabel}</span>
+                                )}
                               </BreadcrumbItem>
                               <BreadcrumbItem className="sm:hidden">
                                 <BreadcrumbEllipsis />
                               </BreadcrumbItem>
+                              {subParent && (
+                                <>
+                                  <BreadcrumbSeparator />
+                                  <BreadcrumbItem>
+                                    <BreadcrumbLink onClick={subParent.onClick}>
+                                      {subParent.label}
+                                    </BreadcrumbLink>
+                                  </BreadcrumbItem>
+                                </>
+                              )}
                               <BreadcrumbSeparator />
                               <BreadcrumbItem>
                                 <BreadcrumbPage>{subLabel}</BreadcrumbPage>
@@ -2057,7 +2083,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("setlists")}
+                  onClick={() => {
+                    setActiveTab("setlists");
+                    window.dispatchEvent(new CustomEvent("himnario:open-active-setlist"));
+                  }}
                   className="hidden xl:inline-flex items-center gap-1 rounded-full bg-black/20 hover:bg-black/30 border border-white/20 px-2.5 py-1 text-[10px] font-semibold shrink-0 transition-colors"
                 >
                   <ListMusic className="h-3 w-3 shrink-0" />
