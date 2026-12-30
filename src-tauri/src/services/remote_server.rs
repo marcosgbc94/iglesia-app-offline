@@ -1,11 +1,42 @@
 use serde::Serialize;
+use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
+
+const MAX_CONCURRENT_CONNECTIONS: usize = 32;
+const MAX_PIN_FAILURES: u32 = 5;
+const PIN_LOCKOUT_SECS: u64 = 60;
+
+#[derive(Debug, Default)]
+struct PinAttemptRecord {
+    failures: u32,
+    locked_until: Option<Instant>,
+}
+
+struct ConnectionGuard(Arc<AtomicUsize>);
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (&x, &y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +53,8 @@ pub struct RemoteServerState {
     port: Mutex<u16>,
     pin: Arc<Mutex<Option<String>>>,
     latest_payload: Arc<Mutex<serde_json::Value>>,
+    active_connections: Arc<AtomicUsize>,
+    pin_attempts: Arc<Mutex<HashMap<IpAddr, PinAttemptRecord>>>,
 }
 
 impl RemoteServerState {
@@ -38,6 +71,8 @@ impl RemoteServerState {
                 "slideIndex": 0,
                 "totalSlides": 0
             }))),
+            active_connections: Arc::new(AtomicUsize::new(0)),
+            pin_attempts: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -87,6 +122,9 @@ impl RemoteServerState {
         if let Ok(mut guard) = self.pin.lock() {
             *guard = clean_pin;
         }
+        if let Ok(mut attempts) = self.pin_attempts.lock() {
+            attempts.clear();
+        }
 
         if self.running.load(Ordering::SeqCst) {
             return Ok(self.status());
@@ -112,16 +150,40 @@ impl RemoteServerState {
         let running_flag = Arc::clone(&self.running);
         let payload_ref = Arc::clone(&self.latest_payload);
         let pin_ref = Arc::clone(&self.pin);
+        let active_conns_ref = Arc::clone(&self.active_connections);
+        let pin_attempts_ref = Arc::clone(&self.pin_attempts);
 
         thread::spawn(move || {
             while running_flag.load(Ordering::SeqCst) {
                 match listener.accept() {
-                    Ok((stream, _)) => {
+                    Ok((mut stream, peer_addr)) => {
+                        let prev = active_conns_ref.fetch_add(1, Ordering::SeqCst);
+                        if prev >= MAX_CONCURRENT_CONNECTIONS {
+                            active_conns_ref.fetch_sub(1, Ordering::SeqCst);
+                            write_response(
+                                &mut stream,
+                                "503 Service Unavailable",
+                                "application/json; charset=utf-8",
+                                r#"{"ok":false,"error":"too_many_connections"}"#,
+                            );
+                            continue;
+                        }
+                        let guard = ConnectionGuard(Arc::clone(&active_conns_ref));
                         let app_clone = app.clone();
                         let payload_clone = Arc::clone(&payload_ref);
                         let pin_clone = Arc::clone(&pin_ref);
+                        let attempts_clone = Arc::clone(&pin_attempts_ref);
+                        let peer_ip = peer_addr.ip();
                         thread::spawn(move || {
-                            handle_http_connection(stream, &app_clone, &payload_clone, &pin_clone);
+                            let _conn_guard = guard;
+                            handle_http_connection(
+                                stream,
+                                peer_ip,
+                                &app_clone,
+                                &payload_clone,
+                                &pin_clone,
+                                &attempts_clone,
+                            );
                         });
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -167,9 +229,11 @@ fn extract_header(request: &str, name: &str) -> Option<String> {
 
 fn handle_http_connection(
     mut stream: TcpStream,
+    peer_ip: IpAddr,
     app: &AppHandle,
     payload_ref: &Arc<Mutex<serde_json::Value>>,
     pin_ref: &Arc<Mutex<Option<String>>>,
+    pin_attempts_ref: &Arc<Mutex<HashMap<IpAddr, PinAttemptRecord>>>,
 ) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let mut buffer = [0u8; 2048];
@@ -221,15 +285,62 @@ fn handle_http_connection(
         ("POST", p) if p.starts_with("/api/action/") => {
             let expected_pin = pin_ref.lock().ok().and_then(|g| g.clone());
             if let Some(required) = expected_pin {
+                // Check per-IP temporary lockout before verifying PIN
+                if let Ok(mut attempts) = pin_attempts_ref.lock() {
+                    if let Some(rec) = attempts.get_mut(&peer_ip) {
+                        if let Some(until) = rec.locked_until {
+                            if Instant::now() < until {
+                                write_response(
+                                    &mut stream,
+                                    "429 Too Many Requests",
+                                    "application/json; charset=utf-8",
+                                    r#"{"ok":false,"error":"too_many_attempts"}"#,
+                                );
+                                return;
+                            } else {
+                                rec.failures = 0;
+                                rec.locked_until = None;
+                            }
+                        }
+                    }
+                }
+
                 let provided = extract_header(&request, "x-remote-pin").unwrap_or_default();
-                if provided != required {
-                    write_response(
-                        &mut stream,
-                        "401 Unauthorized",
-                        "application/json; charset=utf-8",
-                        r#"{"ok":false,"error":"pin_invalid"}"#,
-                    );
+                if !constant_time_eq(&provided, &required) {
+                    let mut locked_now = false;
+                    if let Ok(mut attempts) = pin_attempts_ref.lock() {
+                        if attempts.len() > 256 {
+                            attempts.clear();
+                        }
+                        let rec = attempts.entry(peer_ip).or_default();
+                        rec.failures += 1;
+                        if rec.failures >= MAX_PIN_FAILURES {
+                            rec.locked_until =
+                                Some(Instant::now() + Duration::from_secs(PIN_LOCKOUT_SECS));
+                            locked_now = true;
+                        }
+                    }
+                    if locked_now {
+                        write_response(
+                            &mut stream,
+                            "429 Too Many Requests",
+                            "application/json; charset=utf-8",
+                            r#"{"ok":false,"error":"too_many_attempts"}"#,
+                        );
+                    } else {
+                        write_response(
+                            &mut stream,
+                            "401 Unauthorized",
+                            "application/json; charset=utf-8",
+                            r#"{"ok":false,"error":"pin_invalid"}"#,
+                        );
+                    }
                     return;
+                }
+
+                // Reset failed attempts counter on successful PIN
+                if let Ok(mut attempts) = pin_attempts_ref.lock() {
+                    attempts.remove(&peer_ip);
                 }
             }
             let action = p.trim_start_matches("/api/action/");
@@ -351,9 +462,18 @@ const REMOTE_HTML: &str = r#"<!doctype html>
           method: 'POST',
           headers: savedPin ? { 'X-Remote-Pin': savedPin } : {}
         });
-        if (res.status === 401) {
+        if (res.status === 429) {
+          const errEl = document.getElementById('pinErr');
+          errEl.textContent = 'Demasiados intentos fallidos. Espera 1 minuto antes de volver a intentar.';
           document.getElementById('pinBar').classList.add('show');
-          document.getElementById('pinErr').classList.add('show');
+          errEl.classList.add('show');
+          return;
+        }
+        if (res.status === 401) {
+          const errEl = document.getElementById('pinErr');
+          errEl.textContent = 'PIN incorrecto. Ingresa el PIN configurado en la computadora.';
+          document.getElementById('pinBar').classList.add('show');
+          errEl.classList.add('show');
           return;
         }
         document.getElementById('pinErr').classList.remove('show');

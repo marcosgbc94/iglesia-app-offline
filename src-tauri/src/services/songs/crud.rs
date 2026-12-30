@@ -1014,6 +1014,8 @@ pub struct SongVersionSummary {
     pub created_at: String,
 }
 
+const MAX_SONG_VERSION_HISTORY: i64 = 10;
+
 fn record_song_version_snapshot(
     conn: &Connection,
     actor: &User,
@@ -1044,6 +1046,20 @@ fn record_song_version_snapshot(
             now
         ],
     )?;
+    conn.execute(
+        r#"
+        DELETE FROM cancion_versiones
+        WHERE cancion_uuid = ?1
+          AND uuid NOT IN (
+            SELECT uuid
+            FROM cancion_versiones
+            WHERE cancion_uuid = ?1
+            ORDER BY version DESC, creado_en DESC
+            LIMIT ?2
+          )
+        "#,
+        params![song.uuid, MAX_SONG_VERSION_HISTORY],
+    )?;
     Ok(())
 }
 
@@ -1055,11 +1071,11 @@ pub fn list_song_versions(conn: &Connection, song_uuid: &str) -> AppResult<Vec<S
         FROM cancion_versiones
         WHERE cancion_uuid = ?1
         ORDER BY version DESC, creado_en DESC
-        LIMIT 50
+        LIMIT ?2
         "#,
     )?;
     let rows = stmt
-        .query_map(params![song_uuid], |row| {
+        .query_map(params![song_uuid, MAX_SONG_VERSION_HISTORY], |row| {
             Ok(SongVersionSummary {
                 uuid: row.get(0)?,
                 song_uuid: row.get(1)?,

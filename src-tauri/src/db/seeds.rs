@@ -262,6 +262,15 @@ pub fn ensure_system_parameters_table_and_seed(conn: &Connection) -> AppResult<(
             None,
         ),
         (
+            "control_remoto_pin_obligatorio",
+            "Seguridad",
+            "Exigir PIN obligatorio en Control Remoto LAN",
+            "Si está activado, ningún usuario podrá iniciar el Control Remoto LAN sin definir un PIN de acceso.",
+            "boolean",
+            "false",
+            None,
+        ),
+        (
             "max_canciones_exportar_pdf",
             "Himnario",
             "Máximo de canciones por exportación PDF / impresión",

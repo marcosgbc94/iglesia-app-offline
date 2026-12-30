@@ -47,7 +47,6 @@ import {
   setChurchDefaultLocale,
   useT,
 } from "@/i18n";
-import { buildQrSvgDataUrl } from "@/lib/qrSvg";
 import { searchFaqCatalog } from "@/lib/settingsFaqCatalog";
 import { formatBytes, formatLocalDateTime } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
@@ -110,7 +109,11 @@ import { TablePagination } from "@/components/ui/table-pagination";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
+import {
+  PasswordStrengthMeter,
+  isPasswordPolicyBlocked,
+  useStrongPasswordRequired,
+} from "@/components/ui/password-strength";
 import { LyricsApiSourcesPanel } from "@/features/settings/LyricsApiSourcesPanel";
 import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
 import { ShortcutKbd } from "@/components/ui/kbd";
@@ -243,6 +246,7 @@ export const SettingsWorkspace: React.FC = () => {
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
   const [mediaUsage, setMediaUsage] = useState<[string, number]>(["", 0]);
   const [systemParams, setSystemParams] = useState<SystemParameter[]>([]);
+  const requireStrongPassword = useStrongPasswordRequired();
   const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const [paramSearch, setParamSearch] = useState("");
   const [savingParams, setSavingParams] = useState(false);
@@ -259,15 +263,6 @@ export const SettingsWorkspace: React.FC = () => {
   const [batchExistingSongs, setBatchExistingSongs] = useState<SongSummary[]>([]);
   const [batchTones, setBatchTones] = useState<Tone[]>([]);
   const [batchSongTypes, setBatchSongTypes] = useState<SongType[]>([]);
-  const [remoteStatus, setRemoteStatus] = useState<{
-    running: boolean;
-    port: number;
-    url: string | null;
-    stageUrl: string | null;
-    pinEnabled: boolean;
-  }>({ running: false, port: 8765, url: null, stageUrl: null, pinEnabled: false });
-  const [remotePin, setRemotePin] = useState("");
-  const [remoteBusy, setRemoteBusy] = useState(false);
   const [dbHealthStatus, setDbHealthStatus] = useState<string | null>(null);
   const [checkingDbHealth, setCheckingDbHealth] = useState(false);
   const [logsInfo, setLogsInfo] = useState<{
@@ -300,10 +295,6 @@ export const SettingsWorkspace: React.FC = () => {
   };
 
   useEffect(() => {
-    void api
-      .getRemoteServerStatus()
-      .then(setRemoteStatus)
-      .catch(() => {});
     void refreshLogsInfo();
     void refreshAutoBackupStatus();
   }, []);
@@ -2164,7 +2155,7 @@ export const SettingsWorkspace: React.FC = () => {
                       }
                       const trimmed = churchPassInput.trim();
                       const hasNew = Boolean(trimmed);
-                      if (hasNew && isPasswordWeak(trimmed)) {
+                      if (hasNew && isPasswordPolicyBlocked(trimmed, requireStrongPassword)) {
                         showErrorDialog(
                           t("settingsChurch.weakPwTitle"),
                           t("settingsChurch.weakPwDesc")
@@ -2240,7 +2231,10 @@ export const SettingsWorkspace: React.FC = () => {
                               disabled={
                                 !churchAdminPassInput ||
                                 (churchPassInput.trim().length > 0 &&
-                                  (isPasswordWeak(churchPassInput.trim()) ||
+                                  (isPasswordPolicyBlocked(
+                                    churchPassInput.trim(),
+                                    requireStrongPassword
+                                  ) ||
                                     churchPassInput.trim() !== churchPassConfirm.trim())) ||
                                 (churchPassInput.trim().length === 0 && churchPassConfirm.trim().length > 0)
                               }
@@ -2251,7 +2245,10 @@ export const SettingsWorkspace: React.FC = () => {
                         />
                       </div>
                     </div>
-                    <PasswordStrengthMeter password={churchPassInput} />
+                    <PasswordStrengthMeter
+                      password={churchPassInput}
+                      requireStrong={requireStrongPassword}
+                    />
                     {churchPassInput.length > 0 &&
                       churchPassConfirm.length > 0 &&
                       churchPassInput !== churchPassConfirm && (
@@ -3214,153 +3211,7 @@ export const SettingsWorkspace: React.FC = () => {
                   })()}
                 </section>
 
-                {/* 2. Offline LAN Remote Control Server */}
-                <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="text-xs font-semibold flex items-center gap-2">
-                        <Globe className="h-3.5 w-3.5 text-primary" />
-                        <span>{t("settingsBackups.remoteTitle")}</span>
-                      </h3>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {t("settingsBackups.remoteDescPrefix")}{" "}
-                        <code className="font-mono">/stage</code>{" "}
-                        {t("settingsBackups.remoteDescSuffix")}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {!remoteStatus.running && (
-                        <Input
-                          value={remotePin}
-                          onChange={(e) => setRemotePin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                          placeholder={t("settingsBackups.pinPlaceholder")}
-                          className="w-28 h-8 text-xs font-mono text-center"
-                          title={t("settingsBackups.pinTitle")}
-                        />
-                      )}
-                      <Button
-                        size="sm"
-                        variant={remoteStatus.running ? "destructive" : "outlinePrimary"}
-                        disabled={remoteBusy}
-                        onClick={async () => {
-                          setRemoteBusy(true);
-                          try {
-                            const next = remoteStatus.running
-                              ? await api.stopRemoteServer()
-                              : await api.startRemoteServer(8765, remotePin || null);
-                            setRemoteStatus(next);
-                            if (next.running) {
-                              useProjectionStore.getState().broadcastNow();
-                            }
-                            notifySuccess(
-                              next.running
-                                ? t("settingsBackups.remoteStartedTitle")
-                                : t("settingsBackups.remoteStoppedTitle"),
-                              next.url
-                                ? t("settingsBackups.remoteAvailableAt", { url: next.url })
-                                : t("settingsBackups.remoteStoppedDesc")
-                            );
-                          } catch (err) {
-                            showErrorDialog(t("settingsBackups.remoteError"), err);
-                          } finally {
-                            setRemoteBusy(false);
-                          }
-                        }}
-                      >
-                        {remoteStatus.running
-                          ? t("settingsBackups.stopServerBtn")
-                          : t("settingsBackups.startServerBtn")}
-                      </Button>
-                    </div>
-                  </div>
-                  {remoteStatus.running && remoteStatus.url && (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {/* Operator Control QR */}
-                        <div className="rounded-xl border border-primary/30 bg-background/80 p-3 flex items-center gap-3">
-                          <img
-                            src={buildQrSvgDataUrl(remoteStatus.url)}
-                            alt={t("settingsBackups.qrOperatorAlt")}
-                            className="h-28 w-28 rounded-lg border border-border bg-white p-1 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="text-[11px] font-bold text-primary">
-                              {t("settingsBackups.qrOperatorTitle")}{" "}
-                              {remoteStatus.pinEnabled ? t("settingsBackups.pinActiveSuffix") : ""}
-                            </div>
-                            <div className="font-mono text-[10.5px] text-foreground truncate">
-                              {remoteStatus.url}
-                            </div>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-6 px-2 text-[10.5px]"
-                              onClick={async () => {
-                                try {
-                                  await navigator.clipboard.writeText(remoteStatus.url!);
-                                  notifySuccess(
-                                    t("settingsBackups.linkCopiedTitle"),
-                                    remoteStatus.url!
-                                  );
-                                } catch {
-                                  // ignore
-                                }
-                              }}
-                            >
-                              {t("settingsBackups.copyUrlBtn")}
-                            </Button>
-                          </div>
-                        </div>
-
-                        {/* Musicians Read-Only Stage QR */}
-                        {remoteStatus.stageUrl && (
-                          <div className="rounded-xl border border-amber-500/30 bg-background/80 p-3 flex items-center gap-3">
-                            <img
-                              src={buildQrSvgDataUrl(remoteStatus.stageUrl)}
-                              alt={t("settingsBackups.qrStageAlt")}
-                              className="h-28 w-28 rounded-lg border border-border bg-white p-1 shrink-0"
-                            />
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="text-[11px] font-bold text-amber-500">
-                                {t("settingsBackups.qrStageTitle")}
-                              </div>
-                              <div className="font-mono text-[10.5px] text-foreground truncate">
-                                {remoteStatus.stageUrl}
-                              </div>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-6 px-2 text-[10.5px]"
-                                onClick={async () => {
-                                  try {
-                                    await navigator.clipboard.writeText(remoteStatus.stageUrl!);
-                                    notifySuccess(
-                                      t("settingsBackups.stageLinkCopiedTitle"),
-                                      remoteStatus.stageUrl!
-                                    );
-                                  } catch {
-                                    // ignore
-                                  }
-                                }}
-                              >
-                                {t("settingsBackups.copyUrlBtn")}
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-[10.5px] text-muted-foreground">
-                        {t("settingsBackups.httpNotePrefix")}{" "}
-                        <code className="font-mono">http://</code>{" "}
-                        {t("settingsBackups.httpNoteMid")}{" "}
-                        <code className="font-mono">https://</code>
-                        {t("settingsBackups.httpNoteSuffix")}
-                      </p>
-                    </div>
-                  )}
-                </section>
-
-                {/* 3. Diagnostics & System Logs */}
+                {/* 2. Diagnostics & System Logs */}
                 <section className="rounded-xl border border-border/70 bg-muted/20 p-4 space-y-3">
                   <div>
                     <h3 className="text-xs font-semibold flex items-center gap-2">
@@ -3763,7 +3614,7 @@ export const SettingsWorkspace: React.FC = () => {
             className="space-y-3.5"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (isPasswordWeak(newPassword)) {
+              if (isPasswordPolicyBlocked(newPassword, requireStrongPassword)) {
                 showErrorDialog(
                   t("settingsChurch.weakPwTitle"),
                   t("settingsChurch.weakPwDesc")
@@ -3859,7 +3710,10 @@ export const SettingsWorkspace: React.FC = () => {
                   required
                 />
               </div>
-              <PasswordStrengthMeter password={newPassword} />
+              <PasswordStrengthMeter
+                password={newPassword}
+                requireStrong={requireStrongPassword}
+              />
               <div className="space-y-1.5">
                 <Label htmlFor="new-user-pw-confirm">{t("settingsUsers.confirmPasswordLabel")}</Label>
                 <Input
@@ -3887,7 +3741,7 @@ export const SettingsWorkspace: React.FC = () => {
                 disabled={
                   !newUsername.trim() ||
                   !newDisplay.trim() ||
-                  isPasswordWeak(newPassword) ||
+                  isPasswordPolicyBlocked(newPassword, requireStrongPassword) ||
                   newPassword !== newPasswordConfirm
                 }
               >
@@ -3926,7 +3780,7 @@ export const SettingsWorkspace: React.FC = () => {
                     }
                     const trimmed = editUserPassword.trim();
                     const hasNew = trimmed.length > 0;
-                    if (hasNew && isPasswordWeak(trimmed)) {
+                    if (hasNew && isPasswordPolicyBlocked(trimmed, requireStrongPassword)) {
                       showErrorDialog(
                         t("settingsChurch.weakPwTitle"),
                         t("settingsChurch.weakPwDesc")
@@ -3999,7 +3853,10 @@ export const SettingsWorkspace: React.FC = () => {
                       }
                     />
                   </div>
-                  <PasswordStrengthMeter password={editUserPassword} />
+                  <PasswordStrengthMeter
+                    password={editUserPassword}
+                    requireStrong={requireStrongPassword}
+                  />
                   {editUserPassword.length > 0 && (
                     <div className="space-y-1.5">
                       <Label htmlFor="edit-church-confirm-pw">{t("settingsUsers.confirmPasswordLabel")}</Label>
@@ -4031,7 +3888,7 @@ export const SettingsWorkspace: React.FC = () => {
                       disabled={
                         !editUserCurrentPassword ||
                         (editUserPassword.length > 0 &&
-                          (isPasswordWeak(editUserPassword) ||
+                          (isPasswordPolicyBlocked(editUserPassword, requireStrongPassword) ||
                             editUserPassword !== editUserPasswordConfirm))
                       }
                     >
@@ -4046,7 +3903,10 @@ export const SettingsWorkspace: React.FC = () => {
                 className="space-y-3.5"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (editUserPassword && isPasswordWeak(editUserPassword)) {
+                  if (
+                    editUserPassword &&
+                    isPasswordPolicyBlocked(editUserPassword, requireStrongPassword)
+                  ) {
                     showErrorDialog(
                       t("settingsChurch.weakPwTitle"),
                       t("settingsChurch.weakPwDesc")
@@ -4161,7 +4021,10 @@ export const SettingsWorkspace: React.FC = () => {
                       onChange={(e) => setEditUserPassword(e.target.value)}
                     />
                   </div>
-                  <PasswordStrengthMeter password={editUserPassword} />
+                  <PasswordStrengthMeter
+                    password={editUserPassword}
+                    requireStrong={requireStrongPassword}
+                  />
                   {editUserPassword.length > 0 && (
                     <div className="space-y-1.5">
                       <Label htmlFor="edit-user-confirm-pw">{t("settingsUsers.confirmNewPwLabel")}</Label>
@@ -4191,7 +4054,7 @@ export const SettingsWorkspace: React.FC = () => {
                       !editUserDisplay.trim() ||
                       (editUserPassword.length > 0 &&
                         (!editUserCurrentPassword ||
-                          isPasswordWeak(editUserPassword) ||
+                          isPasswordPolicyBlocked(editUserPassword, requireStrongPassword) ||
                           editUserPassword !== editUserPasswordConfirm))
                     }
                   >

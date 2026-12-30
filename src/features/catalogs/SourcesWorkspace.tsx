@@ -722,29 +722,29 @@ export const SourcesWorkspace: React.FC = () => {
 
               <div className="space-y-1.5">
                 <Label className="block">{t("sources.sourceKindLabel")}</Label>
-                <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-0.5 border border-border/60 h-8">
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-background/90 dark:bg-black/35 p-1 border border-input h-9">
                   <button
                     type="button"
                     onClick={() => setKind("fisica")}
-                    className={`flex items-center justify-center gap-1.5 h-full rounded-md text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-full rounded-md text-xs font-semibold transition-all ${
                       kind === "fisica"
                         ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
                     }`}
                   >
-                    <BookOpen className="h-3.5 w-3.5" />
+                    <BookOpen className="h-3.5 w-3.5 shrink-0" />
                     {t("sources.kindPhysical")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setKind("virtual")}
-                    className={`flex items-center justify-center gap-1.5 h-full rounded-md text-xs font-semibold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-full rounded-md text-xs font-semibold transition-all ${
                       kind === "virtual"
                         ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
+                        : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
                     }`}
                   >
-                    <Globe className="h-3.5 w-3.5" />
+                    <Globe className="h-3.5 w-3.5 shrink-0" />
                     {t("sources.kindVirtual")}
                   </button>
                 </div>
@@ -763,10 +763,10 @@ export const SourcesWorkspace: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
-              <div>
-                <div className="text-xs font-medium">{t("sources.activeToggleTitle")}</div>
-                <div className="text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold">{t("sources.activeToggleTitle")}</div>
+                <div className="text-[11px] text-muted-foreground mt-0.5">
                   {t("sources.activeToggleDesc")}
                 </div>
               </div>
@@ -812,7 +812,7 @@ export const SourcesWorkspace: React.FC = () => {
                         )}
                         <div
                           data-source-field-row="true"
-                          className={`rounded-lg border bg-card p-3 space-y-2.5 transition-all ${
+                          className={`rounded-xl border bg-muted/20 p-3 space-y-2.5 transition-all ${
                             draggingFieldIdx === index
                               ? "border-primary/60 opacity-55 scale-[0.99] shadow-md"
                               : "border-border/70"
@@ -906,7 +906,7 @@ export const SourcesWorkspace: React.FC = () => {
                             </Button>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-5 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-5 pt-2 border-t border-border/50">
                             <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
                               <Switch
                                 checked={field.searchable}
@@ -944,7 +944,7 @@ export const SourcesWorkspace: React.FC = () => {
               )}
             </div>
 
-            <DialogFooter className="pt-2">
+            <DialogFooter className="pt-3 mt-1 border-t border-border/60">
               <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
                 {t("common.cancel")}
               </Button>

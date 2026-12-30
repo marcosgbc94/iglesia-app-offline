@@ -6,6 +6,7 @@ import {
   BookOpen,
   Calendar,
   Check,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -38,6 +39,7 @@ import { toIntlLocale, useT } from "@/i18n";
 import { transposeChord } from "@/lib/chordpro";
 import { formatSongTitle } from "@/lib/utils";
 import { projectSetlistSequenceItem } from "@/lib/setlistPlayback";
+import { useHeaderActionsCollapse } from "@/lib/useHeaderActionsCollapse";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore, type QuickQueueItem } from "@/stores/useProjectionStore";
 import { useShortcutsStore } from "@/stores/useShortcutsStore";
@@ -45,6 +47,7 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { InputGroupAddon } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
@@ -156,6 +159,19 @@ export const SetlistsWorkspace: React.FC = () => {
 
   // Setlists state
   const [setlists, setSetlists] = useState<Setlist[]>([]);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [checkedUuids, setCheckedUuids] = useState<Set<string>>(() => new Set());
+  const setlistsHeaderRef = useRef<HTMLDivElement | null>(null);
+  const setlistsHeaderLeftRef = useRef<HTMLDivElement | null>(null);
+  const setlistsHeaderCollapsed = useHeaderActionsCollapse(
+    setlistsHeaderRef,
+    setlistsHeaderLeftRef,
+    {
+      buttonCount: canEdit ? 2 : 0,
+      buttonGap: 4,
+      deps: [setlists.length, canEdit, locale],
+    }
+  );
   const [listQuery, setListQuery] = useState("");
   const [listFilterMonth, setListFilterMonth] = useState<string>("all");
   const [listFilterYear, setListFilterYear] = useState<string>("all");
@@ -700,6 +716,12 @@ export const SetlistsWorkspace: React.FC = () => {
     if (!ok) return;
     try {
       await api.deleteSetlist(list.uuid);
+      setCheckedUuids((prev) => {
+        if (!prev.has(list.uuid)) return prev;
+        const next = new Set(prev);
+        next.delete(list.uuid);
+        return next;
+      });
       notifySuccess(
         t("setlistsExtra.deletedTitle"),
         t("setlistsExtra.deletedDesc", { name: list.name })
@@ -1149,26 +1171,90 @@ export const SetlistsWorkspace: React.FC = () => {
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
         {/* LEFT CARD: Saved Setlists + Temporary Quick Queue */}
         <Card className="h-full min-h-0 flex flex-col overflow-hidden">
-          <CardHeader className="h-[56px] py-0">
-            <div className="flex items-center gap-2 min-w-0">
+          <CardHeader ref={setlistsHeaderRef} className="h-[56px] py-0">
+            <div ref={setlistsHeaderLeftRef} className="flex items-center gap-2 min-w-0">
               <ListMusic className="h-4 w-4 text-primary shrink-0" />
               <CardTitle className="truncate">{t("setlists.title")}</CardTitle>
               <span className="inline-flex items-center justify-center rounded-full bg-background/80 border border-border/70 px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground tabular-nums shrink-0">
                 {filteredSetlists.length}
               </span>
             </div>
-            {canEdit && (
-              <RoundIconButton
-                size="sm"
-                active
-                tone="primary"
-                title={t("setlists.newSetlist")}
-                aria-label={t("setlists.newSetlist")}
-                onClick={openCreateModal}
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </RoundIconButton>
-            )}
+            {canEdit &&
+              (setlistsHeaderCollapsed ? (
+                <div className="flex items-center shrink-0">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <RoundIconButton
+                        size="sm"
+                        active={selectionMode}
+                        tone="primary"
+                        title={t("alertsExtra.moreOptions")}
+                        aria-label={t("alertsExtra.moreOptions")}
+                      >
+                        <MoreVertical className="h-3.5 w-3.5" />
+                      </RoundIconButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuItem onSelect={openCreateModal}>
+                        <Plus className="h-4 w-4 text-primary" />
+                        <span>{t("setlists.newSetlist")}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setSelectionMode((prev) => {
+                            if (prev) setCheckedUuids(new Set());
+                            return !prev;
+                          });
+                        }}
+                      >
+                        <CheckSquare className="h-4 w-4 text-muted-foreground" />
+                        <span>
+                          {selectionMode
+                            ? t("setlistsExtra.exitSelection")
+                            : t("setlistsExtra.selectSetlists")}
+                        </span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 shrink-0">
+                  <RoundIconButton
+                    size="sm"
+                    active={selectionMode}
+                    tone="primary"
+                    onClick={() => {
+                      setSelectionMode((prev) => {
+                        if (prev) setCheckedUuids(new Set());
+                        return !prev;
+                      });
+                    }}
+                    title={
+                      selectionMode
+                        ? t("setlistsExtra.exitSelection")
+                        : t("setlistsExtra.selectSetlists")
+                    }
+                    aria-label={
+                      selectionMode
+                        ? t("setlistsExtra.exitSelection")
+                        : t("setlistsExtra.selectSetlists")
+                    }
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                  <RoundIconButton
+                    size="sm"
+                    active
+                    tone="primary"
+                    title={t("setlists.newSetlist")}
+                    aria-label={t("setlists.newSetlist")}
+                    onClick={openCreateModal}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                </div>
+              ))}
           </CardHeader>
 
           <div className="px-3.5 pt-2.5 pb-2 space-y-2 shrink-0">
@@ -1407,6 +1493,7 @@ export const SetlistsWorkspace: React.FC = () => {
             ) : (
               paginatedSetlists.map((list) => {
                 const isSelected = selected?.uuid === list.uuid;
+                const isChecked = checkedUuids.has(list.uuid);
                 const songsCount = list.items.filter((i) => i.itemType === "song").length;
                 const bibleCount = list.items.filter((i) => i.itemType === "bible").length;
                 const alertCount = list.items.filter((i) => i.itemType === "alert").length;
@@ -1491,6 +1578,25 @@ export const SetlistsWorkspace: React.FC = () => {
                         : "border-transparent hover:bg-accent/50"
                     }`}
                   >
+                    {selectionMode && canEdit && (
+                      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={isChecked}
+                          aria-label={t("setlistsExtra.selectSetlistAria", { name: list.name })}
+                          onCheckedChange={(checked) => {
+                            setCheckedUuids((prev) => {
+                              const next = new Set(prev);
+                              if (checked === true) {
+                                next.add(list.uuid);
+                              } else {
+                                next.delete(list.uuid);
+                              }
+                              return next;
+                            });
+                          }}
+                        />
+                      </div>
+                    )}
                     <div
                       className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 ${
                         isSelected
@@ -1564,6 +1670,80 @@ export const SetlistsWorkspace: React.FC = () => {
               })
             )}
           </div>
+
+          {/* Contextual Bulk Action Bar when setlists are checked */}
+          {canEdit && checkedUuids.size > 0 && (
+            <div className="px-3 py-2 border-t border-primary/20 bg-primary/10 flex items-center justify-between gap-2 text-xs shrink-0">
+              <span className="font-semibold text-primary tabular-nums truncate min-w-0">
+                {checkedUuids.size === 1
+                  ? t("setlistsExtra.bulkSelectedOne")
+                  : t("setlistsExtra.bulkSelectedMany", { count: checkedUuids.size })}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <RoundIconButton
+                  size="sm"
+                  active
+                  tone="destructive"
+                  title={t("common.delete")}
+                  aria-label={t("common.delete")}
+                  onClick={async () => {
+                    const count = checkedUuids.size;
+                    const ok = await confirmAction({
+                      title:
+                        count === 1
+                          ? t("setlistsExtra.bulkDeleteTitleOne")
+                          : t("setlistsExtra.bulkDeleteTitleMany", { count }),
+                      description: t("setlistsExtra.bulkDeleteDesc"),
+                      confirmLabel: t("common.delete"),
+                      variant: "destructive",
+                    });
+                    if (!ok) return;
+                    const uuidsToDelete = Array.from(checkedUuids);
+                    const deletedUuids: string[] = [];
+                    try {
+                      for (const uuid of uuidsToDelete) {
+                        await api.deleteSetlist(uuid);
+                        deletedUuids.push(uuid);
+                      }
+                      const deletedSet = new Set(deletedUuids);
+                      setCheckedUuids(new Set());
+                      notifySuccess(
+                        t("setlistsExtra.bulkDeleteSuccessTitle"),
+                        t("setlistsExtra.bulkDeleteSuccessDesc", { count: deletedUuids.length })
+                      );
+                      await loadAll(
+                        selected && deletedSet.has(selected.uuid) ? null : selected?.uuid
+                      );
+                    } catch (err) {
+                      if (deletedUuids.length > 0) {
+                        const deletedSet = new Set(deletedUuids);
+                        setCheckedUuids((prev) => {
+                          const next = new Set(prev);
+                          for (const u of deletedUuids) next.delete(u);
+                          return next;
+                        });
+                        await loadAll(
+                          selected && deletedSet.has(selected.uuid) ? null : selected?.uuid
+                        );
+                      }
+                      showErrorDialog(t("setlistsExtra.bulkDeleteError"), String(err));
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </RoundIconButton>
+
+                <RoundIconButton
+                  size="sm"
+                  title={t("setlistsExtra.clearSelection")}
+                  aria-label={t("setlistsExtra.clearSelection")}
+                  onClick={() => setCheckedUuids(new Set())}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              </div>
+            </div>
+          )}
 
           <TablePagination
             totalItems={filteredSetlists.length}

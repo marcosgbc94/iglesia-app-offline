@@ -45,6 +45,7 @@ import {
   ShieldCheck,
   SkipBack,
   SkipForward,
+  Smartphone,
   Sparkles,
   Speaker,
   Square,
@@ -88,6 +89,7 @@ import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 import { HymnalWorkspace } from "@/features/songs/HymnalWorkspace";
 import { BibleWorkspace } from "@/features/bible/BibleWorkspace";
 import { AlertsWorkspace } from "@/features/alerts/AlertsWorkspace";
+import { RemoteControlPopoverContent } from "@/components/live/RemoteControlPopover";
 
 const SetlistsWorkspace = lazy(() =>
   import("@/features/setlists/SetlistsWorkspace").then((m) => ({ default: m.SetlistsWorkspace }))
@@ -137,7 +139,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
+import {
+  PasswordStrengthMeter,
+  isPasswordPolicyBlocked,
+  useStrongPasswordRequired,
+} from "@/components/ui/password-strength";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover } from "@/components/ui/popover";
 import { GlobalContextMenuHost } from "@/components/ui/context-menu";
@@ -260,6 +266,16 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   } = useProjectionStore();
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
   const isOnline = useOnlineStatus();
+  const requireStrongPassword = useStrongPasswordRequired();
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const [remoteRunning, setRemoteRunning] = useState(false);
+
+  useEffect(() => {
+    void api
+      .getRemoteServerStatus()
+      .then((s) => setRemoteRunning(s.running))
+      .catch(() => {});
+  }, []);
 
   const refreshAudioOutput = () => {
     void api
@@ -1099,7 +1115,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (accountPassword && isPasswordWeak(accountPassword)) {
+    if (accountPassword && isPasswordPolicyBlocked(accountPassword, requireStrongPassword)) {
       showErrorDialog(
         t("shell.weakPasswordTitle"),
         t("shell.weakPasswordDesc")
@@ -1308,12 +1324,60 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                 </div>
               </TooltipContent>
             </Tooltip>
+
+            <div className="h-4 w-px bg-border/80 mx-0.5 shrink-0" />
+
+            <Popover
+              open={remoteOpen}
+              onOpenChange={setRemoteOpen}
+              align="start"
+              sideOffset={10}
+              className="w-[348px]"
+              trigger={
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t("header.remoteControl")}
+                      aria-pressed={remoteRunning || remoteOpen}
+                      onClick={() => setRemoteOpen((prev) => !prev)}
+                      className={`relative h-8 w-8 rounded-full border flex items-center justify-center transition-all shadow-sm shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                        remoteRunning
+                          ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
+                          : remoteOpen
+                            ? "border-primary/50 bg-primary/15 text-primary"
+                            : "border-border/75 bg-muted/60 dark:bg-white/[0.06] hover:bg-background/95 hover:border-border text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Smartphone className="h-3.5 w-3.5" />
+                      {remoteRunning && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.9)] animate-pulse"
+                        />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" align="start">
+                    {remoteRunning
+                      ? t("header.remoteControlActive")
+                      : t("header.remoteControl")}
+                  </TooltipContent>
+                </Tooltip>
+              }
+            >
+              <RemoteControlPopoverContent
+                onClose={() => setRemoteOpen(false)}
+                onStatusChange={(running) => setRemoteRunning(running)}
+              />
+            </Popover>
           </div>
         </div>
 
         {/* Center: Primary Live Module Tabs (Hymnal, Bible, Alerts) */}
         <div className="flex items-center justify-center min-w-0">
           <nav
+            data-tour="top-nav"
             aria-label={t("shell.mainModulesAria")}
             className="inline-flex items-center gap-0.5 rounded-full border border-border/75 bg-muted/60 dark:bg-white/[0.06] p-0.5 shadow-sm"
           >
@@ -3098,7 +3162,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                           onChange={(e) => setAccountPassword(e.target.value)}
                         />
                       </div>
-                      <PasswordStrengthMeter password={accountPassword} />
+                      <PasswordStrengthMeter
+                        password={accountPassword}
+                        requireStrong={requireStrongPassword}
+                      />
                       <div className="space-y-1.5">
                         <Label htmlFor="account-confirm-pw">
                           {t("shell.confirmNewPasswordLabel")} {accountPassword.length > 0 ? "*" : ""}
@@ -3130,7 +3197,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         !accountDisplayName.trim() ||
                         (accountPassword.length > 0 &&
                           (!accountCurrentPassword ||
-                            isPasswordWeak(accountPassword) ||
+                            isPasswordPolicyBlocked(accountPassword, requireStrongPassword) ||
                             accountPassword !== accountPasswordConfirm)) ||
                         (accountPassword.length === 0 && accountPasswordConfirm.length > 0)
                       }

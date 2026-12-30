@@ -155,7 +155,7 @@ pub fn create_user_internal(
     }
     validate_max_len("El nombre de usuario", &clean_username, MAX_USERNAME_CHARS)?;
     validate_max_len("El nombre visible", clean_display, MAX_DISPLAY_NAME_CHARS)?;
-    validate_password_strength(password)?;
+    validate_password_strength(conn, password)?;
 
     let uuid = Uuid::new_v4().to_string();
     let hash = hash_secret(password)?;
@@ -222,7 +222,7 @@ pub fn set_church_account_password(
 
     let hash_opt = match new_password.map(str::trim).filter(|s| !s.is_empty()) {
         Some(pw) => {
-            validate_password_strength(pw)?;
+            validate_password_strength(conn, pw)?;
             Some(hash_secret(pw)?)
         }
         None => None,
@@ -249,7 +249,7 @@ pub fn reset_admin_password_with_recovery_code(
     recovery_code: &str,
     new_password: &str,
 ) -> AppResult<User> {
-    validate_password_strength(new_password)?;
+    validate_password_strength(conn, new_password)?;
     let stored_recovery_hash: String = conn
         .query_row(
             "SELECT hash_codigo_recuperacion FROM configuracion_iglesia LIMIT 1",
@@ -362,7 +362,7 @@ pub fn update_own_account(
     validate_max_len("El nombre visible", clean_display, MAX_DISPLAY_NAME_CHARS)?;
     let now = Utc::now().to_rfc3339();
     if let Some(pw) = new_password.map(str::trim).filter(|s| !s.is_empty()) {
-        validate_password_strength(pw)?;
+        validate_password_strength(conn, pw)?;
         verify_user_current_password(conn, &actor.uuid, current_password)?;
         let hash = hash_secret(pw)?;
         conn.execute(
@@ -423,7 +423,7 @@ pub fn update_local_user(
 
     let now = Utc::now().to_rfc3339();
     if let Some(pw) = new_password.map(str::trim).filter(|s| !s.is_empty()) {
-        validate_password_strength(pw)?;
+        validate_password_strength(conn, pw)?;
         verify_user_current_password(conn, target_uuid, current_password)?;
         let hash = hash_secret(pw)?;
         conn.execute(

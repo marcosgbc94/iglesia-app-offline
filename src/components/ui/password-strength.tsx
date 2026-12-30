@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { api } from "@/lib/tauriApi";
 import { tCurrent, useT } from "@/i18n";
 
 export interface PasswordStrengthResult {
@@ -13,14 +14,12 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
     return { score: 0, label: "", barClass: "bg-muted", textClass: "text-muted-foreground" };
   }
 
-  let points = 0;
-  if (password.length >= 6) points += 1;
-  if (password.length >= 10) points += 1;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) points += 1;
-  if (/\d/.test(password)) points += 1;
-  if (/[^A-Za-z0-9]/.test(password)) points += 1;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasDigit = /\d/.test(password);
+  const hasSymbol = /[^A-Za-z0-9]/.test(password);
 
-  if (password.length < 4 || points <= 1) {
+  if (password.length < 8 || !hasUpper || !hasLower || !hasDigit) {
     return {
       score: 1,
       label: tCurrent("ui.passwordWeak"),
@@ -28,15 +27,15 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
       textClass: "text-destructive",
     };
   }
-  if (points === 2) {
+  if (password.length >= 10 && hasSymbol) {
     return {
-      score: 2,
-      label: tCurrent("ui.passwordMedium"),
-      barClass: "bg-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      score: 4,
+      label: tCurrent("ui.passwordVeryStrong"),
+      barClass: "bg-emerald-600",
+      textClass: "text-emerald-600 dark:text-emerald-400",
     };
   }
-  if (points === 3) {
+  if (password.length >= 10 || hasSymbol) {
     return {
       score: 3,
       label: tCurrent("ui.passwordStrong"),
@@ -45,10 +44,10 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
     };
   }
   return {
-    score: 4,
-    label: tCurrent("ui.passwordVeryStrong"),
-    barClass: "bg-emerald-600",
-    textClass: "text-emerald-600 dark:text-emerald-400",
+    score: 2,
+    label: tCurrent("ui.passwordMedium"),
+    barClass: "bg-amber-500",
+    textClass: "text-amber-600 dark:text-amber-400",
   };
 }
 
@@ -56,7 +55,39 @@ export function isPasswordWeak(password: string): boolean {
   return evaluatePasswordStrength(password).score <= 1;
 }
 
-export const PasswordStrengthMeter: React.FC<{ password: string }> = ({ password }) => {
+export function isPasswordPolicyBlocked(password: string, requireStrong = true): boolean {
+  if (!password) return true;
+  if (!requireStrong) return password.length < 4;
+  return isPasswordWeak(password);
+}
+
+export function useStrongPasswordRequired(): boolean {
+  const [requireStrong, setRequireStrong] = useState(true);
+
+  useEffect(() => {
+    const load = () => {
+      void api
+        .listSystemParameters()
+        .then((params) => {
+          const p = params.find((item) => item.key === "exigir_clave_fuerte");
+          if (p) {
+            setRequireStrong(p.value.trim().toLowerCase() === "true");
+          }
+        })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener("himnario:system-params-updated", load);
+    return () => window.removeEventListener("himnario:system-params-updated", load);
+  }, []);
+
+  return requireStrong;
+}
+
+export const PasswordStrengthMeter: React.FC<{
+  password: string;
+  requireStrong?: boolean;
+}> = ({ password, requireStrong = true }) => {
   const { t } = useT();
   if (!password) return null;
   const result = evaluatePasswordStrength(password);
@@ -77,7 +108,7 @@ export const PasswordStrengthMeter: React.FC<{ password: string }> = ({ password
         <span className="text-muted-foreground">{t("ui.passwordStrengthLabel")}</span>
         <span className={`font-semibold ${result.textClass}`}>{result.label}</span>
       </div>
-      {result.score <= 1 && (
+      {requireStrong && result.score <= 1 && (
         <p className="text-[11px] text-destructive">
           {t("ui.passwordWeakHint")}
         </p>

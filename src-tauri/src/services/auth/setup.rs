@@ -136,7 +136,7 @@ pub fn run_initial_setup(
         input.admin_display_name.trim(),
         MAX_DISPLAY_NAME_CHARS,
     )?;
-    validate_password_strength(&input.admin_password)?;
+    validate_password_strength(conn, &input.admin_password)?;
 
     let now = Utc::now().to_rfc3339();
     let church_uuid = Uuid::new_v4().to_string();

@@ -42,36 +42,45 @@ pub fn validate_max_len(field_label: &str, value: &str, max_chars: usize) -> App
     Ok(())
 }
 
-/// Enforces minimum and maximum password strength/length across all screens and endpoints.
-pub fn validate_password_strength(password: &str) -> AppResult<()> {
+pub fn is_strong_password_required(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT valor FROM parametros_sistema WHERE clave = 'exigir_clave_fuerte'",
+        [],
+        |row| row.get::<_, String>(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .map(|v| v.trim().eq_ignore_ascii_case("true"))
+    .unwrap_or(true)
+}
+
+/// Enforces minimum and maximum password strength/length across all screens and endpoints,
+/// respecting the `exigir_clave_fuerte` system parameter.
+pub fn validate_password_strength(conn: &Connection, password: &str) -> AppResult<()> {
     let char_len = password.chars().count();
     if char_len > MAX_PASSWORD_CHARS {
         return Err(AppError::Validation(format!(
             "La contraseña supera el máximo permitido de {MAX_PASSWORD_CHARS} caracteres."
         )));
     }
-    let mut points = 0u8;
-    if char_len >= 6 {
-        points += 1;
-    }
-    if char_len >= 10 {
-        points += 1;
-    }
-    let has_upper = password.chars().any(|c| c.is_ascii_uppercase());
-    let has_lower = password.chars().any(|c| c.is_ascii_lowercase());
-    if has_upper && has_lower {
-        points += 1;
-    }
-    if password.chars().any(|c| c.is_ascii_digit()) {
-        points += 1;
-    }
-    if password.chars().any(|c| !c.is_ascii_alphanumeric()) {
-        points += 1;
+
+    if !is_strong_password_required(conn) {
+        if char_len < 4 {
+            return Err(AppError::Validation(
+                "La contraseña debe tener al menos 4 caracteres.".to_string(),
+            ));
+        }
+        return Ok(());
     }
 
-    if char_len < 4 || points <= 1 {
+    let has_upper = password.chars().any(|c| c.is_ascii_uppercase());
+    let has_lower = password.chars().any(|c| c.is_ascii_lowercase());
+    let has_digit = password.chars().any(|c| c.is_ascii_digit());
+
+    if char_len < 8 || !has_upper || !has_lower || !has_digit {
         return Err(AppError::Validation(
-            "La contraseña es demasiado débil. Combina al menos 6 caracteres con mayúsculas, números o símbolos."
+            "La contraseña es demasiado débil. Debe tener al menos 8 caracteres, incluyendo mayúscula, minúscula y número."
                 .to_string(),
         ));
     }

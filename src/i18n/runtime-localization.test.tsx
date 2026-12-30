@@ -578,7 +578,7 @@ describe("Runtime localization, multi-window sync, and dynamic locale switching"
       ];
 
       for (const tab of enTabs) {
-        fireEvent.click(screen.getByRole("button", { name: tab.button }));
+        fireEvent.click(screen.getByRole("tab", { name: tab.button }));
         expect(screen.getByText(tab.heading)).toBeInTheDocument();
         expect(screen.queryByText(tab.leakCheck)).not.toBeInTheDocument();
         assertNoBrokenTranslationTokens(document.body);
@@ -591,7 +591,7 @@ describe("Runtime localization, multi-window sync, and dynamic locale switching"
       expect(screen.getByText("Proyecto sin fines de lucro")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Entendido" })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Agradecimientos" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Agradecimientos" }));
       expect(screen.getByText("Agradecimientos", { selector: "h3" })).toBeInTheDocument();
       assertNoBrokenTranslationTokens(document.body);
     });

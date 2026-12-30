@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, BookOpenText, Copy, ExternalLink, EyeOff, Heading, Layers, LocateFixed, MoreVertical, Palette, Play, Plus, Search, Send, Star, Trash2, X } from "lucide-react";
+import { BookOpen, BookOpenText, CheckSquare, Copy, ExternalLink, EyeOff, Heading, Layers, LocateFixed, MoreVertical, Palette, Play, Plus, Search, Send, Star, Trash2, X } from "lucide-react";
 import { api } from "@/lib/tauriApi";
 import { openExternalProjectorIfClosed } from "@/lib/setlistPlayback";
 import { scrollSlideIntoViewWithLookahead } from "@/lib/scrollFade";
+import { useHeaderActionsCollapse } from "@/lib/useHeaderActionsCollapse";
 import { useT } from "@/i18n";
 import { applySlideLineFormatting, buildBibleVerseSlides } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
@@ -19,6 +20,7 @@ import type { VisorTarget } from "@/lib/visorStyles";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Badge, Input } from "@/components/ui/primitives";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PageContainer } from "@/components/ui/page-container";
 import {
   Sheet,
@@ -760,6 +762,12 @@ export const BibleWorkspace: React.FC = () => {
       useProjectionStore.getState().clearScreen();
     }
     closeBibleReading(reading.id);
+    setCheckedReadingIds((prev) => {
+      if (!prev.has(reading.id)) return prev;
+      const next = new Set(prev);
+      next.delete(reading.id);
+      return next;
+    });
     if (activeReading?.id === reading.id) {
       setActiveBibleReadingId(null);
       setSearchResults([]);
@@ -806,6 +814,16 @@ export const BibleWorkspace: React.FC = () => {
     window.addEventListener("himnario:close-active-item", onCloseActiveItem);
     return () => window.removeEventListener("himnario:close-active-item", onCloseActiveItem);
   }, [activeReading, isThisChapterLive]);
+
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [checkedReadingIds, setCheckedReadingIds] = useState<Set<string>>(() => new Set());
+  const bibleHeaderRef = useRef<HTMLDivElement | null>(null);
+  const bibleHeaderLeftRef = useRef<HTMLDivElement | null>(null);
+  const bibleHeaderCollapsed = useHeaderActionsCollapse(bibleHeaderRef, bibleHeaderLeftRef, {
+    buttonCount: 4,
+    buttonGap: 6,
+    deps: [bibleReadings.length, maxOpenReadings, activeTab],
+  });
 
   const readingReady = isReadingComplete(activeReading);
   const showRightWorkspace = readingReady;
@@ -934,53 +952,129 @@ export const BibleWorkspace: React.FC = () => {
       <div className="flex-1 min-h-0 grid grid-cols-[clamp(360px,24vw,460px)_minmax(0,1fr)] gap-5 overflow-hidden">
         {/* LEFT ISLAND: Search + Bible/Book/Chapter Selectors + Open Readings List */}
         <Card className="h-full flex flex-col">
-          <CardHeader className="h-[56px] py-0">
-            <div className="flex items-center gap-2 min-w-0">
+          <CardHeader ref={bibleHeaderRef} className="h-[56px] py-0">
+            <div ref={bibleHeaderLeftRef} className="flex items-center gap-2 min-w-0">
               <BookOpen className="h-4 w-4 text-primary shrink-0" />
               <CardTitle className="truncate">{t("bible.title")}</CardTitle>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums shrink-0">
                 {bibleReadings.length}/{maxOpenReadings}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <RoundIconButton
-                size="sm"
-                active={searchDrawerOpen}
-                tone="primary"
-                title={t("bibleExtra.searchVersesTooltip")}
-                aria-label={t("bibleExtra.searchVersesTooltip")}
-                onClick={() => setSearchDrawerOpen(true)}
-              >
-                <Search className="h-3.5 w-3.5" />
-              </RoundIconButton>
-              <RoundIconButton
-                size="sm"
-                active={favoritesDrawerOpen}
-                tone="primary"
-                title={t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
-                aria-label={t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
-                onClick={() => setFavoritesDrawerOpen(true)}
-              >
-                <Star className={`h-3.5 w-3.5 ${favoritesDrawerOpen ? "fill-current" : ""}`} />
-              </RoundIconButton>
-              <RoundIconButton
-                size="sm"
-                active
-                tone="primary"
-                disabled={!canAddMoreReadings}
-                title={
-                  emptyReading
-                    ? t("bibleExtra.completeEmptyReadingHint")
-                    : canAddMoreReadings
-                      ? t("bible.addReading")
-                      : t("bibleExtra.maxReadingsTooltip", { max: maxOpenReadings })
-                }
-                aria-label={t("bible.addReading")}
-                onClick={handleNewReading}
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </RoundIconButton>
-            </div>
+            {bibleHeaderCollapsed ? (
+              <div className="flex items-center shrink-0">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <RoundIconButton
+                      size="sm"
+                      active={selectionMode || searchDrawerOpen || favoritesDrawerOpen}
+                      tone="primary"
+                      title={t("alertsExtra.moreOptions")}
+                      aria-label={t("alertsExtra.moreOptions")}
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </RoundIconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuItem
+                      disabled={!canAddMoreReadings}
+                      onSelect={handleNewReading}
+                    >
+                      <Plus className="h-4 w-4 text-primary" />
+                      <span>{t("bible.addReading")}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setSelectionMode((prev) => {
+                          if (prev) setCheckedReadingIds(new Set());
+                          return !prev;
+                        });
+                      }}
+                    >
+                      <CheckSquare className="h-4 w-4 text-muted-foreground" />
+                      <span>
+                        {selectionMode
+                          ? t("bibleExtra.exitSelection")
+                          : t("bibleExtra.selectReadings")}
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setSearchDrawerOpen(true)}>
+                      <Search className="h-4 w-4 text-muted-foreground" />
+                      <span>{t("bibleExtra.searchVersesTooltip")}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setFavoritesDrawerOpen(true)}>
+                      <Star
+                        className={`h-4 w-4 ${
+                          favoritesDrawerOpen ? "fill-current text-primary" : "text-muted-foreground"
+                        }`}
+                      />
+                      <span>
+                        {t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
+                      </span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <RoundIconButton
+                  size="sm"
+                  active={selectionMode}
+                  tone="primary"
+                  onClick={() => {
+                    setSelectionMode((prev) => {
+                      if (prev) setCheckedReadingIds(new Set());
+                      return !prev;
+                    });
+                  }}
+                  title={
+                    selectionMode ? t("bibleExtra.exitSelection") : t("bibleExtra.selectReadings")
+                  }
+                  aria-label={
+                    selectionMode ? t("bibleExtra.exitSelection") : t("bibleExtra.selectReadings")
+                  }
+                >
+                  <CheckSquare className="h-3.5 w-3.5" />
+                </RoundIconButton>
+                <RoundIconButton
+                  size="sm"
+                  active={searchDrawerOpen}
+                  tone="primary"
+                  title={t("bibleExtra.searchVersesTooltip")}
+                  aria-label={t("bibleExtra.searchVersesTooltip")}
+                  onClick={() => setSearchDrawerOpen(true)}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                </RoundIconButton>
+                <RoundIconButton
+                  size="sm"
+                  active={favoritesDrawerOpen}
+                  tone="primary"
+                  title={t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
+                  aria-label={t("bibleExtra.favoritesCountTooltip", { count: favorites.length })}
+                  onClick={() => setFavoritesDrawerOpen(true)}
+                >
+                  <Star className={`h-3.5 w-3.5 ${favoritesDrawerOpen ? "fill-current" : ""}`} />
+                </RoundIconButton>
+                <RoundIconButton
+                  size="sm"
+                  active
+                  tone="primary"
+                  disabled={!canAddMoreReadings}
+                  title={
+                    emptyReading
+                      ? t("bibleExtra.completeEmptyReadingHint")
+                      : canAddMoreReadings
+                        ? t("bible.addReading")
+                        : t("bibleExtra.maxReadingsTooltip", { max: maxOpenReadings })
+                  }
+                  aria-label={t("bible.addReading")}
+                  onClick={handleNewReading}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              </div>
+            )}
           </CardHeader>
 
           {/* Bible / Book / Chapter Selectors (shadcn Select pill group) */}
@@ -1102,6 +1196,7 @@ export const BibleWorkspace: React.FC = () => {
               paginatedReadings.map((reading, index) => {
                 const absoluteIndex = (readingPage - 1) * readingPageSize + index;
                 const isActive = reading.id === activeBibleReadingId;
+                const isChecked = checkedReadingIds.has(reading.id);
                 const complete = isReadingComplete(reading);
                 const readingColor = reading.bibleCode
                   ? (bibleColorByCode.get(reading.bibleCode) ?? null)
@@ -1185,6 +1280,25 @@ export const BibleWorkspace: React.FC = () => {
                         : "border-transparent hover:bg-accent/50"
                     }`}
                   >
+                    {selectionMode && (
+                      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={isChecked}
+                          aria-label={t("bibleExtra.selectReadingAria", { title })}
+                          onCheckedChange={(checked) => {
+                            setCheckedReadingIds((prev) => {
+                              const next = new Set(prev);
+                              if (checked === true) {
+                                next.add(reading.id);
+                              } else {
+                                next.delete(reading.id);
+                              }
+                              return next;
+                            });
+                          }}
+                        />
+                      </div>
+                    )}
                     <div
                       className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 shadow-xs ${
                         readingColor
@@ -1232,6 +1346,70 @@ export const BibleWorkspace: React.FC = () => {
               })
             )}
           </div>
+
+          {/* Contextual Bulk Action Bar when readings are checked */}
+          {checkedReadingIds.size > 0 && (
+            <div className="px-3 py-2 border-t border-primary/20 bg-primary/10 flex items-center justify-between gap-2 text-xs shrink-0">
+              <span className="font-semibold text-primary tabular-nums truncate min-w-0">
+                {checkedReadingIds.size === 1
+                  ? t("bibleExtra.bulkSelectedOne")
+                  : t("bibleExtra.bulkSelectedMany", { count: checkedReadingIds.size })}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <RoundIconButton
+                  size="sm"
+                  active
+                  tone="destructive"
+                  title={t("bibleExtra.bulkCloseBtn")}
+                  aria-label={t("bibleExtra.bulkCloseBtn")}
+                  onClick={async () => {
+                    const selectedReadings = bibleReadings.filter((r) =>
+                      checkedReadingIds.has(r.id)
+                    );
+                    if (selectedReadings.length === 0) return;
+                    const count = selectedReadings.length;
+                    const anyLive = selectedReadings.some(
+                      (r) =>
+                        isReadingCurrentlyLive(r) ||
+                        (activeReading?.id === r.id && isThisChapterLive)
+                    );
+                    const ok = await confirmAction({
+                      title:
+                        count === 1
+                          ? t("bibleExtra.bulkCloseTitleOne")
+                          : t("bibleExtra.bulkCloseTitleMany", { count }),
+                      description: anyLive
+                        ? t("bibleExtra.bulkCloseDescLive")
+                        : t("bibleExtra.bulkCloseDesc"),
+                      confirmLabel: t("bibleExtra.bulkCloseBtn"),
+                      cancelLabel: t("bibleExtra.keepViewing"),
+                      variant: "destructive",
+                    });
+                    if (!ok) return;
+                    for (const r of selectedReadings) {
+                      closeReadingAndClearIfLive(r);
+                    }
+                    setCheckedReadingIds(new Set());
+                    notifySuccess(
+                      t("bibleExtra.bulkCloseSuccessTitle"),
+                      t("bibleExtra.bulkCloseSuccessDesc", { count })
+                    );
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </RoundIconButton>
+
+                <RoundIconButton
+                  size="sm"
+                  title={t("bibleExtra.clearSelection")}
+                  aria-label={t("bibleExtra.clearSelection")}
+                  onClick={() => setCheckedReadingIds(new Set())}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              </div>
+            </div>
+          )}
 
           <TablePagination
             totalItems={bibleReadings.length}

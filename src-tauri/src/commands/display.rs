@@ -103,14 +103,39 @@ pub async fn start_remote_server(
     port: Option<u16>,
     pin: Option<String>,
 ) -> AppResult<RemoteServerStatus> {
+    let pin_required: bool = state.with_session(|conn, _| {
+        let val: Option<String> = conn
+            .query_row(
+                "SELECT valor FROM parametros_sistema WHERE clave = 'control_remoto_pin_obligatorio'",
+                [],
+                |row| row.get(0),
+            )
+            .ok();
+        Ok(val
+            .map(|v| v.trim().eq_ignore_ascii_case("true"))
+            .unwrap_or(false))
+    })?;
+
+    let clean_pin = pin
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty());
+
+    if pin_required && clean_pin.is_none() {
+        return Err(AppError::Validation(
+            "El administrador requiere un PIN obligatorio para iniciar el Control Remoto LAN."
+                .to_string(),
+        ));
+    }
+
     state
         .remote_server
-        .start(app, port.unwrap_or(8765), pin)
+        .start(app, port.unwrap_or(8765), clean_pin)
         .map_err(AppError::Internal)
 }
 
 #[tauri::command]
 pub async fn stop_remote_server(state: State<'_, AppState>) -> AppResult<RemoteServerStatus> {
+    state.with_session(|_, _| Ok(()))?;
     Ok(state.remote_server.stop())
 }
 

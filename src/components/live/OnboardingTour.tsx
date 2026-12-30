@@ -71,6 +71,15 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       placement: "center",
     },
     {
+      id: "top-nav",
+      selector: '[data-tour="top-nav"]',
+      title: t("tour.topNavTitle"),
+      description: t("tour.topNavDesc"),
+      tip: t("tour.topNavTip"),
+      icon: <Compass className="h-4 w-4 text-primary" />,
+      placement: "bottom",
+    },
+    {
       id: "sidebar",
       selector: '[data-tour="sidebar"]',
       title: t("tour.sidebarTitle"),

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/primitives";
+import { SidePaneTabBar } from "@/components/ui/side-pane-tabs";
 
 type LegalTab = "about" | "terms" | "privacy" | "licenses" | "credits";
 
@@ -34,11 +35,11 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
   const [activeTab, setActiveTab] = useState<LegalTab>("about");
 
   const tabs: { id: LegalTab; label: string; icon: React.ReactNode }[] = [
-    { id: "about", label: t("legal.tabAbout"), icon: <Info className="h-3.5 w-3.5" /> },
-    { id: "terms", label: t("legal.tabTerms"), icon: <FileText className="h-3.5 w-3.5" /> },
-    { id: "privacy", label: t("legal.tabPrivacy"), icon: <Shield className="h-3.5 w-3.5" /> },
-    { id: "licenses", label: t("legal.tabLicenses"), icon: <Scale className="h-3.5 w-3.5" /> },
-    { id: "credits", label: t("legal.tabCredits"), icon: <Heart className="h-3.5 w-3.5" /> },
+    { id: "about", label: t("legal.tabAbout"), icon: <Info className="h-3.5 w-3.5 shrink-0" /> },
+    { id: "terms", label: t("legal.tabTerms"), icon: <FileText className="h-3.5 w-3.5 shrink-0" /> },
+    { id: "privacy", label: t("legal.tabPrivacy"), icon: <Shield className="h-3.5 w-3.5 shrink-0" /> },
+    { id: "licenses", label: t("legal.tabLicenses"), icon: <Scale className="h-3.5 w-3.5 shrink-0" /> },
+    { id: "credits", label: t("legal.tabCredits"), icon: <Heart className="h-3.5 w-3.5 shrink-0" /> },
   ];
 
   return (
@@ -67,27 +68,14 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
           </div>
         </DialogHeader>
 
-        {/* Segmented pill tabs */}
-        <div className="grid grid-cols-5 gap-1 rounded-xl bg-muted/70 p-1">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`h-8 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
-                  active
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tab.icon}
-                <span className="truncate">{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Underline tabs */}
+        <SidePaneTabBar
+          fullWidth
+          className="h-10 px-0 border-b border-border/60"
+          tabs={tabs}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+        />
 
         {/* Scrollable legal content */}
         <div

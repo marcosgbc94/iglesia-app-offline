@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   Bell,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -37,6 +38,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api } from "@/lib/tauriApi";
 import { useT } from "@/i18n";
 import { openExternalProjectorIfClosed } from "@/lib/setlistPlayback";
+import { useHeaderActionsCollapse } from "@/lib/useHeaderActionsCollapse";
 import { applySlideLineFormatting } from "@/lib/slides";
 import { resolveModuleStyle } from "@/lib/visorStyles";
 import { useAppStore } from "@/stores/useAppStore";
@@ -64,6 +66,7 @@ import {
 } from "@/features/alerts/mediaChannelUtils";
 import { renderPdfBytesToSlides } from "@/features/alerts/pdfSlideLoader";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PageContainer } from "@/components/ui/page-container";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Badge, Input, Textarea } from "@/components/ui/primitives";
@@ -118,6 +121,8 @@ export const AlertsWorkspace: React.FC = () => {
   const [channelMode, setChannelMode] = useState<"alerts" | "media">("alerts");
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [checkedUuids, setCheckedUuids] = useState<Set<string>>(() => new Set());
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
   const [isComposingNew, setIsComposingNew] = useState(false);
   const [rightPaneTab, setRightPaneTab] = useState<"editor" | "styles">("editor");
@@ -130,7 +135,22 @@ export const AlertsWorkspace: React.FC = () => {
 
   // Ephemeral in-memory multimedia playback channel (never persisted to DB or disk)
   const [mediaItems, setMediaItems] = useState<EphemeralMediaItem[]>([]);
+  const [mediaSelectionMode, setMediaSelectionMode] = useState(false);
+  const [checkedMediaIds, setCheckedMediaIds] = useState<Set<string>>(() => new Set());
   const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null);
+  const alertsHeaderRef = useRef<HTMLDivElement | null>(null);
+  const alertsHeaderLeftRef = useRef<HTMLDivElement | null>(null);
+  const alertsHeaderButtonCount =
+    channelMode === "alerts" ? 2 : mediaItems.length > 0 ? 3 : 1;
+  const alertsHeaderCollapsed = useHeaderActionsCollapse(
+    alertsHeaderRef,
+    alertsHeaderLeftRef,
+    {
+      buttonCount: alertsHeaderButtonCount,
+      buttonGap: 4,
+      deps: [channelMode, alerts.length, mediaItems.length, activeTab],
+    }
+  );
   const [mediaFit, setMediaFit] = useState<"contain" | "cover">("contain");
   const [mediaBgColor, setMediaBgColor] = useState("#000000");
   const [mediaLoop, setMediaLoop] = useState(false);
@@ -412,6 +432,12 @@ export const AlertsWorkspace: React.FC = () => {
     if (mediaOverlay?.songUuid === `channel:${itemId}`) {
       clearScreen();
     }
+    setCheckedMediaIds((prev) => {
+      if (!prev.has(itemId)) return prev;
+      const next = new Set(prev);
+      next.delete(itemId);
+      return next;
+    });
     setMediaItems((prev) => {
       const next = prev.filter((m) => m.id !== itemId);
       if (selectedMediaId === itemId) {
@@ -419,6 +445,38 @@ export const AlertsWorkspace: React.FC = () => {
       }
       return next;
     });
+  };
+
+  const handleRemoveSelectedMedia = () => {
+    if (checkedMediaIds.size === 0) return;
+    const removedSet = new Set(checkedMediaIds);
+    const removedCount = mediaItems.filter((m) => removedSet.has(m.id)).length;
+    if (removedCount === 0) {
+      setCheckedMediaIds(new Set());
+      return;
+    }
+    for (const item of mediaItems) {
+      if (removedSet.has(item.id)) {
+        revokeMediaItem(item);
+        if (mediaOverlay?.songUuid === `channel:${item.id}`) {
+          clearScreen();
+        }
+      }
+    }
+    setMediaItems((prev) => {
+      const next = prev.filter((m) => !removedSet.has(m.id));
+      if (selectedMediaId && removedSet.has(selectedMediaId)) {
+        setSelectedMediaId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+    setCheckedMediaIds(new Set());
+    notifySuccess(
+      t("mediaChannel.bulkRemovedTitle"),
+      removedCount === 1
+        ? t("mediaChannel.bulkRemovedOne")
+        : t("mediaChannel.bulkRemovedMany", { count: removedCount })
+    );
   };
 
   const handleClearAllMedia = () => {
@@ -429,6 +487,7 @@ export const AlertsWorkspace: React.FC = () => {
       clearScreen();
     }
     setMediaItems([]);
+    setCheckedMediaIds(new Set());
     setSelectedMediaId(null);
   };
 
@@ -859,6 +918,12 @@ export const AlertsWorkspace: React.FC = () => {
     try {
       await api.deleteAlert(alert.uuid);
       setAlerts((prev) => prev.filter((a) => a.uuid !== alert.uuid));
+      setCheckedUuids((prev) => {
+        if (!prev.has(alert.uuid)) return prev;
+        const next = new Set(prev);
+        next.delete(alert.uuid);
+        return next;
+      });
       if (selectedUuid === alert.uuid) {
         handleCloseEditor();
       }
@@ -903,8 +968,8 @@ export const AlertsWorkspace: React.FC = () => {
           isDraggingOver ? "ring-2 ring-primary border-primary" : ""
         }`}
       >
-        <CardHeader className="h-[56px] py-0">
-          <div className="flex items-center gap-2 min-w-0">
+        <CardHeader ref={alertsHeaderRef} className="h-[56px] py-0">
+          <div ref={alertsHeaderLeftRef} className="flex items-center gap-2 min-w-0">
             {channelMode === "alerts" ? (
               <Bell className="h-4 w-4 text-primary shrink-0" />
             ) : (
@@ -919,41 +984,166 @@ export const AlertsWorkspace: React.FC = () => {
               {channelMode === "alerts" ? alerts.length : mediaItems.length}
             </Badge>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {channelMode === "media" && mediaItems.length > 0 && (
+          {alertsHeaderCollapsed ? (
+            <div className="flex items-center shrink-0">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <RoundIconButton
+                    size="sm"
+                    active={channelMode === "alerts" ? selectionMode : mediaSelectionMode}
+                    tone="primary"
+                    title={t("alertsExtra.moreOptions")}
+                    aria-label={t("alertsExtra.moreOptions")}
+                  >
+                    <MoreVertical className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  {channelMode === "alerts" ? (
+                    <>
+                      <DropdownMenuItem onSelect={handleNewAlert}>
+                        <Plus className="h-4 w-4 text-primary" />
+                        <span>{t("alerts.newAlert")}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setSelectionMode((prev) => {
+                            if (prev) setCheckedUuids(new Set());
+                            return !prev;
+                          });
+                        }}
+                      >
+                        <CheckSquare className="h-4 w-4 text-muted-foreground" />
+                        <span>
+                          {selectionMode
+                            ? t("alertsExtra.exitSelection")
+                            : t("alertsExtra.selectAlerts")}
+                        </span>
+                      </DropdownMenuItem>
+                    </>
+                  ) : (
+                    <>
+                      <DropdownMenuItem onSelect={() => void handlePickMediaFiles()}>
+                        <Plus className="h-4 w-4 text-primary" />
+                        <span>{t("mediaChannel.addMediaTooltip")}</span>
+                      </DropdownMenuItem>
+                      {mediaItems.length > 0 && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setMediaSelectionMode((prev) => {
+                                if (prev) setCheckedMediaIds(new Set());
+                                return !prev;
+                              });
+                            }}
+                          >
+                            <CheckSquare className="h-4 w-4 text-muted-foreground" />
+                            <span>
+                              {mediaSelectionMode
+                                ? t("mediaChannel.exitSelection")
+                                : t("mediaChannel.selectMedia")}
+                            </span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                            onSelect={handleClearAllMedia}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            <span>{t("mediaChannel.clearGallery")}</span>
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 shrink-0">
+              {channelMode === "alerts" && (
+                <RoundIconButton
+                  size="sm"
+                  active={selectionMode}
+                  tone="primary"
+                  onClick={() => {
+                    setSelectionMode((prev) => {
+                      if (prev) setCheckedUuids(new Set());
+                      return !prev;
+                    });
+                  }}
+                  title={
+                    selectionMode ? t("alertsExtra.exitSelection") : t("alertsExtra.selectAlerts")
+                  }
+                  aria-label={
+                    selectionMode ? t("alertsExtra.exitSelection") : t("alertsExtra.selectAlerts")
+                  }
+                >
+                  <CheckSquare className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              )}
+              {channelMode === "media" && mediaItems.length > 0 && (
+                <>
+                  <RoundIconButton
+                    size="sm"
+                    active={mediaSelectionMode}
+                    tone="primary"
+                    onClick={() => {
+                      setMediaSelectionMode((prev) => {
+                        if (prev) setCheckedMediaIds(new Set());
+                        return !prev;
+                      });
+                    }}
+                    title={
+                      mediaSelectionMode
+                        ? t("mediaChannel.exitSelection")
+                        : t("mediaChannel.selectMedia")
+                    }
+                    aria-label={
+                      mediaSelectionMode
+                        ? t("mediaChannel.exitSelection")
+                        : t("mediaChannel.selectMedia")
+                    }
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                  <RoundIconButton
+                    size="sm"
+                    tone="destructive"
+                    className="text-muted-foreground hover:text-destructive hover:bg-destructive/15"
+                    title={t("mediaChannel.clearGallery")}
+                    aria-label={t("mediaChannel.clearGallery")}
+                    onClick={handleClearAllMedia}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                </>
+              )}
               <RoundIconButton
                 size="sm"
-                tone="destructive"
-                className="text-muted-foreground hover:text-destructive hover:bg-destructive/15"
-                title={t("mediaChannel.clearGallery")}
-                aria-label={t("mediaChannel.clearGallery")}
-                onClick={handleClearAllMedia}
+                active
+                tone="primary"
+                title={
+                  channelMode === "alerts"
+                    ? t("alerts.newAlert")
+                    : t("mediaChannel.addMediaTooltip")
+                }
+                aria-label={
+                  channelMode === "alerts"
+                    ? t("alerts.newAlert")
+                    : t("mediaChannel.addMediaTooltip")
+                }
+                onClick={() => {
+                  if (channelMode === "alerts") handleNewAlert();
+                  else void handlePickMediaFiles();
+                }}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" />
               </RoundIconButton>
-            )}
-            <RoundIconButton
-              size="sm"
-              active
-              tone="primary"
-              title={
-                channelMode === "alerts"
-                  ? t("alerts.newAlert")
-                  : t("mediaChannel.addMediaTooltip")
-              }
-              aria-label={
-                channelMode === "alerts"
-                  ? t("alerts.newAlert")
-                  : t("mediaChannel.addMediaTooltip")
-              }
-              onClick={() => {
-                if (channelMode === "alerts") handleNewAlert();
-                else void handlePickMediaFiles();
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </RoundIconButton>
-          </div>
+            </div>
+          )}
         </CardHeader>
 
         {/* Channel Mode Switcher: Alertas | Multimedia (underline tabs) */}
@@ -1040,6 +1230,7 @@ export const AlertsWorkspace: React.FC = () => {
           ) : (
             paginatedAlerts.map((alert) => {
               const active = !isComposingNew && selectedUuid === alert.uuid;
+              const isChecked = checkedUuids.has(alert.uuid);
               const isLive =
                 projectorOpen &&
                 liveSource === "alert" &&
@@ -1120,6 +1311,28 @@ export const AlertsWorkspace: React.FC = () => {
                       : "border-transparent hover:bg-accent/50"
                   }`}
                 >
+                  {selectionMode && (
+                    <div
+                      className="pt-0.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Checkbox
+                        checked={isChecked}
+                        aria-label={t("alertsExtra.selectAlertAria", { title: alert.title })}
+                        onCheckedChange={(checked) => {
+                          setCheckedUuids((prev) => {
+                            const next = new Set(prev);
+                            if (checked === true) {
+                              next.add(alert.uuid);
+                            } else {
+                              next.delete(alert.uuid);
+                            }
+                            return next;
+                          });
+                        }}
+                      />
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-semibold truncate">{alert.title}</span>
@@ -1219,6 +1432,106 @@ export const AlertsWorkspace: React.FC = () => {
           )}
         </div>
 
+        {/* Contextual Bulk Action Bar when alerts are checked */}
+        {checkedUuids.size > 0 && (
+          <div className="px-3 py-2 border-t border-primary/20 bg-primary/10 flex items-center justify-between gap-2 text-xs shrink-0">
+            <span className="font-semibold text-primary tabular-nums truncate min-w-0">
+              {checkedUuids.size === 1
+                ? t("alertsExtra.bulkSelectedOne")
+                : t("alertsExtra.bulkSelectedMany", { count: checkedUuids.size })}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <RoundIconButton
+                size="sm"
+                title={t("alertsExtra.bulkCopyTooltip")}
+                aria-label={t("alertsExtra.bulkCopyTooltip")}
+                onClick={async () => {
+                  const selectedList = alerts.filter((a) => checkedUuids.has(a.uuid));
+                  if (selectedList.length === 0) return;
+                  try {
+                    const combined = selectedList.map((a) => `${a.title}\n${a.text}`).join("\n\n");
+                    await navigator.clipboard.writeText(combined);
+                    notifySuccess(
+                      t("alertsExtra.copiedTitle"),
+                      selectedList.length === 1
+                        ? t("alertsExtra.bulkCopiedOne")
+                        : t("alertsExtra.bulkCopiedMany", { count: selectedList.length })
+                    );
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+              </RoundIconButton>
+
+              <RoundIconButton
+                size="sm"
+                active
+                tone="destructive"
+                title={t("common.delete")}
+                aria-label={t("common.delete")}
+                onClick={async () => {
+                  const count = checkedUuids.size;
+                  const ok = await confirmAction({
+                    title:
+                      count === 1
+                        ? t("alertsExtra.bulkDeleteTitleOne")
+                        : t("alertsExtra.bulkDeleteTitleMany", { count }),
+                    description: t("alertsExtra.bulkDeleteDesc"),
+                    confirmLabel: t("common.delete"),
+                    variant: "destructive",
+                  });
+                  if (!ok) return;
+                  const uuidsToDelete = Array.from(checkedUuids);
+                  const deletedUuids: string[] = [];
+                  try {
+                    for (const uuid of uuidsToDelete) {
+                      await api.deleteAlert(uuid);
+                      deletedUuids.push(uuid);
+                    }
+                    const deletedSet = new Set(deletedUuids);
+                    setAlerts((prev) => prev.filter((a) => !deletedSet.has(a.uuid)));
+                    if (selectedUuid && deletedSet.has(selectedUuid)) {
+                      handleCloseEditor();
+                    }
+                    setCheckedUuids(new Set());
+                    notifySuccess(
+                      t("alertsExtra.bulkDeleteSuccessTitle"),
+                      t("alertsExtra.bulkDeleteSuccessDesc", { count: deletedUuids.length })
+                    );
+                  } catch (err) {
+                    if (deletedUuids.length > 0) {
+                      const deletedSet = new Set(deletedUuids);
+                      setAlerts((prev) => prev.filter((a) => !deletedSet.has(a.uuid)));
+                      if (selectedUuid && deletedSet.has(selectedUuid)) {
+                        handleCloseEditor();
+                      }
+                      setCheckedUuids((prev) => {
+                        const next = new Set(prev);
+                        for (const u of deletedUuids) next.delete(u);
+                        return next;
+                      });
+                    }
+                    showErrorDialog(t("alertsExtra.bulkDeleteError"), err);
+                  }
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </RoundIconButton>
+
+              <RoundIconButton
+                size="sm"
+                title={t("alertsExtra.clearSelection")}
+                aria-label={t("alertsExtra.clearSelection")}
+                onClick={() => setCheckedUuids(new Set())}
+              >
+                <X className="h-3.5 w-3.5" />
+              </RoundIconButton>
+            </div>
+          </div>
+        )}
+
         <TablePagination
           totalItems={filteredAlerts.length}
           page={alertPage}
@@ -1280,6 +1593,7 @@ export const AlertsWorkspace: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   {mediaItems.map((item) => {
                     const isSelected = selectedMediaId === item.id;
+                    const isChecked = checkedMediaIds.has(item.id);
                     const isLive =
                       mediaOverlay?.songUuid === `channel:${item.id}` &&
                       panicMode === "normal";
@@ -1329,8 +1643,35 @@ export const AlertsWorkspace: React.FC = () => {
                             </div>
                           )}
 
+                          {mediaSelectionMode && (
+                            <div
+                              className="absolute top-1.5 left-1.5 z-10 rounded-md bg-black/55 p-0.5 backdrop-blur-xs"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Checkbox
+                                checked={isChecked}
+                                aria-label={t("mediaChannel.selectMediaAria", { name: item.name })}
+                                onCheckedChange={(checked) => {
+                                  setCheckedMediaIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (checked === true) {
+                                      next.add(item.id);
+                                    } else {
+                                      next.delete(item.id);
+                                    }
+                                    return next;
+                                  });
+                                }}
+                              />
+                            </div>
+                          )}
+
                           {isLive && (
-                            <span className="absolute top-1.5 left-1.5 rounded-full bg-emerald-500 text-white px-1.5 py-0.5 text-[9px] font-bold shadow">
+                            <span
+                              className={`absolute left-1.5 rounded-full bg-emerald-500 text-white px-1.5 py-0.5 text-[9px] font-bold shadow ${
+                                mediaSelectionMode ? "bottom-1.5" : "top-1.5"
+                              }`}
+                            >
                               {t("alertsExtra.badgeLive")}
                             </span>
                           )}
@@ -1364,6 +1705,37 @@ export const AlertsWorkspace: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {/* Contextual Bulk Action Bar when media items are checked */}
+            {checkedMediaIds.size > 0 && (
+              <div className="px-3 py-2 border-t border-primary/20 bg-primary/10 flex items-center justify-between gap-2 text-xs shrink-0">
+                <span className="font-semibold text-primary tabular-nums truncate min-w-0">
+                  {checkedMediaIds.size === 1
+                    ? t("mediaChannel.bulkSelectedOne")
+                    : t("mediaChannel.bulkSelectedMany", { count: checkedMediaIds.size })}
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <RoundIconButton
+                    size="sm"
+                    active
+                    tone="destructive"
+                    title={t("mediaChannel.bulkRemoveTooltip")}
+                    aria-label={t("mediaChannel.bulkRemoveTooltip")}
+                    onClick={handleRemoveSelectedMedia}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                  <RoundIconButton
+                    size="sm"
+                    title={t("mediaChannel.clearSelection")}
+                    aria-label={t("mediaChannel.clearSelection")}
+                    onClick={() => setCheckedMediaIds(new Set())}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </Card>

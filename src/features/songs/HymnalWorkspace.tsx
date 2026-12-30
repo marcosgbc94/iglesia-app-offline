@@ -57,7 +57,7 @@ import { useAppStore } from "@/stores/useAppStore";
 import { toIntlLocale, useT } from "@/i18n";
 import { useProjectionStore, useLiveProjectionPayload } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
-import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
+import { notifyInfo, notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { formatSongTitle } from "@/lib/utils";
 import { LocalVisorStage } from "@/features/projector/LocalVisorStage";
 import { ProjectionStyleControls, StyleTabActions } from "@/features/projector/ProjectionStyleControls";
@@ -182,6 +182,24 @@ export const HymnalWorkspace: React.FC = () => {
     addToQuickQueue,
   } = useProjectionStore();
   const livePayload = useLiveProjectionPayload();
+
+  const handleAddSongToQuickQueue = (song: { uuid: string; title: string }) => {
+    const alreadyQueued = useProjectionStore
+      .getState()
+      .quickQueue.some((item) => item.uuid === song.uuid);
+    if (alreadyQueued) {
+      notifyInfo(
+        t("hymnalExtra.queueToastTitle"),
+        t("hymnalExtra.queueToastAlready", { title: song.title })
+      );
+      return;
+    }
+    addToQuickQueue({ uuid: song.uuid, title: song.title, itemType: "song" });
+    notifySuccess(
+      t("hymnalExtra.queueToastTitle"),
+      t("hymnalExtra.queueToastOne", { title: song.title })
+    );
+  };
 
   const canEdit = activeUser?.role === "Administrator" || activeUser?.role === "Editor";
   const isAdmin = activeUser?.role === "Administrator";
@@ -1751,69 +1769,6 @@ export const HymnalWorkspace: React.FC = () => {
               </>
             )}
           </div>
-
-          {checkedUuids.size > 0 && (
-            <div className="flex items-center justify-between gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-[11px] flex-wrap">
-              <span
-                className={`font-semibold tabular-nums ${
-                  checkedUuids.size > maxPdfSongs ? "text-destructive" : "text-primary"
-                }`}
-              >
-                {t("hymnalExtra.selectedRatio", {
-                  checked: checkedUuids.size,
-                  max: maxPdfSongs,
-                })}
-              </span>
-              <div className="flex items-center gap-1 flex-wrap">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-6 px-2 text-[10.5px]"
-                  title={t("hymnalExtra.exportSelectedPdf")}
-                  onClick={() => void handleExportSongsPdf(Array.from(checkedUuids))}
-                >
-                  <FileDown className="h-3 w-3" /> PDF
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-6 px-2 text-[10.5px]"
-                  title={t("hymnalExtra.printSelected")}
-                  onClick={() => void handlePrintSongs(Array.from(checkedUuids))}
-                >
-                  <Printer className="h-3 w-3" />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-6 px-2 text-[10.5px]"
-                  onClick={() => void handleExportSongs(Array.from(checkedUuids), "cho")}
-                >
-                  <Download className="h-3 w-3" /> .cho
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-6 px-2 text-[10.5px]"
-                  onClick={() => void handleExportSongs(Array.from(checkedUuids), "txt")}
-                >
-                  <Download className="h-3 w-3" /> .txt
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => setCheckedUuids(new Set())}
-                  title={t("hymnalExtra.clearSelection")}
-                  className="p-1 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         <div ref={hymnalSongListRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
@@ -1909,6 +1864,15 @@ export const HymnalWorkspace: React.FC = () => {
                         icon: <Eye />,
                         onSelect: () => void openPreviewDrawerForSong(song.uuid),
                       },
+                      ...(song.active
+                        ? [
+                            {
+                              label: t("hymnalExtra.addToQueue"),
+                              icon: <Plus />,
+                              onSelect: () => handleAddSongToQuickQueue(song),
+                            },
+                          ]
+                        : []),
                       {
                         label: t("hymnalExtra.versionHistory"),
                         icon: <History />,
@@ -2252,25 +2216,25 @@ export const HymnalWorkspace: React.FC = () => {
                           <MoreVertical className="h-3.5 w-3.5" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52">
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-52"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <DropdownMenuItem
                           onSelect={() => void openPreviewDrawerForSong(song.uuid)}
                         >
                           <Eye className="h-3.5 w-3.5 text-muted-foreground" />
                           <span>{t("hymnalExtra.preview")}</span>
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            addToQuickQueue({ uuid: song.uuid, title: song.title });
-                            notifySuccess(
-                              t("hymnalExtra.queueToastTitle"),
-                              t("hymnalExtra.queueToastOne", { title: song.title })
-                            );
-                          }}
-                        >
-                          <Plus className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{t("hymnalExtra.addToQueue")}</span>
-                        </DropdownMenuItem>
+                        {song.active && (
+                          <DropdownMenuItem
+                            onSelect={() => handleAddSongToQuickQueue(song)}
+                          >
+                            <Plus className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span>{t("hymnalExtra.addToQueue")}</span>
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
                           onSelect={() =>
                             setVersionHistoryTarget({ uuid: song.uuid, title: song.title })
@@ -2388,21 +2352,23 @@ export const HymnalWorkspace: React.FC = () => {
 
         {/* Contextual Bulk Action Bar when songs are checked */}
         {checkedUuids.size > 0 && (
-          <div className="px-3.5 py-2 border-t bg-primary/10 flex items-center justify-between gap-2 text-xs shrink-0">
-            <span className="font-semibold text-primary tabular-nums">
+          <div className="px-3 py-2 border-t border-primary/20 bg-primary/10 flex items-center justify-between gap-2 text-xs shrink-0">
+            <span className="font-semibold text-primary tabular-nums truncate min-w-0">
               {checkedUuids.size === 1
                 ? t("hymnalExtra.bulkSelectedOne")
                 : t("hymnalExtra.bulkSelectedMany", { count: checkedUuids.size })}
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
               <Button
+                type="button"
                 size="sm"
                 variant="outlinePrimary"
-                className="h-6 px-2 text-[11px]"
+                className="h-7 px-2 text-xs"
+                title={t("hymnalExtra.addToQueue")}
                 onClick={() => {
                   const selectedList = songs.filter((s) => checkedUuids.has(s.uuid));
                   for (const s of selectedList) {
-                    addToQuickQueue({ uuid: s.uuid, title: s.title });
+                    addToQuickQueue({ uuid: s.uuid, title: s.title, itemType: "song" });
                   }
                   notifySuccess(
                     t("hymnalExtra.queueToastManyTitle"),
@@ -2413,13 +2379,74 @@ export const HymnalWorkspace: React.FC = () => {
                   setCheckedUuids(new Set());
                 }}
               >
-                <Plus className="h-3 w-3" /> {t("hymnalExtra.queueBtn")}
+                <Plus className="h-3.5 w-3.5" />
+                <span>{t("hymnalExtra.queueBtn")}</span>
               </Button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <RoundIconButton
+                    size="sm"
+                    title={t("common.export")}
+                    aria-label={t("common.export")}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                  </RoundIconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" side="top" className="w-56">
+                  <DropdownMenuItem
+                    onSelect={() => void handleExportSongsPdf(Array.from(checkedUuids))}
+                  >
+                    <FileDown className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="flex-1">{t("hymnalExtra.exportSelectedPdf")}</span>
+                    <span
+                      className={`text-[10px] tabular-nums ${
+                        checkedUuids.size > maxPdfSongs
+                          ? "text-destructive font-semibold"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {checkedUuids.size}/{maxPdfSongs}
+                    </span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => void handlePrintSongs(Array.from(checkedUuids))}
+                  >
+                    <Printer className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="flex-1">{t("hymnalExtra.printSelected")}</span>
+                    <span
+                      className={`text-[10px] tabular-nums ${
+                        checkedUuids.size > maxPdfSongs
+                          ? "text-destructive font-semibold"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {checkedUuids.size}/{maxPdfSongs}
+                    </span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => void handleExportSongs(Array.from(checkedUuids), "cho")}
+                  >
+                    <Download className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t("hymnalExtra.exportCho")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => void handleExportSongs(Array.from(checkedUuids), "txt")}
+                  >
+                    <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span>{t("hymnalExtra.exportTxt")}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
               {canEdit && !includeDeleted && (
-                <Button
+                <RoundIconButton
                   size="sm"
-                  variant="destructive"
-                  className="h-6 px-2 text-[11px]"
+                  active
+                  tone="destructive"
+                  title={t("hymnalExtra.bulkDeleteBtn")}
+                  aria-label={t("hymnalExtra.bulkDeleteBtn")}
                   onClick={async () => {
                     const count = checkedUuids.size;
                     const ok = await confirmAction({
@@ -2454,17 +2481,18 @@ export const HymnalWorkspace: React.FC = () => {
                     }
                   }}
                 >
-                  <Trash2 className="h-3 w-3" />
-                </Button>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </RoundIconButton>
               )}
-              <Button
+
+              <RoundIconButton
                 size="sm"
-                variant="ghost"
-                className="h-6 px-1.5 text-[11px]"
+                title={t("hymnalExtra.clearSelection")}
+                aria-label={t("hymnalExtra.clearSelection")}
                 onClick={() => setCheckedUuids(new Set())}
               >
-                {t("hymnalExtra.clearBtn")}
-              </Button>
+                <X className="h-3.5 w-3.5" />
+              </RoundIconButton>
             </div>
           </div>
         )}
@@ -2645,13 +2673,7 @@ export const HymnalWorkspace: React.FC = () => {
                   variant="ghost"
                   className="h-7 w-7"
                   title={t("hymnalExtra.addToQueue")}
-                  onClick={() => {
-                    addToQuickQueue({ uuid: activeSong.uuid, title: activeSong.title });
-                    notifySuccess(
-                      t("hymnalExtra.queueToastTitle"),
-                      t("hymnalExtra.queueToastOne", { title: activeSong.title })
-                    );
-                  }}
+                  onClick={() => handleAddSongToQuickQueue(activeSong)}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </Button>
@@ -2810,13 +2832,7 @@ export const HymnalWorkspace: React.FC = () => {
                       </span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      onSelect={() => {
-                        addToQuickQueue({ uuid: activeSong.uuid, title: activeSong.title });
-                        notifySuccess(
-                          t("hymnalExtra.queueToastTitle"),
-                          t("hymnalExtra.queueToastOne", { title: activeSong.title })
-                        );
-                      }}
+                      onSelect={() => handleAddSongToQuickQueue(activeSong)}
                     >
                       <Plus className="h-3.5 w-3.5 text-muted-foreground" />
                       <span>{t("hymnalExtra.addToQueue")}</span>
