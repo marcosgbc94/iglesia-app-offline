@@ -13,7 +13,9 @@ import {
   Languages,
   Lock,
   MapPin,
+  Plus,
   ShieldCheck,
+  Trash2,
   Upload,
   User,
   Users,
@@ -41,7 +43,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
-import type { SetupInitialResult } from "@/types/models";
+import type { PersonReference, SetupInitialResult, UserRole } from "@/types/models";
+
+interface DraftAdditionalUser {
+  id: string;
+  username: string;
+  displayName: string;
+  displayTouched: boolean;
+  password: string;
+  role: UserRole;
+  reference: PersonReference;
+  firstName: string;
+  lastName: string;
+  motherLastName: string;
+}
 
 interface SetupWizardProps {
   onCompleted: (result: SetupInitialResult) => void;
@@ -63,9 +78,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
   const [churchLogoDataUrl, setChurchLogoDataUrl] = useState<string | null>(null);
 
   const [adminUsername, setAdminUsername] = useState("admin");
+  const [adminReference, setAdminReference] = useState<PersonReference>("hno");
+  const [adminFirstName, setAdminFirstName] = useState("");
+  const [adminLastName, setAdminLastName] = useState("");
+  const [adminMotherLastName, setAdminMotherLastName] = useState("");
   const [adminDisplayName, setAdminDisplayName] = useState(() => t("auth.roleAdmin"));
+  const [adminDisplayTouched, setAdminDisplayTouched] = useState(false);
   const [adminPassword, setAdminPassword] = useState("");
   const [adminPasswordConfirm, setAdminPasswordConfirm] = useState("");
+  const [additionalUsers, setAdditionalUsers] = useState<DraftAdditionalUser[]>([]);
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -84,6 +105,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
       setError(t("setup.adminUsernameRequired"));
       return;
     }
+    if (!adminFirstName.trim() || !adminLastName.trim()) {
+      setError(t("setup.adminPersonRequired"));
+      return;
+    }
     if (isPasswordWeak(adminPassword)) {
       setError(t("setup.adminPasswordWeak"));
       return;
@@ -92,17 +117,52 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
       setError(t("setup.adminPasswordsMismatch"));
       return;
     }
+    for (const extra of additionalUsers) {
+      if (
+        !extra.username.trim() ||
+        isPasswordWeak(extra.password) ||
+        !extra.firstName.trim() ||
+        !extra.lastName.trim()
+      ) {
+        setError(t("setup.extraUserIncomplete"));
+        return;
+      }
+    }
     setSubmitting(true);
     try {
+      const computedAdminDisplay =
+        adminDisplayName.trim() ||
+        [adminFirstName.trim(), adminLastName.trim()].filter(Boolean).join(" ") ||
+        t("auth.roleAdmin");
       const res = await api.runInitialSetup({
         churchName: churchName.trim(),
         address: address.trim() || undefined,
         pastor: pastor.trim() || undefined,
         ccliNumber: ccliNumber.trim() || undefined,
         adminUsername: adminUsername.trim(),
-        adminDisplayName: adminDisplayName.trim() || t("auth.roleAdmin"),
+        adminDisplayName: computedAdminDisplay,
         adminPassword,
-        additionalUsers: [],
+        adminPerson: {
+          firstName: adminFirstName.trim(),
+          lastName: adminLastName.trim(),
+          motherLastName: adminMotherLastName.trim() || null,
+          reference: adminReference,
+        },
+        additionalUsers: additionalUsers.map((extra) => ({
+          username: extra.username.trim(),
+          displayName:
+            extra.displayName.trim() ||
+            [extra.firstName.trim(), extra.lastName.trim()].filter(Boolean).join(" "),
+          password: extra.password,
+          role: extra.role,
+          linkToAdminPerson: false,
+          person: {
+            firstName: extra.firstName.trim(),
+            lastName: extra.lastName.trim(),
+            motherLastName: extra.motherLastName.trim() || null,
+            reference: extra.reference,
+          },
+        })),
       });
       if (churchLogoDataUrl) {
         useProjectionStore.getState().setScreensaverLogo({
@@ -319,12 +379,73 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
         )}
 
         {step === 2 && (
-          <div className="space-y-4">
+          <div className="space-y-4 max-h-[64vh] overflow-y-auto pr-1">
             <div className="rounded-lg border p-4 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold">
                 <ShieldCheck className="h-4 w-4 text-primary" />
                 {t("setup.primaryAdminTitle")}
               </div>
+              {/* Person details (minimal data) */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="text-[11px] text-muted-foreground">{t("people.refLabel")}</label>
+                  <Select
+                    value={adminReference}
+                    onValueChange={(v) => setAdminReference(v as PersonReference)}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="hno">{t("people.refHnoFull")}</SelectItem>
+                      <SelectItem value="hna">{t("people.refHnaFull")}</SelectItem>
+                      <SelectItem value="visita">{t("people.refVisitaFull")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-[11px] text-muted-foreground">{t("people.firstNameLabel")}</label>
+                  <Input
+                    maxLength={80}
+                    value={adminFirstName}
+                    placeholder={t("people.firstNamePlaceholder")}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setAdminFirstName(v);
+                      if (!adminDisplayTouched) {
+                        const auto = [v.trim(), adminLastName.trim()].filter(Boolean).join(" ");
+                        setAdminDisplayName(auto || t("auth.roleAdmin"));
+                      }
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-muted-foreground">{t("people.lastNameLabel")}</label>
+                  <Input
+                    maxLength={80}
+                    value={adminLastName}
+                    placeholder={t("people.lastNamePlaceholder")}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setAdminLastName(v);
+                      if (!adminDisplayTouched) {
+                        const auto = [adminFirstName.trim(), v.trim()].filter(Boolean).join(" ");
+                        setAdminDisplayName(auto || t("auth.roleAdmin"));
+                      }
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-muted-foreground">{t("people.motherLastNameLabel")}</label>
+                  <Input
+                    maxLength={80}
+                    value={adminMotherLastName}
+                    placeholder={t("people.motherLastNamePlaceholder")}
+                    onChange={(e) => setAdminMotherLastName(e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="text-[11px] text-muted-foreground">{t("setup.usernameLabel")}</label>
@@ -340,7 +461,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                 </div>
                 <div>
                   <label className="text-[11px] text-muted-foreground">{t("setup.displayNameLabel")}</label>
-                  <Input leftIcon={<User />} maxLength={80} value={adminDisplayName} onChange={(e) => setAdminDisplayName(e.target.value)} />
+                  <Input
+                    leftIcon={<User />}
+                    maxLength={80}
+                    value={adminDisplayName}
+                    onChange={(e) => {
+                      setAdminDisplayTouched(true);
+                      setAdminDisplayName(e.target.value);
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="text-[11px] text-muted-foreground">{t("setup.passwordLabel")}</label>
@@ -367,6 +496,207 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
               {adminPasswordConfirm && adminPassword !== adminPasswordConfirm && (
                 <p className="text-[11px] text-destructive">{t("auth.passwordsMismatch")}</p>
               )}
+            </div>
+
+            {/* Optional Additional Users */}
+            <div className="rounded-lg border p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <Users className="h-4 w-4 text-primary" />
+                  <span>{t("setup.additionalUsersTitle")}</span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={() =>
+                    setAdditionalUsers((prev) => [
+                      ...prev,
+                      {
+                        id: `${Date.now()}-${prev.length}`,
+                        username: "",
+                        displayName: "",
+                        displayTouched: false,
+                        password: "",
+                        role: "Editor",
+                        reference: "hno",
+                        firstName: "",
+                        lastName: "",
+                        motherLastName: "",
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t("setup.addAdditionalUserBtn")}
+                </Button>
+              </div>
+
+              {additionalUsers.map((extra, idx) => (
+                <div
+                  key={extra.id}
+                  className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Select
+                        value={extra.role}
+                        onValueChange={(val) =>
+                          setAdditionalUsers((prev) =>
+                            prev.map((u, i) =>
+                              i === idx ? { ...u, role: val as UserRole } : u
+                            )
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-7 w-40 text-[11px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Administrator">{t("auth.roleAdmin")}</SelectItem>
+                          <SelectItem value="Editor">{t("auth.roleEditor")}</SelectItem>
+                          <SelectItem value="Viewer">{t("auth.roleViewer")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-destructive hover:text-destructive"
+                      aria-label={t("setup.removeAdditionalUserAria")}
+                      onClick={() =>
+                        setAdditionalUsers((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                    <Select
+                      value={extra.reference}
+                      onValueChange={(val) =>
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) =>
+                            i === idx ? { ...u, reference: val as PersonReference } : u
+                          )
+                        )
+                      }
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="hno">{t("people.refHnoFull")}</SelectItem>
+                        <SelectItem value="hna">{t("people.refHnaFull")}</SelectItem>
+                        <SelectItem value="visita">{t("people.refVisitaFull")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      maxLength={80}
+                      value={extra.firstName}
+                      placeholder={t("people.firstNameLabel")}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) => {
+                            if (i !== idx) return u;
+                            const auto = [v.trim(), u.lastName.trim()].filter(Boolean).join(" ");
+                            return {
+                              ...u,
+                              firstName: v,
+                              displayName: u.displayTouched ? u.displayName : auto,
+                            };
+                          })
+                        );
+                      }}
+                    />
+                    <Input
+                      maxLength={80}
+                      value={extra.lastName}
+                      placeholder={t("people.lastNameLabel")}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) => {
+                            if (i !== idx) return u;
+                            const auto = [u.firstName.trim(), v.trim()].filter(Boolean).join(" ");
+                            return {
+                              ...u,
+                              lastName: v,
+                              displayName: u.displayTouched ? u.displayName : auto,
+                            };
+                          })
+                        );
+                      }}
+                    />
+                    <Input
+                      maxLength={80}
+                      value={extra.motherLastName}
+                      placeholder={t("people.motherLastNamePlaceholder")}
+                      onChange={(e) =>
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) =>
+                            i === idx ? { ...u, motherLastName: e.target.value } : u
+                          )
+                        )
+                      }
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <Input
+                      leftIcon={<AtSign />}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      maxLength={40}
+                      value={extra.username}
+                      placeholder={t("setup.usernameLabel")}
+                      onChange={(e) =>
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) =>
+                            i === idx ? { ...u, username: e.target.value } : u
+                          )
+                        )
+                      }
+                    />
+                    <Input
+                      leftIcon={<User />}
+                      maxLength={80}
+                      value={extra.displayName}
+                      placeholder={t("setup.displayNameLabel")}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) =>
+                            i === idx
+                              ? { ...u, displayName: v, displayTouched: v.trim().length > 0 }
+                              : u
+                          )
+                        );
+                      }}
+                    />
+                    <Input
+                      leftIcon={<Lock />}
+                      type="password"
+                      maxLength={128}
+                      value={extra.password}
+                      placeholder={t("setup.passwordLabel")}
+                      onChange={(e) =>
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) =>
+                            i === idx ? { ...u, password: e.target.value } : u
+                          )
+                        )
+                      }
+                    />
+                  </div>
+                  {extra.password && <PasswordStrengthMeter password={extra.password} />}
+                </div>
+              ))}
             </div>
 
             <div className="rounded-xl border border-border/80 bg-muted/40 p-3.5 flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed">
@@ -396,6 +726,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                 disabled={
                   submitting ||
                   !adminUsername.trim() ||
+                  !adminFirstName.trim() ||
+                  !adminLastName.trim() ||
                   isPasswordWeak(adminPassword) ||
                   adminPassword !== adminPasswordConfirm
                 }

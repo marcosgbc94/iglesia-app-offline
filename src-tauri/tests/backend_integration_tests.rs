@@ -76,18 +76,23 @@ fn test_auth_roles_permissions_and_recovery() {
             admin_username: "admin".to_string(),
             admin_display_name: "Administrador".to_string(),
             admin_password: "secret-admin-pass".to_string(),
+            admin_person: None,
             additional_users: vec![
                 AdditionalUserInput {
                     username: "editor1".to_string(),
                     display_name: "Editor Música".to_string(),
                     password: "editor-pass".to_string(),
                     role: UserRole::Editor,
+                    person: None,
+                    link_to_admin_person: false,
                 },
                 AdditionalUserInput {
                     username: "viewer1".to_string(),
                     display_name: "Visualizador Extra".to_string(),
                     password: "viewer-pass".to_string(),
                     role: UserRole::Viewer,
+                    person: None,
+                    link_to_admin_person: false,
                 },
             ],
         },
@@ -338,6 +343,7 @@ fn test_auth_roles_permissions_and_recovery() {
             true,
             Some("wrong-current"),
             Some("NewPass123!"),
+            None,
         ),
         Err(AppError::Unauthorized(_))
     ));
@@ -350,6 +356,7 @@ fn test_auth_roles_permissions_and_recovery() {
         true,
         Some("editor-pass"),
         Some("NewPass123!"),
+        None,
     )
     .is_ok());
 }
@@ -381,6 +388,7 @@ fn test_local_media_security_and_video_never_cloud_synced() {
             admin_username: "admin".into(),
             admin_display_name: "Admin".into(),
             admin_password: "password123".into(),
+            admin_person: None,
             additional_users: vec![],
         },
     )
@@ -502,6 +510,7 @@ fn test_bible_adapters_both_formats_and_backup_zip() {
             admin_username: "admin".into(),
             admin_display_name: "Admin".into(),
             admin_password: "Password123!".into(),
+            admin_person: None,
             additional_users: vec![],
         },
     )
@@ -562,6 +571,7 @@ fn test_catalog_active_flag_and_virtual_delete_vigencia() {
             admin_username: "admin".into(),
             admin_display_name: "Admin".into(),
             admin_password: "password123".into(),
+            admin_person: None,
             additional_users: vec![],
         },
     )

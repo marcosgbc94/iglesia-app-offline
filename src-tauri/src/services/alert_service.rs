@@ -76,17 +76,18 @@ pub fn ensure_alerts_table_and_seed(conn: &Connection) -> AppResult<()> {
     Ok(())
 }
 
-pub fn list_alerts(conn: &Connection) -> AppResult<Vec<Alert>> {
+pub fn list_alerts(conn: &Connection, include_deleted: bool) -> AppResult<Vec<Alert>> {
+    let vigencia_filter = if include_deleted { 0 } else { 1 };
     let mut stmt = conn.prepare(
         r#"
         SELECT uuid, titulo, texto, es_predeterminada, creado_por, actualizado_en
         FROM alertas
-        WHERE vigencia = 1
+        WHERE vigencia = ?1
         ORDER BY es_predeterminada ASC, actualizado_en DESC, titulo COLLATE NOCASE ASC
         "#,
     )?;
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(params![vigencia_filter], |row| {
             Ok(Alert {
                 uuid: row.get(0)?,
                 title: row.get(1)?,
@@ -195,7 +196,7 @@ pub fn delete_alert(conn: &Connection, actor: &User, alert_uuid: &str) -> AppRes
     conn.execute(
         r#"
         UPDATE alertas
-        SET vigencia = 0, eliminado_en = ?2, eliminado_por = ?3,
+        SET activo = 0, vigencia = 0, eliminado_en = ?2, eliminado_por = ?3,
             modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2
         WHERE uuid = ?1
         "#,
@@ -213,6 +214,57 @@ pub fn delete_alert(conn: &Connection, actor: &User, alert_uuid: &str) -> AppRes
     Ok(())
 }
 
+pub fn restore_alert(conn: &Connection, actor: &User, alert_uuid: &str) -> AppResult<Alert> {
+    let title: Option<String> = conn
+        .query_row(
+            "SELECT titulo FROM alertas WHERE uuid = ?1",
+            params![alert_uuid],
+            |row| row.get(0),
+        )
+        .ok();
+    let Some(title) = title else {
+        return Err(AppError::NotFound("Alerta no encontrada.".to_string()));
+    };
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        UPDATE alertas
+        SET activo = 1, vigencia = 1, eliminado_en = NULL, eliminado_por = NULL,
+            modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2
+        WHERE uuid = ?1
+        "#,
+        params![alert_uuid, &now, &actor.uuid],
+    )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "restaurar",
+        "alerta",
+        alert_uuid,
+        &title,
+        None,
+    );
+    let alert = conn.query_row(
+        r#"
+        SELECT uuid, titulo, texto, es_predeterminada, creado_por, actualizado_en
+        FROM alertas
+        WHERE uuid = ?1
+        "#,
+        params![alert_uuid],
+        |row| {
+            Ok(Alert {
+                uuid: row.get(0)?,
+                title: row.get(1)?,
+                text: row.get(2)?,
+                is_default: row.get::<_, i64>(3)? != 0,
+                created_by: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        },
+    )?;
+    Ok(alert)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,7 +279,10 @@ mod tests {
             first_name: None,
             last_name: None,
             mother_last_name: None,
+            person_uuid: None,
+            person_reference: None,
             role: UserRole::Viewer,
+            roles: vec![UserRole::Viewer],
             is_church_account: false,
             has_password: false,
             active: true,
@@ -241,7 +296,7 @@ mod tests {
             .open_and_migrate()
             .expect("open in-memory db");
 
-        let seeded = list_alerts(&conn).expect("list seeded alerts");
+        let seeded = list_alerts(&conn, false).expect("list seeded alerts");
         assert!(seeded.len() >= 6);
         assert!(seeded.iter().any(|a| a.title.contains("Silenciar")));
 
@@ -273,7 +328,7 @@ mod tests {
         assert_eq!(updated.title, "Estacionamiento Urgente");
 
         delete_alert(&conn, &user, &created.uuid).expect("delete alert");
-        let after = list_alerts(&conn).expect("list after delete");
+        let after = list_alerts(&conn, false).expect("list after delete");
         assert_eq!(after.len(), seeded.len());
     }
 }

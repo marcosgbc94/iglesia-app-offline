@@ -1832,6 +1832,7 @@ export const HymnalWorkspace: React.FC = () => {
                   song.hasVideo ||
                   song.hasYoutube ||
                   song.isDraft ||
+                  !song.visible ||
                   !song.active
               );
               const subtitleParts: string[] = [];
@@ -2155,6 +2156,19 @@ export const HymnalWorkspace: React.FC = () => {
                       })}
                       {song.isDraft && (
                         <Badge variant="destructive">{t("hymnalExtra.draftBadge")}</Badge>
+                      )}
+                      {!song.visible && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30 cursor-help">
+                              <EyeOff className="h-2.5 w-2.5 shrink-0" />
+                              {t("hymnalExtra.hiddenBadge")}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right" className="max-w-[240px] text-[11px]">
+                            {t("hymnalExtra.hiddenTooltip")}
+                          </TooltipContent>
+                        </Tooltip>
                       )}
                       {!song.active && (
                         <Tooltip>
@@ -2546,6 +2560,19 @@ export const HymnalWorkspace: React.FC = () => {
                     <Badge variant="outline" className="shrink-0 text-[10px]">
                       {activeSong.versionLabel}
                     </Badge>
+                  )}
+                  {!activeSong.visible && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30 shrink-0 cursor-help">
+                          <EyeOff className="h-2.5 w-2.5 shrink-0" />
+                          {t("hymnalExtra.hiddenBadge")}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-[240px] text-[11px]">
+                        {t("hymnalExtra.hiddenTooltip")}
+                      </TooltipContent>
+                    </Tooltip>
                   )}
                   {activeSong.relatedVersions && activeSong.relatedVersions.length > 0 && (
                     <DropdownMenu>

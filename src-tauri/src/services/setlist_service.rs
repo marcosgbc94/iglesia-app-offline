@@ -126,12 +126,13 @@ fn format_bible_reference(
     }
 }
 
-pub fn list_setlists(conn: &Connection) -> AppResult<Vec<Setlist>> {
+pub fn list_setlists(conn: &Connection, include_deleted: bool) -> AppResult<Vec<Setlist>> {
+    let vigencia_filter = if include_deleted { 0 } else { 1 };
     let mut stmt = conn.prepare(
-        "SELECT uuid, nombre, fecha_culto, token_publico, creado_por, actualizado_en, estado_sincronizacion FROM listas_culto WHERE vigencia = 1 ORDER BY fecha_culto DESC, actualizado_en DESC",
+        "SELECT uuid, nombre, fecha_culto, token_publico, creado_por, actualizado_en, estado_sincronizacion FROM listas_culto WHERE vigencia = ?1 ORDER BY fecha_culto DESC, actualizado_en DESC",
     )?;
     let mut lists = stmt
-        .query_map([], |row| {
+        .query_map(params![vigencia_filter], |row| {
             Ok(Setlist {
                 uuid: row.get(0)?,
                 name: row.get(1)?,
@@ -499,7 +500,7 @@ pub fn delete_setlist(conn: &Connection, actor: &User, setlist_uuid: &str) -> Ap
     conn.execute(
         r#"
         UPDATE listas_culto
-        SET vigencia = 0, eliminado_en = ?2, eliminado_por = ?3,
+        SET activo = 0, vigencia = 0, eliminado_en = ?2, eliminado_por = ?3,
             modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2,
             estado_sincronizacion = 'pending'
         WHERE uuid = ?1
@@ -516,6 +517,47 @@ pub fn delete_setlist(conn: &Connection, actor: &User, setlist_uuid: &str) -> Ap
         None,
     );
     Ok(())
+}
+
+pub fn restore_setlist(
+    conn: &Connection,
+    actor: &User,
+    setlist_uuid: &str,
+) -> AppResult<Setlist> {
+    if !actor.role.can_edit_songs() {
+        return Err(AppError::Forbidden(
+            "Solo Editores y Administradores pueden restaurar listas de culto.".to_string(),
+        ));
+    }
+    let name: String = conn
+        .query_row(
+            "SELECT nombre FROM listas_culto WHERE uuid = ?1",
+            params![setlist_uuid],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("Lista de culto no encontrada.".to_string()))?;
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        r#"
+        UPDATE listas_culto
+        SET activo = 1, vigencia = 1, eliminado_en = NULL, eliminado_por = NULL,
+            modificado_por = ?3, fecha_modificacion = ?2, actualizado_en = ?2,
+            estado_sincronizacion = 'pending'
+        WHERE uuid = ?1
+        "#,
+        params![setlist_uuid, &now, &actor.uuid],
+    )?;
+    let _ = crate::services::audit_service::record_audit_event(
+        conn,
+        actor,
+        "restaurar",
+        "lista_culto",
+        setlist_uuid,
+        &name,
+        None,
+    );
+    get_setlist_by_uuid(conn, setlist_uuid)
 }
 
 pub fn format_setlist_for_whatsapp(setlist: &Setlist) -> String {
@@ -1024,7 +1066,10 @@ mod tests {
             first_name: None,
             last_name: None,
             mother_last_name: None,
+            person_uuid: None,
+            person_reference: None,
             role: UserRole::Administrator,
+            roles: vec![UserRole::Administrator],
             is_church_account: false,
             has_password: true,
             active: true,

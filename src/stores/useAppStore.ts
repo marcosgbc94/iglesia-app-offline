@@ -7,8 +7,10 @@ export type ActiveNavTab =
   | "bible"
   | "alerts"
   | "setlists"
+  | "planner"
   | "styles"
   | "stats"
+  | "church"
   | "authors"
   | "tags"
   | "languages"
@@ -59,6 +61,7 @@ interface AppState {
   stylesInitialModule: "hymnal" | "bible" | "alerts" | "screensaver";
   stylesInitialTarget: "internal" | "projector" | "stage";
   requestedSettingsSection: string | null;
+  requestedChurchTab: string | null;
   navigationGuard: ((proceed: () => void) => void) | null;
 
   setSession: (user: User | null, church?: ChurchConfig | null) => void;
@@ -72,6 +75,7 @@ interface AppState {
   ) => void;
   openSettingsSection: (section: string) => void;
   clearRequestedSettingsSection: () => void;
+  clearRequestedChurchTab: () => void;
   goBack: () => void;
   goForward: () => void;
   resetNavHistory: (initialTab?: ActiveNavTab) => void;
@@ -106,6 +110,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   stylesInitialModule: "hymnal",
   stylesInitialTarget: "projector",
   requestedSettingsSection: null,
+  requestedChurchTab: null,
   navigationGuard: null,
 
   setSession: (user, church) =>
@@ -135,11 +140,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   setChurch: (church) => set({ church }),
 
   openSettingsSection: (section) => {
+    if (section === "church" || section === "people" || section === "users") {
+      set({
+        requestedChurchTab: section === "church" ? "general" : section,
+      });
+      get().setActiveTab("church");
+      return;
+    }
     set({ requestedSettingsSection: section });
     get().setActiveTab("settings");
   },
 
   clearRequestedSettingsSection: () => set({ requestedSettingsSection: null }),
+  clearRequestedChurchTab: () => set({ requestedChurchTab: null }),
   setCloudSyncEnabled: (enabled) => set({ cloudSyncEnabled: enabled }),
   setNavigationGuard: (guard) => set({ navigationGuard: guard }),
   setActiveTab: (tab) => {

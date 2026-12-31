@@ -47,4 +47,30 @@ describe("settingsFaqCatalog", () => {
     });
     expect(fontInAll.some((r) => r.entry.id === "styles_font_size")).toBe(true);
   });
+
+  it("finds maintenance, spaces, and missions entries in Spanish and English", () => {
+    useI18nStore.getState().setLocale("es");
+    expect(
+      searchFaqCatalog("limpiar cache", tCurrent, { isAdmin: true, scope: "settings" }).some(
+        (r) => r.entry.id === "backups_maintenance"
+      )
+    ).toBe(true);
+    expect(
+      searchFaqCatalog("espacios salas", tCurrent, { isAdmin: false, scope: "all" }).some(
+        (r) => r.entry.id === "church_spaces"
+      )
+    ).toBe(true);
+    expect(
+      searchFaqCatalog("misiones totalizador", tCurrent, { isAdmin: false, scope: "all" }).some(
+        (r) => r.entry.id === "church_missions"
+      )
+    ).toBe(true);
+
+    useI18nStore.getState().setLocale("en");
+    expect(
+      searchFaqCatalog("orphan media", tCurrent, { isAdmin: true, scope: "settings" }).some(
+        (r) => r.entry.id === "backups_maintenance"
+      )
+    ).toBe(true);
+  });
 });

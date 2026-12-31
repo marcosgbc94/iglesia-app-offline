@@ -1,7 +1,9 @@
 use crate::error::AppResult;
-use rusqlite::Connection;
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use uuid::Uuid;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 11;
+pub const CURRENT_SCHEMA_VERSION: i64 = 23;
 
 /// Applies all Spanish-named SQLite tables, indexes, and FTS5 virtual tables idempotently.
 pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
@@ -13,9 +15,44 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             direccion TEXT,
             pastor TEXT,
             ccli_numero TEXT,
+            denominacion TEXT,
+            denominacion_otra TEXT,
             hash_codigo_recuperacion TEXT NOT NULL,
             id_remoto INTEGER,
             actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS personas (
+            uuid TEXT PRIMARY KEY,
+            nombres TEXT NOT NULL,
+            paterno TEXT NOT NULL,
+            materno TEXT,
+            referencia TEXT NOT NULL DEFAULT 'hno' CHECK (referencia IN ('hno', 'hna', 'visita')),
+            observaciones TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            creado_por TEXT,
+            fecha_creacion TEXT NOT NULL,
+            modificado_por TEXT,
+            fecha_modificacion TEXT NOT NULL,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS cargos_iglesia (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            clave TEXT NOT NULL UNIQUE,
+            nombre_masculino TEXT NOT NULL,
+            nombre_femenino TEXT NOT NULL,
+            orden INTEGER NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS persona_cargos (
+            persona_uuid TEXT NOT NULL REFERENCES personas(uuid) ON DELETE CASCADE,
+            cargo_id INTEGER NOT NULL REFERENCES cargos_iglesia(id) ON DELETE CASCADE,
+            PRIMARY KEY (persona_uuid, cargo_id)
         );
 
         CREATE TABLE IF NOT EXISTS usuarios (
@@ -26,10 +63,20 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             nombres TEXT,
             paterno TEXT,
             materno TEXT,
+            persona_uuid TEXT REFERENCES personas(uuid) ON DELETE SET NULL,
             rol TEXT NOT NULL CHECK (rol IN ('Administrador', 'Editor', 'Visualizador')),
             es_cuenta_iglesia INTEGER NOT NULL DEFAULT 0,
             activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
             actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS usuario_roles (
+            usuario_uuid TEXT NOT NULL REFERENCES usuarios(uuid) ON DELETE CASCADE,
+            rol TEXT NOT NULL CHECK (rol IN ('Administrador', 'Editor', 'Visualizador')),
+            PRIMARY KEY (usuario_uuid, rol)
         );
 
         CREATE TABLE IF NOT EXISTS tipos_cancion (
@@ -368,6 +415,159 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             creado_en TEXT NOT NULL,
             actualizado_en TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS espacios_iglesia (
+            uuid TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL,
+            capacidad INTEGER,
+            ubicacion_interna TEXT,
+            descripcion TEXT,
+            orden INTEGER NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS espacio_equipamiento (
+            espacio_uuid TEXT NOT NULL REFERENCES espacios_iglesia(uuid) ON DELETE CASCADE,
+            equipo TEXT NOT NULL CHECK (equipo IN ('proyector', 'sonido', 'piano', 'aire', 'cocina', 'bano', 'streaming', 'pizarra')),
+            PRIMARY KEY (espacio_uuid, equipo)
+        );
+
+        CREATE TABLE IF NOT EXISTS eventos_culto (
+            uuid TEXT PRIMARY KEY,
+            titulo TEXT NOT NULL,
+            tipo_evento TEXT NOT NULL DEFAULT 'culto',
+            fecha TEXT,
+            hora_inicio TEXT,
+            hora_fin TEXT,
+            espacio_uuid TEXT REFERENCES espacios_iglesia(uuid) ON DELETE SET NULL,
+            direccion TEXT,
+            encargado_persona_uuid TEXT REFERENCES personas(uuid) ON DELETE SET NULL,
+            lista_culto_uuid TEXT REFERENCES listas_culto(uuid) ON DELETE SET NULL,
+            observaciones TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            creado_por TEXT,
+            fecha_creacion TEXT NOT NULL,
+            modificado_por TEXT,
+            fecha_modificacion TEXT NOT NULL,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS evento_bloques_rol (
+            uuid TEXT PRIMARY KEY,
+            evento_uuid TEXT NOT NULL REFERENCES eventos_culto(uuid) ON DELETE CASCADE,
+            tipo_rol TEXT NOT NULL,
+            etiqueta TEXT,
+            orden INTEGER NOT NULL DEFAULT 0,
+            notas TEXT,
+            personas_externas_json TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS evento_bloque_personas (
+            bloque_uuid TEXT NOT NULL REFERENCES evento_bloques_rol(uuid) ON DELETE CASCADE,
+            persona_uuid TEXT NOT NULL REFERENCES personas(uuid) ON DELETE CASCADE,
+            PRIMARY KEY (bloque_uuid, persona_uuid)
+        );
+
+        CREATE TABLE IF NOT EXISTS evento_bloque_externos (
+            uuid TEXT PRIMARY KEY,
+            bloque_uuid TEXT NOT NULL REFERENCES evento_bloques_rol(uuid) ON DELETE CASCADE,
+            nombre TEXT NOT NULL,
+            orden INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS horarios_iglesia (
+            uuid TEXT PRIMARY KEY,
+            dia_semana INTEGER NOT NULL CHECK (dia_semana BETWEEN 0 AND 6),
+            hora_inicio TEXT NOT NULL,
+            hora_fin TEXT,
+            tipo_evento TEXT NOT NULL DEFAULT 'culto',
+            titulo TEXT NOT NULL,
+            espacio_uuid TEXT REFERENCES espacios_iglesia(uuid) ON DELETE SET NULL,
+            lugar TEXT,
+            descripcion TEXT,
+            orden INTEGER NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS ministerios_iglesia (
+            uuid TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL,
+            tipo TEXT NOT NULL DEFAULT 'ministerio' CHECK (tipo IN ('ministerio', 'grupo')),
+            alcance TEXT NOT NULL DEFAULT 'iglesia' CHECK (alcance IN ('iglesia', 'externo')),
+            es_misionero INTEGER NOT NULL DEFAULT 0,
+            descripcion TEXT,
+            encargado_usuario_uuid TEXT REFERENCES usuarios(uuid) ON DELETE SET NULL,
+            horario_referencia TEXT,
+            orden INTEGER NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS donaciones_misiones (
+            uuid TEXT PRIMARY KEY,
+            fecha_donacion TEXT NOT NULL,
+            destinatario_tipo TEXT NOT NULL CHECK (destinatario_tipo IN ('persona', 'ministerio')),
+            destinatario_persona_uuid TEXT REFERENCES personas(uuid) ON DELETE SET NULL,
+            destinatario_ministerio_uuid TEXT REFERENCES ministerios_iglesia(uuid) ON DELETE SET NULL,
+            donante_tipo TEXT NOT NULL DEFAULT 'iglesia' CHECK (donante_tipo IN ('iglesia', 'persona', 'ministerio')),
+            donante_persona_uuid TEXT REFERENCES personas(uuid) ON DELETE SET NULL,
+            donante_ministerio_uuid TEXT REFERENCES ministerios_iglesia(uuid) ON DELETE SET NULL,
+            incluye_dinero INTEGER NOT NULL DEFAULT 0,
+            monto REAL,
+            divisa TEXT,
+            metodo_pago TEXT CHECK (metodo_pago IS NULL OR metodo_pago IN ('efectivo', 'transferencia')),
+            referencia_transferencia TEXT,
+            detalle_especies TEXT,
+            notas TEXT,
+            enviada INTEGER NOT NULL DEFAULT 0,
+            enviada_en TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            creado_por TEXT REFERENCES usuarios(uuid) ON DELETE SET NULL,
+            creado_en TEXT NOT NULL,
+            actualizado_en TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS donacion_mision_especies (
+            donacion_uuid TEXT NOT NULL REFERENCES donaciones_misiones(uuid) ON DELETE CASCADE,
+            categoria TEXT NOT NULL CHECK (categoria IN ('mercaderia', 'enseres', 'ropa', 'otro')),
+            PRIMARY KEY (donacion_uuid, categoria)
+        );
+
+        CREATE TABLE IF NOT EXISTS ministerio_miembros (
+            ministerio_uuid TEXT NOT NULL REFERENCES ministerios_iglesia(uuid) ON DELETE CASCADE,
+            persona_uuid TEXT NOT NULL REFERENCES personas(uuid) ON DELETE CASCADE,
+            rol TEXT NOT NULL DEFAULT 'miembro' CHECK (rol IN ('lider', 'miembro')),
+            creado_en TEXT NOT NULL,
+            PRIMARY KEY (ministerio_uuid, persona_uuid)
+        );
+
+        CREATE TABLE IF NOT EXISTS ministerio_horarios (
+            uuid TEXT PRIMARY KEY,
+            ministerio_uuid TEXT NOT NULL REFERENCES ministerios_iglesia(uuid) ON DELETE CASCADE,
+            dia_semana INTEGER CHECK (dia_semana IS NULL OR dia_semana BETWEEN 0 AND 6),
+            fecha TEXT,
+            hora_inicio TEXT,
+            hora_fin TEXT,
+            nota TEXT,
+            orden INTEGER NOT NULL DEFAULT 0
+        );
         "#,
     )?;
 
@@ -472,6 +672,62 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             "estilo_visor_interno_json",
             "TEXT",
         ),
+        ("personas", "observaciones", "TEXT"),
+        ("evento_bloques_rol", "personas_externas_json", "TEXT"),
+        ("configuracion_iglesia", "denominacion", "TEXT"),
+        ("configuracion_iglesia", "denominacion_otra", "TEXT"),
+        (
+            "ministerios_iglesia",
+            "tipo",
+            "TEXT NOT NULL DEFAULT 'ministerio'",
+        ),
+        (
+            "ministerios_iglesia",
+            "alcance",
+            "TEXT NOT NULL DEFAULT 'iglesia'",
+        ),
+        (
+            "ministerios_iglesia",
+            "es_misionero",
+            "INTEGER NOT NULL DEFAULT 0",
+        ),
+        ("donaciones_misiones", "referencia_transferencia", "TEXT"),
+        (
+            "eventos_culto",
+            "espacio_uuid",
+            "TEXT REFERENCES espacios_iglesia(uuid) ON DELETE SET NULL",
+        ),
+        (
+            "espacios_iglesia",
+            "ubicacion_interna",
+            "TEXT",
+        ),
+        ("espacios_iglesia", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("espacios_iglesia", "eliminado_en", "TEXT"),
+        ("espacios_iglesia", "eliminado_por", "TEXT"),
+        ("horarios_iglesia", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("horarios_iglesia", "eliminado_en", "TEXT"),
+        ("horarios_iglesia", "eliminado_por", "TEXT"),
+        ("ministerios_iglesia", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("ministerios_iglesia", "eliminado_en", "TEXT"),
+        ("ministerios_iglesia", "eliminado_por", "TEXT"),
+        ("donaciones_misiones", "activo", "INTEGER NOT NULL DEFAULT 1"),
+        ("donaciones_misiones", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("donaciones_misiones", "eliminado_en", "TEXT"),
+        ("donaciones_misiones", "eliminado_por", "TEXT"),
+        ("usuarios", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("usuarios", "eliminado_en", "TEXT"),
+        ("usuarios", "eliminado_por", "TEXT"),
+        (
+            "horarios_iglesia",
+            "espacio_uuid",
+            "TEXT REFERENCES espacios_iglesia(uuid) ON DELETE SET NULL",
+        ),
+        (
+            "usuarios",
+            "persona_uuid",
+            "TEXT REFERENCES personas(uuid) ON DELETE SET NULL",
+        ),
         (
             "preferencias_proyector",
             "estilo_visor_retorno_json",
@@ -482,8 +738,153 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
     }
 
     conn.execute_batch(
-        "CREATE INDEX IF NOT EXISTS idx_canciones_grupo_version ON canciones(grupo_version_uuid);",
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_canciones_grupo_version ON canciones(grupo_version_uuid);
+        CREATE INDEX IF NOT EXISTS idx_usuarios_persona ON usuarios(persona_uuid);
+        CREATE INDEX IF NOT EXISTS idx_usuario_roles_usuario ON usuario_roles(usuario_uuid);
+        INSERT OR IGNORE INTO usuario_roles (usuario_uuid, rol)
+            SELECT uuid, rol FROM usuarios;
+        CREATE INDEX IF NOT EXISTS idx_personas_vigencia ON personas(vigencia, activo, paterno, nombres);
+        CREATE INDEX IF NOT EXISTS idx_persona_cargos_cargo ON persona_cargos(cargo_id);
+        CREATE INDEX IF NOT EXISTS idx_eventos_culto_fecha ON eventos_culto(vigencia, fecha, hora_inicio);
+        CREATE INDEX IF NOT EXISTS idx_evento_bloques_evento ON evento_bloques_rol(evento_uuid, orden);
+        CREATE INDEX IF NOT EXISTS idx_evento_bloque_personas_persona ON evento_bloque_personas(persona_uuid);
+        CREATE INDEX IF NOT EXISTS idx_evento_bloque_externos_bloque ON evento_bloque_externos(bloque_uuid, orden);
+        CREATE INDEX IF NOT EXISTS idx_horarios_iglesia_dia ON horarios_iglesia(dia_semana, hora_inicio, orden);
+        CREATE INDEX IF NOT EXISTS idx_ministerios_iglesia_orden ON ministerios_iglesia(orden, nombre);
+        CREATE INDEX IF NOT EXISTS idx_ministerios_iglesia_tipo ON ministerios_iglesia(tipo, activo, orden);
+        CREATE INDEX IF NOT EXISTS idx_ministerio_miembros_persona ON ministerio_miembros(persona_uuid);
+        CREATE INDEX IF NOT EXISTS idx_ministerio_miembros_rol ON ministerio_miembros(ministerio_uuid, rol);
+        CREATE INDEX IF NOT EXISTS idx_ministerio_horarios_ministerio ON ministerio_horarios(ministerio_uuid, orden);
+        CREATE INDEX IF NOT EXISTS idx_donaciones_misiones_fecha ON donaciones_misiones(fecha_donacion DESC, creado_en DESC);
+        CREATE INDEX IF NOT EXISTS idx_donaciones_misiones_dest_persona ON donaciones_misiones(destinatario_persona_uuid);
+        CREATE INDEX IF NOT EXISTS idx_donaciones_misiones_dest_min ON donaciones_misiones(destinatario_ministerio_uuid);
+        CREATE INDEX IF NOT EXISTS idx_donaciones_misiones_don_persona ON donaciones_misiones(donante_persona_uuid);
+        CREATE INDEX IF NOT EXISTS idx_donaciones_misiones_don_min ON donaciones_misiones(donante_ministerio_uuid);
+        CREATE INDEX IF NOT EXISTS idx_espacios_iglesia_orden ON espacios_iglesia(activo, orden, nombre);
+        CREATE INDEX IF NOT EXISTS idx_horarios_iglesia_espacio ON horarios_iglesia(espacio_uuid);
+        CREATE INDEX IF NOT EXISTS idx_eventos_culto_espacio ON eventos_culto(espacio_uuid, fecha);
+        CREATE INDEX IF NOT EXISTS idx_eventos_culto_encargado ON eventos_culto(encargado_persona_uuid);
+        CREATE INDEX IF NOT EXISTS idx_eventos_culto_lista ON eventos_culto(lista_culto_uuid);
+        "#,
     )?;
+
+    seed_default_church_roles(conn)?;
+
+    // Backfill personas for existing non-church users that have no persona_uuid yet
+    backfill_personas_for_existing_users(conn)?;
+
+    Ok(())
+}
+
+pub fn seed_default_church_roles(conn: &Connection) -> AppResult<()> {
+    let roles: &[(&str, &str, &str, i64)] = &[
+        ("pastor", "Pastor", "Pastora", 1),
+        ("coordinador", "Coordinador", "Coordinadora", 2),
+        ("diacono", "Diácono", "Diaconisa", 3),
+        ("encargado", "Encargado", "Encargada", 4),
+        ("tesorero", "Tesorero", "Tesorera", 5),
+        ("secretario", "Secretario", "Secretaria", 6),
+        ("lider_alabanza", "Líder de alabanza", "Líder de alabanza", 7),
+        ("lider_jovenes", "Líder de jóvenes", "Líder de jóvenes", 8),
+        ("maestro", "Maestro", "Maestra", 9),
+        ("operador", "Operador audiovisual", "Operadora audiovisual", 10),
+        ("misionero", "Misionero", "Misionera", 11),
+    ];
+    for (clave, label_m, label_f, orden) in roles {
+        conn.execute(
+            r#"
+            INSERT OR IGNORE INTO cargos_iglesia (clave, nombre_masculino, nombre_femenino, orden, activo)
+            VALUES (?1, ?2, ?3, ?4, 1)
+            "#,
+            params![clave, label_m, label_f, orden],
+        )?;
+    }
+    Ok(())
+}
+
+fn backfill_personas_for_existing_users(conn: &Connection) -> AppResult<()> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT uuid, nombre_visible, nombres, paterno, materno, activo
+        FROM usuarios
+        WHERE es_cuenta_iglesia = 0 AND (persona_uuid IS NULL OR TRIM(persona_uuid) = '')
+        "#,
+    )?;
+    let rows: Vec<(String, String, Option<String>, Option<String>, Option<String>, i64)> = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    let now = Utc::now().to_rfc3339();
+    for (user_uuid, display_name, first_opt, last_opt, mother_opt, active) in rows {
+        let mut first = first_opt.unwrap_or_default().trim().to_string();
+        let mut last = last_opt.unwrap_or_default().trim().to_string();
+        let mut mother = mother_opt
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        if first.is_empty() {
+            let parts: Vec<&str> = display_name.split_whitespace().collect();
+            match parts.len() {
+                0 => {
+                    first = "Usuario".to_string();
+                    last = "-".to_string();
+                }
+                1 => {
+                    first = parts[0].to_string();
+                    if last.is_empty() {
+                        last = "-".to_string();
+                    }
+                }
+                2 => {
+                    first = parts[0].to_string();
+                    if last.is_empty() {
+                        last = parts[1].to_string();
+                    }
+                }
+                _ => {
+                    first = parts[..parts.len() - 2].join(" ");
+                    if last.is_empty() {
+                        last = parts[parts.len() - 2].to_string();
+                    }
+                    if mother.is_none() {
+                        mother = Some(parts[parts.len() - 1].to_string());
+                    }
+                }
+            }
+        } else if last.is_empty() {
+            last = "-".to_string();
+        }
+
+        let person_uuid = Uuid::new_v4().to_string();
+        conn.execute(
+            r#"
+            INSERT INTO personas (
+                uuid, nombres, paterno, materno, referencia,
+                activo, vigencia, creado_por, fecha_creacion,
+                modificado_por, fecha_modificacion, actualizado_en
+            ) VALUES (?1, ?2, ?3, ?4, 'hno', ?5, 1, ?6, ?7, ?6, ?7, ?7)
+            "#,
+            params![person_uuid, first, last, mother, active, user_uuid, now],
+        )?;
+        conn.execute(
+            "UPDATE usuarios SET persona_uuid = ?1, nombres = ?2, paterno = ?3, materno = ?4 WHERE uuid = ?5",
+            params![person_uuid, first, last, mother, user_uuid],
+        )?;
+    }
 
     Ok(())
 }

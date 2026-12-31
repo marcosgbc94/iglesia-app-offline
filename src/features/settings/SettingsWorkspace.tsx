@@ -48,7 +48,7 @@ import {
   useT,
 } from "@/i18n";
 import { searchFaqCatalog } from "@/lib/settingsFaqCatalog";
-import { formatBytes, formatLocalDateTime } from "@/lib/utils";
+import { clearSafeUiCache, formatBytes, formatLocalDateTime } from "@/lib/utils";
 import { useAppStore } from "@/stores/useAppStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { confirmAction } from "@/stores/useConfirmStore";
@@ -115,6 +115,7 @@ import {
   useStrongPasswordRequired,
 } from "@/components/ui/password-strength";
 import { LyricsApiSourcesPanel } from "@/features/settings/LyricsApiSourcesPanel";
+import { PeopleSectionPanel, formatPersonDisplay } from "@/features/settings/PeopleSectionPanel";
 import { SongBatchImportDialog } from "@/features/songs/SongBatchImportDialog";
 import { ShortcutKbd } from "@/components/ui/kbd";
 import {
@@ -128,9 +129,12 @@ import {
 import type {
   AutoBackupStatus,
   BibleVersion,
+  ChurchRole,
   FactoryDefaultItem,
   Language,
   MonitorDescriptor,
+  Person,
+  PersonReference,
   SongSummary,
   SongType,
   SystemParameter,
@@ -145,6 +149,7 @@ type SettingsSectionId =
   | "monitors"
   | "media"
   | "church"
+  | "people"
   | "users"
   | "parameters"
   | "lyrics_apis"
@@ -241,6 +246,19 @@ export const SettingsWorkspace: React.FC = () => {
   const [biblesPageSize, setBiblesPageSize] = useState(10);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [churchRoles, setChurchRoles] = useState<ChurchRole[]>([]);
+  const [newUserPersonMode, setNewUserPersonMode] = useState<"existing" | "new">("existing");
+  const [newUserPersonUuid, setNewUserPersonUuid] = useState("");
+  const [newUserPersonRef, setNewUserPersonRef] = useState<PersonReference>("hno");
+  const [newUserPersonFirst, setNewUserPersonFirst] = useState("");
+  const [newUserPersonLast, setNewUserPersonLast] = useState("");
+  const [newUserPersonMother, setNewUserPersonMother] = useState("");
+  const [newUserPersonNotes, setNewUserPersonNotes] = useState("");
+  const [newUserPersonRoleIds, setNewUserPersonRoleIds] = useState<number[]>([]);
+  const [newUserUsePersonName, setNewUserUsePersonName] = useState(true);
+  const [editUserPersonUuid, setEditUserPersonUuid] = useState("");
+  const [editUserUsePersonName, setEditUserUsePersonName] = useState(false);
   const [usersPage, setUsersPage] = useState(1);
   const [usersPageSize, setUsersPageSize] = useState(10);
   const [monitors, setMonitors] = useState<MonitorDescriptor[]>([]);
@@ -265,6 +283,16 @@ export const SettingsWorkspace: React.FC = () => {
   const [batchSongTypes, setBatchSongTypes] = useState<SongType[]>([]);
   const [dbHealthStatus, setDbHealthStatus] = useState<string | null>(null);
   const [checkingDbHealth, setCheckingDbHealth] = useState(false);
+  const [optimizingDb, setOptimizingDb] = useState(false);
+  const [dbOptimizeSummary, setDbOptimizeSummary] = useState<string | null>(null);
+  const [scanningOrphans, setScanningOrphans] = useState(false);
+  const [cleaningOrphans, setCleaningOrphans] = useState(false);
+  const [orphanReport, setOrphanReport] = useState<{
+    orphanCount: number;
+    totalBytes: number;
+    sampleFiles: string[];
+  } | null>(null);
+  const [uiCacheSummary, setUiCacheSummary] = useState<string | null>(null);
   const [logsInfo, setLogsInfo] = useState<{
     logsDir: string;
     currentLogFile: string;
@@ -433,10 +461,12 @@ export const SettingsWorkspace: React.FC = () => {
   };
 
   const reloadAll = async () => {
-    const [bb, langs, usersList, mons, usage, paramsList] = await Promise.all([
+    const [bb, langs, usersList, peopleList, rolesList, mons, usage, paramsList] = await Promise.all([
       api.listBibles(isAdmin),
       api.listLanguages().catch(() => []),
       isAdmin ? api.listAllUsers().catch(() => []) : api.getSetupStatus().then((s) => s.users),
+      isAdmin ? api.listPeople(false).catch(() => []) : Promise.resolve([]),
+      isAdmin ? api.listChurchRoles().catch(() => []) : Promise.resolve([]),
       api.listMonitors().catch(() => []),
       api.getMediaLibraryUsage().catch(() => ["", 0] as [string, number]),
       isAdmin ? api.listSystemParameters().catch(() => []) : Promise.resolve([]),
@@ -444,9 +474,17 @@ export const SettingsWorkspace: React.FC = () => {
     setBibles(bb);
     setLanguages(langs);
     setUsers(usersList);
+    setPeople(peopleList);
+    setChurchRoles(rolesList);
     setMonitors(mons);
     setMediaUsage(usage);
     setSystemParams(paramsList);
+    if (activeUser) {
+      const refreshedActive = usersList.find((u) => u.uuid === activeUser.uuid);
+      if (refreshedActive) {
+        setSession(refreshedActive, church);
+      }
+    }
     const nextDrafts: Record<string, string> = {};
     for (const p of paramsList) {
       nextDrafts[p.key] = p.value;
@@ -488,20 +526,6 @@ export const SettingsWorkspace: React.FC = () => {
       label: t("settingsExtra.mediaTitle"),
       description: t("settingsExtra.mediaDesc"),
       icon: <HardDrive className="h-4 w-4 shrink-0" />,
-    },
-    {
-      id: "church",
-      label: t("settings.church"),
-      description: t("settingsExtra.churchDesc"),
-      icon: <Church className="h-4 w-4 shrink-0" />,
-      adminOnly: true,
-    },
-    {
-      id: "users",
-      label: t("settings.users"),
-      description: t("settingsExtra.usersDesc"),
-      icon: <Users className="h-4 w-4 shrink-0" />,
-      adminOnly: true,
     },
     {
       id: "parameters",
@@ -2284,6 +2308,10 @@ export const SettingsWorkspace: React.FC = () => {
             </div>
           )}
 
+          {activeSection === "people" && isAdmin && (
+            <PeopleSectionPanel onPeopleChanged={reloadAll} />
+          )}
+
           {activeSection === "users" && isAdmin && (
             <div className="surface-card h-full flex flex-col">
               <div className="surface-card-header">
@@ -2298,11 +2326,21 @@ export const SettingsWorkspace: React.FC = () => {
                   size="sm"
                   variant="outlinePrimary"
                   onClick={() => {
+                    const firstPerson = people[0];
                     setNewUsername("");
-                    setNewDisplay("");
+                    setNewDisplay(firstPerson ? formatPersonDisplay(firstPerson) : "");
                     setNewPassword("");
                     setNewPasswordConfirm("");
                     setNewRole("Editor");
+                    setNewUserPersonMode(people.length > 0 ? "existing" : "new");
+                    setNewUserPersonUuid(firstPerson?.uuid ?? "");
+                    setNewUserPersonRef("hno");
+                    setNewUserPersonFirst("");
+                    setNewUserPersonLast("");
+                    setNewUserPersonMother("");
+                    setNewUserPersonNotes("");
+                    setNewUserPersonRoleIds([]);
+                    setNewUserUsePersonName(true);
                     setCreateUserOpen(true);
                   }}
                 >
@@ -2350,7 +2388,22 @@ export const SettingsWorkspace: React.FC = () => {
                               </span>
                               <div className="min-w-0">
                                 <div className="font-semibold truncate">{u.displayName}</div>
-                                <div className="text-[11px] text-muted-foreground truncate">@{u.username}</div>
+                                <div className="text-[11px] text-muted-foreground truncate">
+                                  @{u.username}
+                                  {u.isChurchAccount
+                                    ? ` · ${t("people.sharedAccountNoPerson")}`
+                                    : u.firstName
+                                      ? ` · ${
+                                          u.personReference === "hna"
+                                            ? t("people.refHna")
+                                            : u.personReference === "visita"
+                                              ? t("people.refVisita")
+                                              : t("people.refHno")
+                                        } ${[u.firstName, u.lastName, u.motherLastName]
+                                          .filter((s) => s && s !== "-")
+                                          .join(" ")}`
+                                      : ""}
+                                </div>
                               </div>
                             </div>
                             <div>
@@ -2396,10 +2449,21 @@ export const SettingsWorkspace: React.FC = () => {
                                     : t("settingsUsers.editUserAria", { name: u.displayName })
                                 }
                                 onClick={() => {
+                                  const linkedPerson = u.personUuid
+                                    ? people.find((p) => p.uuid === u.personUuid)
+                                    : null;
+                                  const linkedFullName = linkedPerson
+                                    ? formatPersonDisplay(linkedPerson)
+                                    : "";
                                   setEditingUser(u);
                                   setEditUserDisplay(u.displayName);
                                   setEditUserRole(u.role);
                                   setEditUserActive(u.active);
+                                  setEditUserPersonUuid(u.personUuid ?? "");
+                                  setEditUserUsePersonName(
+                                    Boolean(linkedFullName) &&
+                                      u.displayName.trim() === linkedFullName
+                                  );
                                   setEditUserCurrentPassword("");
                                   setEditUserPassword("");
                                   setEditUserPasswordConfirm("");
@@ -3269,6 +3333,172 @@ export const SettingsWorkspace: React.FC = () => {
                       </Button>
                     </div>
 
+                    {/* SQLite Optimize & Compact (VACUUM + WAL + FTS5) */}
+                    <div className="px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-xs">{t("settingsBackups.dbOptimizeTitle")}</div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5">
+                          {dbOptimizeSummary ?? t("settingsBackups.dbOptimizeDesc")}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={optimizingDb}
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: t("settingsBackups.dbOptimizeConfirmTitle"),
+                            description: t("settingsBackups.dbOptimizeConfirmDesc"),
+                            confirmLabel: t("settingsBackups.dbOptimizeBtn"),
+                          });
+                          if (!ok) return;
+                          setOptimizingDb(true);
+                          try {
+                            const res = await api.optimizeDatabase();
+                            const summary = t("settingsBackups.dbOptimizeResult", {
+                              before: formatBytes(res.sizeBeforeBytes),
+                              after: formatBytes(res.sizeAfterBytes),
+                              freed: formatBytes(res.freedBytes),
+                            });
+                            setDbOptimizeSummary(summary);
+                            notifySuccess(t("settingsBackups.dbOptimizeOkTitle"), summary);
+                          } catch (err) {
+                            showErrorDialog(t("settingsBackups.dbOptimizeError"), err);
+                          } finally {
+                            setOptimizingDb(false);
+                          }
+                        }}
+                      >
+                        {optimizingDb
+                          ? t("settingsBackups.dbOptimizingBtn")
+                          : t("settingsBackups.dbOptimizeBtn")}
+                      </Button>
+                    </div>
+
+                    {/* Orphan Media Scanner & Cleaner */}
+                    <div className="px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-xs">{t("settingsBackups.orphanMediaTitle")}</div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5">
+                          {orphanReport
+                            ? orphanReport.orphanCount === 0
+                              ? t("settingsBackups.orphanMediaNone")
+                              : t("settingsBackups.orphanMediaFound", {
+                                  count: orphanReport.orphanCount,
+                                  size: formatBytes(orphanReport.totalBytes),
+                                })
+                            : t("settingsBackups.orphanMediaDesc")}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={scanningOrphans || cleaningOrphans}
+                          onClick={async () => {
+                            setScanningOrphans(true);
+                            try {
+                              const rep = await api.scanOrphanMedia();
+                              setOrphanReport(rep);
+                            } catch (err) {
+                              showErrorDialog(t("settingsBackups.orphanMediaError"), err);
+                            } finally {
+                              setScanningOrphans(false);
+                            }
+                          }}
+                        >
+                          {scanningOrphans
+                            ? t("settingsBackups.orphanMediaScanningBtn")
+                            : t("settingsBackups.orphanMediaScanBtn")}
+                        </Button>
+                        {orphanReport && orphanReport.orphanCount > 0 && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            disabled={cleaningOrphans || scanningOrphans}
+                            onClick={async () => {
+                              const ok = await confirmAction({
+                                title: t("settingsBackups.orphanMediaConfirmTitle", {
+                                  count: orphanReport.orphanCount,
+                                }),
+                                description: t("settingsBackups.orphanMediaConfirmDesc", {
+                                  size: formatBytes(orphanReport.totalBytes),
+                                }),
+                                confirmLabel: t("common.delete"),
+                                variant: "destructive",
+                              });
+                              if (!ok) return;
+                              setCleaningOrphans(true);
+                              try {
+                                const cleaned = await api.cleanOrphanMedia();
+                                setOrphanReport({
+                                  orphanCount: 0,
+                                  totalBytes: 0,
+                                  sampleFiles: [],
+                                });
+                                notifySuccess(
+                                  t("settingsBackups.orphanMediaCleanedTitle"),
+                                  t("settingsBackups.orphanMediaCleanedDesc", {
+                                    count: cleaned.removedCount,
+                                    size: formatBytes(cleaned.freedBytes),
+                                  })
+                                );
+                              } catch (err) {
+                                showErrorDialog(t("settingsBackups.orphanMediaError"), err);
+                              } finally {
+                                setCleaningOrphans(false);
+                              }
+                            }}
+                          >
+                            {cleaningOrphans
+                              ? t("settingsBackups.orphanMediaCleaningBtn")
+                              : t("settingsBackups.orphanMediaCleanBtn", {
+                                  count: orphanReport.orphanCount,
+                                })}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Temporary UI Cache Cleaner */}
+                    <div className="px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-xs">{t("settingsBackups.uiCacheTitle")}</div>
+                        <div className="text-[11px] text-muted-foreground mt-0.5">
+                          {uiCacheSummary ?? t("settingsBackups.uiCacheDesc")}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const ok = await confirmAction({
+                            title: t("settingsBackups.uiCacheConfirmTitle"),
+                            description: t("settingsBackups.uiCacheConfirmDesc"),
+                            confirmLabel: t("settingsBackups.uiCacheBtn"),
+                          });
+                          if (!ok) return;
+                          const res = clearSafeUiCache();
+                          const summary = t("settingsBackups.uiCacheResult", {
+                            count: res.clearedCount,
+                            size: formatBytes(res.freedBytes),
+                          });
+                          setUiCacheSummary(summary);
+                          notifySuccess(
+                            t("settingsBackups.uiCacheCleanedTitle"),
+                            res.clearedCount > 0
+                              ? t("settingsBackups.uiCacheCleanedDesc", {
+                                  count: res.clearedCount,
+                                  size: formatBytes(res.freedBytes),
+                                })
+                              : t("settingsBackups.uiCacheAlreadyCleanDesc")
+                          );
+                        }}
+                      >
+                        {t("settingsBackups.uiCacheBtn")}
+                      </Button>
+                    </div>
+
                     {/* Local Rotating System Logs */}
                     <div className="px-3.5 py-3 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3614,6 +3844,17 @@ export const SettingsWorkspace: React.FC = () => {
             className="space-y-3.5"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (
+                newUserPersonMode === "existing"
+                  ? !newUserPersonUuid
+                  : !newUserPersonFirst.trim() || !newUserPersonLast.trim()
+              ) {
+                showErrorDialog(
+                  t("settingsUsers.createError"),
+                  t("people.personRequiredError")
+                );
+                return;
+              }
               if (isPasswordPolicyBlocked(newPassword, requireStrongPassword)) {
                 showErrorDialog(
                   t("settingsChurch.weakPwTitle"),
@@ -3643,7 +3884,23 @@ export const SettingsWorkspace: React.FC = () => {
               });
               if (!ok) return;
               try {
-                await api.createLocalUser(newUsername, newDisplay, newPassword, newRole);
+                await api.createLocalUser(
+                  newUsername,
+                  newDisplay,
+                  newPassword,
+                  newRole,
+                  newUserPersonMode === "existing" ? newUserPersonUuid : null,
+                  newUserPersonMode === "new"
+                    ? {
+                        firstName: newUserPersonFirst.trim(),
+                        lastName: newUserPersonLast.trim(),
+                        motherLastName: newUserPersonMother.trim() || null,
+                        reference: newUserPersonRef,
+                        notes: newUserPersonNotes.trim() || null,
+                        roleIds: newUserPersonRoleIds,
+                      }
+                    : null
+                );
                 setCreateUserOpen(false);
                 notifySuccess(
                   t("settingsUsers.createSuccessTitle"),
@@ -3655,6 +3912,202 @@ export const SettingsWorkspace: React.FC = () => {
               }
             }}
           >
+            {/* Linked Person Picker / Quick Registration */}
+            <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-semibold">{t("people.personSectionLabel")}</Label>
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-background/90 dark:bg-black/35 border border-input p-0.5">
+                  <button
+                    type="button"
+                    disabled={people.length === 0}
+                    onClick={() => setNewUserPersonMode("existing")}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+                      newUserPersonMode === "existing"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {t("people.linkExistingTab")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewUserPersonMode("new")}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
+                      newUserPersonMode === "new"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {t("people.linkNewTab")}
+                  </button>
+                </div>
+              </div>
+
+              {newUserPersonMode === "existing" ? (
+                <Select
+                  value={newUserPersonUuid}
+                  onValueChange={(val) => {
+                    setNewUserPersonUuid(val);
+                    const picked = people.find((p) => p.uuid === val);
+                    if (picked && newUserUsePersonName) {
+                      setNewDisplay(formatPersonDisplay(picked));
+                    }
+                  }}
+                >
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder={t("people.selectPersonPlaceholder")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {people.map((p) => (
+                      <SelectItem key={p.uuid} value={p.uuid} className="text-xs">
+                        {p.reference === "hna"
+                          ? t("people.refHna")
+                          : p.reference === "visita"
+                            ? t("people.refVisita")
+                            : t("people.refHno")}{" "}
+                        {formatPersonDisplay(p)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <Select
+                    value={newUserPersonRef}
+                    onValueChange={(v) => setNewUserPersonRef(v as PersonReference)}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="hno">{t("people.refHnoFull")}</SelectItem>
+                      <SelectItem value="hna">{t("people.refHnaFull")}</SelectItem>
+                      <SelectItem value="visita">{t("people.refVisitaFull")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    maxLength={80}
+                    value={newUserPersonFirst}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setNewUserPersonFirst(v);
+                      if (newUserUsePersonName) {
+                        setNewDisplay(
+                          [v.trim(), newUserPersonLast.trim(), newUserPersonMother.trim()]
+                            .filter(Boolean)
+                            .join(" ")
+                        );
+                      }
+                    }}
+                    placeholder={t("people.firstNameLabel")}
+                  />
+                  <Input
+                    maxLength={80}
+                    value={newUserPersonLast}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setNewUserPersonLast(v);
+                      if (newUserUsePersonName) {
+                        setNewDisplay(
+                          [newUserPersonFirst.trim(), v.trim(), newUserPersonMother.trim()]
+                            .filter(Boolean)
+                            .join(" ")
+                        );
+                      }
+                    }}
+                    placeholder={t("people.lastNameLabel")}
+                  />
+                  <Input
+                    maxLength={80}
+                    value={newUserPersonMother}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setNewUserPersonMother(v);
+                      if (newUserUsePersonName) {
+                        setNewDisplay(
+                          [newUserPersonFirst.trim(), newUserPersonLast.trim(), v.trim()]
+                            .filter(Boolean)
+                            .join(" ")
+                        );
+                      }
+                    }}
+                    placeholder={t("people.motherLastNamePlaceholder")}
+                  />
+                  <div className="sm:col-span-2">
+                    <Input
+                      maxLength={300}
+                      value={newUserPersonNotes}
+                      onChange={(e) => setNewUserPersonNotes(e.target.value)}
+                      placeholder={t("people.notesPlaceholder")}
+                    />
+                  </div>
+                  {churchRoles.length > 0 && (
+                    <div className="sm:col-span-2 space-y-1">
+                      <div className="text-[11px] font-medium text-muted-foreground">
+                        {t("people.rolesLabel")}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {churchRoles.map((role) => {
+                          const selected = newUserPersonRoleIds.includes(role.id);
+                          return (
+                            <button
+                              key={role.id}
+                              type="button"
+                              onClick={() =>
+                                setNewUserPersonRoleIds((prev) =>
+                                  prev.includes(role.id)
+                                    ? prev.filter((id) => id !== role.id)
+                                    : [...prev, role.id]
+                                )
+                              }
+                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium border transition-colors ${
+                                selected
+                                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                  : "bg-background/70 text-muted-foreground border-border/70 hover:text-foreground hover:bg-accent/50"
+                              }`}
+                            >
+                              {newUserPersonRef === "hna" ? role.labelF : role.labelM}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/50">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium">{t("people.usePersonNameToggle")}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {t("people.usePersonNameToggleDesc")}
+                  </div>
+                </div>
+                <Switch
+                  checked={newUserUsePersonName}
+                  onCheckedChange={(checked) => {
+                    setNewUserUsePersonName(checked);
+                    if (checked) {
+                      if (newUserPersonMode === "existing") {
+                        const picked = people.find((p) => p.uuid === newUserPersonUuid);
+                        if (picked) setNewDisplay(formatPersonDisplay(picked));
+                      } else {
+                        setNewDisplay(
+                          [
+                            newUserPersonFirst.trim(),
+                            newUserPersonLast.trim(),
+                            newUserPersonMother.trim(),
+                          ]
+                            .filter(Boolean)
+                            .join(" ")
+                        );
+                      }
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="new-user-username">{t("settingsUsers.usernameLabel")}</Label>
@@ -3691,8 +4144,12 @@ export const SettingsWorkspace: React.FC = () => {
                 leftIcon={<UserIcon />}
                 maxLength={80}
                 value={newDisplay}
-                onChange={(e) => setNewDisplay(e.target.value)}
+                onChange={(e) => {
+                  setNewUserUsePersonName(false);
+                  setNewDisplay(e.target.value);
+                }}
                 placeholder={t("settingsUsers.displayNamePlaceholder")}
+                disabled={newUserUsePersonName}
                 required
               />
             </div>
@@ -3741,6 +4198,9 @@ export const SettingsWorkspace: React.FC = () => {
                 disabled={
                   !newUsername.trim() ||
                   !newDisplay.trim() ||
+                  (newUserPersonMode === "existing"
+                    ? !newUserPersonUuid
+                    : !newUserPersonFirst.trim() || !newUserPersonLast.trim()) ||
                   isPasswordPolicyBlocked(newPassword, requireStrongPassword) ||
                   newPassword !== newPasswordConfirm
                 }
@@ -3931,14 +4391,18 @@ export const SettingsWorkspace: React.FC = () => {
                   });
                   if (!ok) return;
                   try {
-                    await api.updateLocalUser(
+                    const updated = await api.updateLocalUser(
                       editingUser.uuid,
                       editUserDisplay,
                       editUserRole,
                       editUserActive,
                       editUserPassword ? editUserCurrentPassword : null,
-                      editUserPassword || null
+                      editUserPassword || null,
+                      editUserPersonUuid || null
                     );
+                    if (activeUser && updated.uuid === activeUser.uuid) {
+                      setSession(updated, church);
+                    }
                     setEditingUser(null);
                     notifySuccess(
                       t("settingsUsers.editSuccessTitle"),
@@ -3957,11 +4421,72 @@ export const SettingsWorkspace: React.FC = () => {
                     leftIcon={<UserIcon />}
                     maxLength={80}
                     value={editUserDisplay}
-                    onChange={(e) => setEditUserDisplay(e.target.value)}
+                    onChange={(e) => {
+                      setEditUserUsePersonName(false);
+                      setEditUserDisplay(e.target.value);
+                    }}
+                    disabled={editUserUsePersonName && Boolean(editUserPersonUuid)}
                     required
                     autoFocus
                   />
                 </div>
+
+                {people.length > 0 && (
+                  <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+                    <div className="space-y-1.5">
+                      <Label>{t("people.personSectionLabel")}</Label>
+                      <Select
+                        value={editUserPersonUuid}
+                        onValueChange={(val) => {
+                          setEditUserPersonUuid(val);
+                          const picked = people.find((p) => p.uuid === val);
+                          if (picked && editUserUsePersonName) {
+                            setEditUserDisplay(formatPersonDisplay(picked));
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue placeholder={t("people.selectPersonPlaceholder")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {people.map((p) => (
+                            <SelectItem key={p.uuid} value={p.uuid} className="text-xs">
+                              {p.reference === "hna"
+                                ? t("people.refHna")
+                                : p.reference === "visita"
+                                  ? t("people.refVisita")
+                                  : t("people.refHno")}{" "}
+                              {formatPersonDisplay(p)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {editUserPersonUuid && (
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/50">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-medium">
+                            {t("people.usePersonNameToggle")}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {t("people.usePersonNameToggleDesc")}
+                          </div>
+                        </div>
+                        <Switch
+                          checked={editUserUsePersonName}
+                          onCheckedChange={(checked) => {
+                            setEditUserUsePersonName(checked);
+                            if (checked) {
+                              const picked = people.find((p) => p.uuid === editUserPersonUuid);
+                              if (picked) setEditUserDisplay(formatPersonDisplay(picked));
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
@@ -4721,6 +5246,7 @@ export const SettingsWorkspace: React.FC = () => {
                         onChange={(e) => setFactoryAdminPass(e.target.value)}
                         placeholder={t("settingsExtra.factoryAdminPassPlaceholder")}
                         className="pr-9"
+                        clearable={false}
                         required
                       />
                       <button
@@ -4732,7 +5258,7 @@ export const SettingsWorkspace: React.FC = () => {
                         }
                         aria-pressed={showFactoryAdminPass}
                         onClick={() => setShowFactoryAdminPass((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-muted-foreground hover:text-foreground"
                       >
                         {showFactoryAdminPass ? (
                           <EyeOff className="h-3.5 w-3.5" />
@@ -4753,6 +5279,7 @@ export const SettingsWorkspace: React.FC = () => {
                         onChange={(e) => setFactoryRecoveryCode(e.target.value)}
                         placeholder={t("settingsExtra.factoryRecoveryPlaceholder")}
                         className="pr-9 font-mono"
+                        clearable={false}
                         required
                       />
                       <button
@@ -4764,7 +5291,7 @@ export const SettingsWorkspace: React.FC = () => {
                         }
                         aria-pressed={showFactoryRecovery}
                         onClick={() => setShowFactoryRecovery((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-muted-foreground hover:text-foreground"
                       >
                         {showFactoryRecovery ? (
                           <EyeOff className="h-3.5 w-3.5" />
@@ -4877,6 +5404,7 @@ export const SettingsWorkspace: React.FC = () => {
                       onChange={(e) => setRegenAdminPass(e.target.value)}
                       placeholder={t("settingsExtra.regenAdminPassPlaceholder")}
                       className="pr-9"
+                      clearable={false}
                       autoFocus
                       required
                     />
@@ -4889,7 +5417,7 @@ export const SettingsWorkspace: React.FC = () => {
                       }
                       aria-pressed={showRegenAdminPass}
                       onClick={() => setShowRegenAdminPass((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-muted-foreground hover:text-foreground"
                     >
                       {showRegenAdminPass ? (
                         <EyeOff className="h-3.5 w-3.5" />

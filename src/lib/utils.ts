@@ -207,3 +207,91 @@ export function formatSongTitle(raw: string): string {
     })
     .join(" ");
 }
+
+/**
+ * Accent-insensitive, lowercased, trimmed normalization for local search filtering.
+ */
+export function normalizeSearchText(value?: string | null): string {
+  if (!value) return "";
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Formats a person's full name (firstName + lastName + optional motherLastName),
+ * ignoring blank or placeholder "-" values.
+ */
+export function formatPersonFullName(person: {
+  firstName: string;
+  lastName: string;
+  motherLastName?: string | null;
+}): string {
+  return [person.firstName, person.lastName, person.motherLastName]
+    .map((s) => (s ?? "").trim())
+    .filter((s) => s && s !== "-")
+    .join(" ");
+}
+
+/**
+ * Produces a filesystem-safe filename stem from an arbitrary title/name.
+ */
+export function sanitizeFilename(value?: string | null, fallback = "archivo"): string {
+  const cleaned = (value ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ\s-_]/g, "")
+    .replace(/\s+/g, "_");
+  return cleaned || fallback;
+}
+
+const SAFE_UI_CACHE_KEY_PREFIXES = [
+  "himnario.ytTitleCache",
+  "himnario.songDraft.",
+  "church_poster_prefs_",
+  "himnario.cache.",
+];
+
+/**
+ * Clears ONLY temporary UI caches in localStorage & sessionStorage without touching
+ * user preferences (theme, locale, accent, shortcuts, onboarding) or SQLite data.
+ */
+export function clearSafeUiCache(): { clearedCount: number; freedBytes: number } {
+  let clearedCount = 0;
+  let freedBytes = 0;
+
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      if (SAFE_UI_CACHE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      const val = window.localStorage.getItem(key) ?? "";
+      freedBytes += (key.length + val.length) * 2;
+      window.localStorage.removeItem(key);
+      clearedCount += 1;
+    }
+  } catch {
+    // ignore storage access errors
+  }
+
+  try {
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i);
+      if (!key) continue;
+      const val = window.sessionStorage.getItem(key) ?? "";
+      freedBytes += (key.length + val.length) * 2;
+      clearedCount += 1;
+    }
+    window.sessionStorage.clear();
+  } catch {
+    // ignore storage access errors
+  }
+
+  return { clearedCount, freedBytes };
+}

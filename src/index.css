@@ -76,6 +76,12 @@
     overflow: hidden;
   }
 
+  /* Hide Edge/WebView2 native password reveal & clear icons so custom toggles never duplicate */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+
   /* Prevent WKWebView/Safari focus outline hairline when clicking empty space in main landmark,
      while keeping programmatic focus & skip-link accessibility intact */
   #main-content:focus,

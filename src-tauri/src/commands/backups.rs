@@ -3,7 +3,9 @@ use crate::db::factory_defaults::{
     FactoryDefaultsManifest, FactoryResetResult,
 };
 use crate::error::AppResult;
-use crate::services::backup_service::{self, AutoBackupStatus};
+use crate::services::backup_service::{
+    self, AutoBackupStatus, DatabaseOptimizeResult, OrphanMediaCleanResult, OrphanMediaReport,
+};
 use crate::services::content_package_service::{
     self, ContentPackageExportOptions, ContentPackageExportResult, ContentPackageImportResult,
 };
@@ -166,6 +168,27 @@ pub async fn check_database_integrity(state: State<'_, AppState>) -> AppResult<S
         let result: String =
             conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         Ok(result)
+    })
+}
+
+#[tauri::command]
+pub async fn optimize_database(state: State<'_, AppState>) -> AppResult<DatabaseOptimizeResult> {
+    state.with_admin(|conn, _| backup_service::optimize_database(conn, &state.db_path))
+}
+
+#[tauri::command]
+pub async fn scan_orphan_media(state: State<'_, AppState>) -> AppResult<OrphanMediaReport> {
+    state.with_admin(|conn, admin| {
+        let media_dir = state.resolve_media_dir(conn, &admin.uuid);
+        backup_service::scan_orphan_media(conn, &media_dir)
+    })
+}
+
+#[tauri::command]
+pub async fn clean_orphan_media(state: State<'_, AppState>) -> AppResult<OrphanMediaCleanResult> {
+    state.with_admin(|conn, admin| {
+        let media_dir = state.resolve_media_dir(conn, &admin.uuid);
+        backup_service::clean_orphan_media(conn, &media_dir)
     })
 }
 

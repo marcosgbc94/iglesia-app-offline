@@ -360,6 +360,240 @@ pub fn import_backup_archive(
     Ok(())
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseOptimizeResult {
+    pub size_before_bytes: u64,
+    pub size_after_bytes: u64,
+    pub freed_bytes: u64,
+    pub fts_rebuilt: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrphanMediaReport {
+    pub orphan_count: usize,
+    pub total_bytes: u64,
+    pub sample_files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrphanMediaCleanResult {
+    pub removed_count: usize,
+    pub freed_bytes: u64,
+}
+
+fn sqlite_bundle_size_bytes(db_path: &Path) -> u64 {
+    let base = db_path.to_string_lossy();
+    let paths = [
+        db_path.to_path_buf(),
+        PathBuf::from(format!("{base}-wal")),
+        PathBuf::from(format!("{base}-shm")),
+    ];
+    paths
+        .iter()
+        .filter_map(|p| fs::metadata(p).ok().map(|m| m.len()))
+        .sum()
+}
+
+/// Safely optimizes and compacts the SQLite database without deleting any user data:
+/// - Rebuilds FTS5 full-text search indexes (songs + Bible verses)
+/// - Runs `PRAGMA optimize`
+/// - Runs `VACUUM` to reclaim empty pages
+/// - Truncates the WAL journal via `PRAGMA wal_checkpoint(TRUNCATE)`
+pub fn optimize_database(conn: &Connection, db_path: &Path) -> AppResult<DatabaseOptimizeResult> {
+    let size_before_bytes = sqlite_bundle_size_bytes(db_path);
+
+    let mut fts_rebuilt = false;
+    if conn
+        .execute("INSERT INTO canciones_fts(canciones_fts) VALUES('rebuild')", [])
+        .is_ok()
+    {
+        fts_rebuilt = true;
+    }
+    if conn
+        .execute(
+            "INSERT INTO biblia_versiculos_fts(biblia_versiculos_fts) VALUES('rebuild')",
+            [],
+        )
+        .is_ok()
+    {
+        fts_rebuilt = true;
+    }
+
+    conn.execute_batch(
+        r#"
+        PRAGMA optimize;
+        VACUUM;
+        PRAGMA wal_checkpoint(TRUNCATE);
+        "#,
+    )?;
+
+    let size_after_bytes = sqlite_bundle_size_bytes(db_path);
+    let freed_bytes = size_before_bytes.saturating_sub(size_after_bytes);
+
+    Ok(DatabaseOptimizeResult {
+        size_before_bytes,
+        size_after_bytes,
+        freed_bytes,
+        fts_rebuilt,
+    })
+}
+
+fn normalize_ref_token(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .trim_start_matches("./")
+        .trim_start_matches('/')
+        .to_lowercase()
+}
+
+fn collect_referenced_media_tokens(conn: &Connection) -> Vec<String> {
+    let mut tokens: Vec<String> = Vec::new();
+    let queries = [
+        "SELECT ruta_relativa FROM cancion_medios_locales WHERE ruta_relativa IS NOT NULL",
+        "SELECT ruta_relativa FROM assets_fondo WHERE ruta_relativa IS NOT NULL",
+        "SELECT fondo_ruta FROM preferencias_proyector WHERE fondo_ruta IS NOT NULL",
+        "SELECT salvapantallas_ruta FROM preferencias_proyector WHERE salvapantallas_ruta IS NOT NULL",
+        "SELECT estilo_visor_retorno_json FROM preferencias_proyector WHERE estilo_visor_retorno_json IS NOT NULL",
+        "SELECT valor FROM parametros_sistema WHERE valor IS NOT NULL",
+    ];
+    for sql in queries {
+        if let Ok(mut stmt) = conn.prepare(sql) {
+            if let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) {
+                for val in rows.flatten() {
+                    let norm = normalize_ref_token(&val);
+                    if !norm.is_empty() {
+                        tokens.push(norm);
+                    }
+                }
+            }
+        }
+    }
+    tokens
+}
+
+fn walk_files_recursive(root: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
+            walk_files_recursive(&path, out);
+        } else if ft.is_file() {
+            out.push(path);
+        }
+    }
+}
+
+fn prune_empty_subdirs(dir: &Path, is_root: bool) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if let Ok(ft) = entry.file_type() {
+            if ft.is_dir() && !ft.is_symlink() {
+                prune_empty_subdirs(&path, false);
+            }
+        }
+    }
+    if !is_root {
+        let _ = fs::remove_dir(dir);
+    }
+}
+
+fn find_orphan_media_files(conn: &Connection, media_dir: &Path) -> Vec<(PathBuf, String, u64)> {
+    if !media_dir.exists() || !media_dir.is_dir() {
+        return Vec::new();
+    }
+    let refs = collect_referenced_media_tokens(conn);
+    let mut all_files = Vec::new();
+    walk_files_recursive(media_dir, &mut all_files);
+    let mut orphans: Vec<(PathBuf, String, u64)> = Vec::new();
+
+    for path in all_files {
+        let rel = match path.strip_prefix(media_dir) {
+            Ok(r) => r.to_string_lossy().replace('\\', "/"),
+            Err(_) => continue,
+        };
+        let rel_norm = normalize_ref_token(&rel);
+        let file_name_norm = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(normalize_ref_token)
+            .unwrap_or_default();
+
+        // Conservative check: if either the relative path or filename appears in ANY
+        // database reference (including trashed items, backgrounds, logos, or settings),
+        // treat it as referenced and NEVER mark it as orphan.
+        let is_referenced = refs.iter().any(|r| {
+            r == &rel_norm
+                || r.ends_with(&format!("/{rel_norm}"))
+                || (!file_name_norm.is_empty() && r.contains(&file_name_norm))
+        });
+
+        if !is_referenced {
+            let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            orphans.push((path, rel, size));
+        }
+    }
+
+    orphans.sort_by(|a, b| b.2.cmp(&a.2));
+    orphans
+}
+
+/// Scans `media_dir` for files that are not referenced anywhere in SQLite.
+pub fn scan_orphan_media(conn: &Connection, media_dir: &Path) -> AppResult<OrphanMediaReport> {
+    let orphans = find_orphan_media_files(conn, media_dir);
+    let total_bytes: u64 = orphans.iter().map(|(_, _, sz)| *sz).sum();
+    let sample_files = orphans
+        .iter()
+        .take(5)
+        .map(|(_, rel, _)| rel.clone())
+        .collect();
+    Ok(OrphanMediaReport {
+        orphan_count: orphans.len(),
+        total_bytes,
+        sample_files,
+    })
+}
+
+/// Removes only verified orphan files from `media_dir`, preserving all referenced media.
+pub fn clean_orphan_media(
+    conn: &Connection,
+    media_dir: &Path,
+) -> AppResult<OrphanMediaCleanResult> {
+    let orphans = find_orphan_media_files(conn, media_dir);
+    let mut removed_count = 0usize;
+    let mut freed_bytes = 0u64;
+
+    for (path, _, size) in orphans {
+        if fs::remove_file(&path).is_ok() {
+            removed_count += 1;
+            freed_bytes += size;
+        }
+    }
+
+    // Best-effort removal of now-empty subdirectories inside media_dir (never media_dir itself)
+    if media_dir.exists() {
+        prune_empty_subdirs(media_dir, true);
+    }
+
+    Ok(OrphanMediaCleanResult {
+        removed_count,
+        freed_bytes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,5 +641,51 @@ mod tests {
             )
             .unwrap();
         assert_eq!(restored, "diario");
+    }
+
+    #[test]
+    fn optimize_database_and_orphan_media_preserve_all_referenced_data() {
+        let tmp = tempdir().unwrap();
+        let db_path = tmp.path().join("himnario.sqlite");
+        let backup_dir = tmp.path().join("backups");
+        let media_dir = tmp.path().join("media");
+        fs::create_dir_all(media_dir.join("backgrounds")).unwrap();
+
+        let manager = DatabaseManager::new(db_path.clone(), backup_dir);
+        let conn = manager.open_and_migrate().unwrap();
+
+        // Optimize DB works cleanly and reports sizes
+        let opt = optimize_database(&conn, &db_path).unwrap();
+        assert!(opt.size_before_bytes > 0);
+        assert!(opt.size_after_bytes > 0);
+        assert!(opt.fts_rebuilt);
+
+        // Create one referenced file (in assets_fondo) and one orphan file
+        let kept_file = media_dir.join("backgrounds").join("kept_bg.jpg");
+        let orphan_file = media_dir.join("backgrounds").join("unused_old.mp4");
+        fs::write(&kept_file, b"kept-bytes").unwrap();
+        fs::write(&orphan_file, b"orphan-bytes-12345").unwrap();
+
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            r#"
+            INSERT INTO assets_fondo (
+                uuid, usuario_uuid, nombre, tipo, ruta_relativa, es_sistema,
+                fecha_creacion, fecha_modificacion, activo, vigencia, actualizado_en
+            ) VALUES ('bg-1', 'u-1', 'Fondo', 'image', 'backgrounds/kept_bg.jpg', 0, ?1, ?1, 1, 1, ?1)
+            "#,
+            rusqlite::params![now],
+        )
+        .unwrap();
+
+        let scan = scan_orphan_media(&conn, &media_dir).unwrap();
+        assert_eq!(scan.orphan_count, 1);
+        assert_eq!(scan.total_bytes, 18);
+
+        let cleaned = clean_orphan_media(&conn, &media_dir).unwrap();
+        assert_eq!(cleaned.removed_count, 1);
+        assert_eq!(cleaned.freed_bytes, 18);
+        assert!(kept_file.exists());
+        assert!(!orphan_file.exists());
     }
 }

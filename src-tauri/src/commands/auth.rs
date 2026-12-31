@@ -1,4 +1,6 @@
-use crate::domain::{ChurchConfig, SetupInitialResult, SetupStatus, User, UserRole};
+use crate::domain::{
+    ChurchConfig, ChurchRole, Person, PersonInput, SetupInitialResult, SetupStatus, User, UserRole,
+};
 use crate::error::{AppError, AppResult};
 use crate::services::auth::{self, InitialSetupInput};
 use crate::state::AppState;
@@ -22,14 +24,28 @@ pub async fn login_user(
     state: State<'_, AppState>,
     user_uuid: String,
     password: Option<String>,
+    role: Option<UserRole>,
 ) -> AppResult<User> {
-    let user = state.with_db(|conn| auth::authenticate_user(conn, &user_uuid, password.as_deref()))?;
+    let user = state.with_db(|conn| {
+        auth::authenticate_user_with_role(conn, &user_uuid, password.as_deref(), role)
+    })?;
     let mut active = state
         .active_user
         .lock()
         .map_err(|_| AppError::Internal("Session lock poisoned".into()))?;
     *active = Some(user.clone());
     Ok(user)
+}
+
+#[tauri::command]
+pub async fn switch_active_role(state: State<'_, AppState>, role: UserRole) -> AppResult<User> {
+    let updated = state.with_session(|conn, actor| auth::switch_active_role(conn, actor, role))?;
+    let mut active = state
+        .active_user
+        .lock()
+        .map_err(|_| AppError::Internal("Session lock poisoned".into()))?;
+    *active = Some(updated.clone());
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -58,15 +74,90 @@ pub async fn create_local_user(
     display_name: String,
     password: String,
     role: UserRole,
+    person_uuid: Option<String>,
+    new_person: Option<PersonInput>,
+    roles: Option<Vec<UserRole>>,
 ) -> AppResult<User> {
-    state.with_admin(|conn, _| {
-        auth::create_user_internal(conn, &username, &display_name, &password, role)
+    state.with_admin(|conn, admin| {
+        auth::create_user_with_person_and_roles(
+            conn,
+            Some(&admin.uuid),
+            &username,
+            &display_name,
+            &password,
+            role,
+            roles.as_deref(),
+            person_uuid.as_deref(),
+            new_person.as_ref(),
+        )
     })
 }
 
 #[tauri::command]
-pub async fn list_all_users(state: State<'_, AppState>) -> AppResult<Vec<User>> {
-    state.with_admin(|conn, _| auth::list_all_users(conn))
+pub async fn list_church_roles(state: State<'_, AppState>) -> AppResult<Vec<ChurchRole>> {
+    state.with_db(auth::list_church_roles)
+}
+
+#[tauri::command]
+pub async fn list_people(
+    state: State<'_, AppState>,
+    include_deleted: Option<bool>,
+) -> AppResult<Vec<Person>> {
+    if include_deleted.unwrap_or(false) {
+        state.with_admin(|conn, _| auth::list_people(conn, true))
+    } else {
+        state.with_session(|conn, _| auth::list_people(conn, false))
+    }
+}
+
+#[tauri::command]
+pub async fn create_person(
+    state: State<'_, AppState>,
+    input: PersonInput,
+) -> AppResult<Person> {
+    state.with_admin(|conn, admin| auth::create_person(conn, Some(&admin.uuid), &input))
+}
+
+#[tauri::command]
+pub async fn update_person(
+    state: State<'_, AppState>,
+    person_uuid: String,
+    input: PersonInput,
+    active: bool,
+) -> AppResult<Person> {
+    state.with_admin(|conn, admin| auth::update_person(conn, admin, &person_uuid, &input, active))
+}
+
+#[tauri::command]
+pub async fn delete_person(state: State<'_, AppState>, person_uuid: String) -> AppResult<()> {
+    state.with_admin(|conn, admin| auth::delete_person(conn, admin, &person_uuid))
+}
+
+#[tauri::command]
+pub async fn restore_person(state: State<'_, AppState>, person_uuid: String) -> AppResult<Person> {
+    state.with_admin(|conn, admin| auth::restore_person(conn, admin, &person_uuid))
+}
+
+#[tauri::command]
+pub async fn list_all_users(
+    state: State<'_, AppState>,
+    include_deleted: Option<bool>,
+) -> AppResult<Vec<User>> {
+    let trash = include_deleted.unwrap_or(false);
+    state.with_admin(|conn, _| auth::list_all_users(conn, trash))
+}
+
+#[tauri::command]
+pub async fn delete_local_user(state: State<'_, AppState>, user_uuid: String) -> AppResult<()> {
+    state.with_admin(|conn, admin| auth::delete_local_user(conn, admin, &user_uuid))
+}
+
+#[tauri::command]
+pub async fn restore_local_user(
+    state: State<'_, AppState>,
+    user_uuid: String,
+) -> AppResult<User> {
+    state.with_admin(|conn, admin| auth::restore_local_user(conn, admin, &user_uuid))
 }
 
 #[tauri::command]
@@ -78,19 +169,35 @@ pub async fn update_local_user(
     active_flag: bool,
     current_password: Option<String>,
     new_password: Option<String>,
+    person_uuid: Option<String>,
+    roles: Option<Vec<UserRole>>,
 ) -> AppResult<User> {
-    state.with_admin(|conn, admin| {
-        auth::update_local_user(
+    let updated = state.with_admin(|conn, admin| {
+        auth::update_local_user_with_roles(
             conn,
             admin,
             &user_uuid,
             &display_name,
             role,
+            roles.as_deref(),
             active_flag,
             current_password.as_deref(),
             new_password.as_deref(),
+            person_uuid.as_deref(),
         )
-    })
+    })?;
+    if let Ok(mut active) = state.active_user.lock() {
+        if let Some(curr) = active.as_ref() {
+            if curr.uuid == updated.uuid {
+                let mut next = updated.clone();
+                if next.roles.contains(&curr.role) {
+                    next.role = curr.role;
+                }
+                *active = Some(next);
+            }
+        }
+    }
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -149,6 +256,8 @@ pub async fn update_church_config(
     address: Option<String>,
     pastor: Option<String>,
     ccli_number: Option<String>,
+    denomination: Option<String>,
+    denomination_other: Option<String>,
 ) -> AppResult<ChurchConfig> {
     state.with_admin(|conn, admin| {
         auth::update_church_config(
@@ -158,6 +267,8 @@ pub async fn update_church_config(
             address.as_deref(),
             pastor.as_deref(),
             ccli_number.as_deref(),
+            denomination.as_deref(),
+            denomination_other.as_deref(),
         )
     })
 }

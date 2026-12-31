@@ -80,7 +80,14 @@ export const GlobalNotifications: React.FC = () => {
                 </div>
               </div>
 
-              <DialogFooter>
+              <DialogFooter className="sm:justify-between items-center gap-2">
+                {errorDialog.code ? (
+                  <span className="text-[10.5px] font-mono text-muted-foreground select-all">
+                    {t("errors.codeLabel", { code: errorDialog.code })}
+                  </span>
+                ) : (
+                  <span />
+                )}
                 <Button type="button" variant="destructive" size="sm" autoFocus onClick={closeErrorDialog}>
                   {t("common.understood")}
                 </Button>

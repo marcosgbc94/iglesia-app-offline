@@ -20,8 +20,10 @@ export type ShortcutActionId =
   | "nav_bible"
   | "nav_alerts"
   | "nav_setlists"
+  | "nav_planner"
   | "nav_styles"
   | "nav_stats"
+  | "nav_church"
   | "nav_settings";
 
 export interface ShortcutActionMeta {
@@ -83,18 +85,32 @@ export const SHORTCUT_ACTIONS: ShortcutActionMeta[] = [
     defaultCombo: "Mod+4",
   },
   {
+    id: "nav_planner",
+    labelKey: "shortcuts.nav_planner_label",
+    descriptionKey: "shortcuts.nav_planner_desc",
+    category: "navigation",
+    defaultCombo: "Mod+5",
+  },
+  {
     id: "nav_styles",
     labelKey: "shortcuts.nav_styles_label",
     descriptionKey: "shortcuts.nav_styles_desc",
     category: "navigation",
-    defaultCombo: "Mod+5",
+    defaultCombo: "Mod+6",
   },
   {
     id: "nav_stats",
     labelKey: "shortcuts.nav_stats_label",
     descriptionKey: "shortcuts.nav_stats_desc",
     category: "navigation",
-    defaultCombo: "Mod+6",
+    defaultCombo: "Mod+7",
+  },
+  {
+    id: "nav_church",
+    labelKey: "shortcuts.nav_church_label",
+    descriptionKey: "shortcuts.nav_church_desc",
+    category: "navigation",
+    defaultCombo: "Mod+.",
   },
   {
     id: "nav_settings",

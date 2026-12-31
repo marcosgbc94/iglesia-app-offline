@@ -152,6 +152,15 @@ export const SETTINGS_FAQ_CATALOG: FaqCatalogEntry[] = [
     keywordsKey: "faq.backupsExportKeywords",
     target: { type: "settings", section: "backups" },
   },
+  {
+    id: "backups_maintenance",
+    scope: "settings",
+    adminOnly: true,
+    titleKey: "faq.backupsMaintenanceTitle",
+    descKey: "faq.backupsMaintenanceDesc",
+    keywordsKey: "faq.backupsMaintenanceKeywords",
+    target: { type: "settings", section: "backups" },
+  },
 
   // --- APP SCOPE (Global Command Palette quick help) ---
   {
@@ -201,6 +210,22 @@ export const SETTINGS_FAQ_CATALOG: FaqCatalogEntry[] = [
     descKey: "faq.countdownClockDesc",
     keywordsKey: "faq.countdownClockKeywords",
     target: { type: "action", action: "countdown" },
+  },
+  {
+    id: "church_spaces",
+    scope: "app",
+    titleKey: "faq.churchSpacesTitle",
+    descKey: "faq.churchSpacesDesc",
+    keywordsKey: "faq.churchSpacesKeywords",
+    target: { type: "tab", tab: "church" },
+  },
+  {
+    id: "church_missions",
+    scope: "app",
+    titleKey: "faq.churchMissionsTitle",
+    descKey: "faq.churchMissionsDesc",
+    keywordsKey: "faq.churchMissionsKeywords",
+    target: { type: "tab", tab: "church" },
   },
 ];
 

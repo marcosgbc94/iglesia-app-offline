@@ -695,7 +695,10 @@ mod tests {
             first_name: None,
             last_name: None,
             mother_last_name: None,
+            person_uuid: None,
+            person_reference: None,
             role: UserRole::Administrator,
+            roles: vec![UserRole::Administrator],
             is_church_account: false,
             has_password: true,
             active: true,
@@ -706,6 +709,7 @@ mod tests {
     fn mock_editor() -> User {
         User {
             role: UserRole::Editor,
+            roles: vec![UserRole::Editor],
             ..mock_admin()
         }
     }

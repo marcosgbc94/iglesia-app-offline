@@ -5,8 +5,12 @@ use crate::state::AppState;
 use tauri::State;
 
 #[tauri::command]
-pub async fn list_setlists(state: State<'_, AppState>) -> AppResult<Vec<Setlist>> {
-    state.with_session(|conn, _| setlist_service::list_setlists(conn))
+pub async fn list_setlists(
+    state: State<'_, AppState>,
+    include_deleted: Option<bool>,
+) -> AppResult<Vec<Setlist>> {
+    let trash = include_deleted.unwrap_or(false);
+    state.with_session(|conn, _| setlist_service::list_setlists(conn, trash))
 }
 
 #[tauri::command]
@@ -29,6 +33,14 @@ pub async fn duplicate_setlist(
 #[tauri::command]
 pub async fn delete_setlist(state: State<'_, AppState>, setlist_uuid: String) -> AppResult<()> {
     state.with_editor(|conn, user| setlist_service::delete_setlist(conn, user, &setlist_uuid))
+}
+
+#[tauri::command]
+pub async fn restore_setlist(
+    state: State<'_, AppState>,
+    setlist_uuid: String,
+) -> AppResult<Setlist> {
+    state.with_editor(|conn, user| setlist_service::restore_setlist(conn, user, &setlist_uuid))
 }
 
 #[tauri::command]

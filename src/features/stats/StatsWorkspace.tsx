@@ -554,8 +554,13 @@ export const StatsWorkspace: React.FC = () => {
           <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 truncate">
             {t("statsExtra.kpiWithChords")}
           </span>
-          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
-            {stats.songsWithChords}
+          <div className="relative z-10">
+            <div className="text-2xl font-black tabular-nums leading-none">
+              {stats.songsWithChords}
+            </div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">
+              {t("statsExtra.songsCenterLabel")}
+            </div>
           </div>
         </div>
 
@@ -565,8 +570,13 @@ export const StatsWorkspace: React.FC = () => {
           <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 truncate">
             {t("statsExtra.kpiWithMedia")}
           </span>
-          <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
-            {stats.songsWithMedia}
+          <div className="relative z-10">
+            <div className="text-2xl font-black tabular-nums leading-none">
+              {stats.songsWithMedia}
+            </div>
+            <div className="text-[10px] text-muted-foreground mt-0.5">
+              {t("statsExtra.songsCenterLabel")}
+            </div>
           </div>
         </div>
 
@@ -671,8 +681,13 @@ export const StatsWorkspace: React.FC = () => {
               <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 truncate">
                 {t("statsExtra.kpiDrafts")}
               </span>
-              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
-                {stats.draftSongs}
+              <div className="relative z-10">
+                <div className="text-2xl font-black tabular-nums leading-none">
+                  {stats.draftSongs}
+                </div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">
+                  {t("statsExtra.songsCenterLabel")}
+                </div>
               </div>
             </div>
 
@@ -681,8 +696,13 @@ export const StatsWorkspace: React.FC = () => {
               <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground truncate">
                 {t("statsExtra.kpiHidden")}
               </span>
-              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
-                {stats.hiddenSongs}
+              <div className="relative z-10">
+                <div className="text-2xl font-black tabular-nums leading-none">
+                  {stats.hiddenSongs}
+                </div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">
+                  {t("statsExtra.songsCenterLabel")}
+                </div>
               </div>
             </div>
 
@@ -691,8 +711,13 @@ export const StatsWorkspace: React.FC = () => {
               <span className="relative z-10 text-[10.5px] font-bold uppercase tracking-wider text-destructive truncate">
                 {t("statsExtra.kpiTrash")}
               </span>
-              <div className="relative z-10 text-2xl font-black tabular-nums leading-none">
-                {stats.deletedSongs}
+              <div className="relative z-10">
+                <div className="text-2xl font-black tabular-nums leading-none">
+                  {stats.deletedSongs}
+                </div>
+                <div className="text-[10px] text-muted-foreground mt-0.5">
+                  {t("statsExtra.songsCenterLabel")}
+                </div>
               </div>
             </div>
 
@@ -707,6 +732,37 @@ export const StatsWorkspace: React.FC = () => {
             </div>
           </>
         )}
+
+        {/* Church Community Tiles: Members/People + Services Held */}
+        <div className="relative overflow-hidden col-span-2 row-span-1 rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/20 via-teal-500/10 to-card p-4 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <Users className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 text-emerald-500 opacity-[0.13]" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 truncate">
+              {t("statsExtra.kpiPeople")}
+            </span>
+            <span className="rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold tabular-nums shrink-0">
+              {t("statsExtra.kpiPeopleSub", { count: stats.totalMinistries ?? 0 })}
+            </span>
+          </div>
+          <div className="relative z-10 text-3xl font-black tabular-nums leading-none">
+            {stats.totalPeople ?? 0}
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden col-span-2 row-span-1 rounded-2xl border border-rose-500/30 bg-gradient-to-br from-rose-500/20 via-amber-500/10 to-card p-4 shadow-sm flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <CalendarDays className="pointer-events-none absolute -right-3 -bottom-3 h-20 w-20 text-rose-500 opacity-[0.13]" />
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 truncate">
+              {t("statsExtra.kpiServicesHeld")}
+            </span>
+            <span className="rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300 px-2 py-0.5 text-[10px] font-semibold shrink-0">
+              {t("statsExtra.kpiServicesHeldSub")}
+            </span>
+          </div>
+          <div className="relative z-10 text-3xl font-black tabular-nums leading-none">
+            {stats.totalServicesHeld ?? 0}
+          </div>
+        </div>
       </section>
       )}
 
@@ -819,6 +875,67 @@ export const StatsWorkspace: React.FC = () => {
               />
             ) : (
               <HorizontalBarChart data={stats.distributionByGenre} />
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Charts Row 3: People by Ministry/Group + Services Held by Month */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="card-gradient rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-bold">{t("statsExtra.chartPeopleByMinistryTitle")}</h2>
+            </div>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+              {t("statsExtra.chartPeopleByMinistryBadge", {
+                count: (stats.peopleByMinistry ?? []).length,
+              })}
+            </span>
+          </div>
+          <div className="p-5 flex-1">
+            {(stats.peopleByMinistry ?? []).length === 0 ? (
+              <EmptyState
+                compact
+                icon={<Users className="h-5 w-5" />}
+                title={t("statsExtra.chartPeopleByMinistryEmptyTitle")}
+                description={t("statsExtra.chartPeopleByMinistryEmptyDesc")}
+              />
+            ) : (
+              <HorizontalBarChart data={stats.peopleByMinistry ?? []} />
+            )}
+          </div>
+        </div>
+
+        <div className="card-gradient rounded-2xl border border-rose-500/20 bg-gradient-to-br from-rose-500/[0.08] via-card to-card shadow-sm flex flex-col overflow-hidden">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary" />
+              <h2 className="text-sm font-bold">{t("statsExtra.chartServicesByMonthTitle")}</h2>
+            </div>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+              {t("statsExtra.chartServicesByMonthBadge")}
+            </span>
+          </div>
+          <div className="p-5 flex-1">
+            {(stats.servicesByMonth ?? []).every((b) => b.count === 0) ? (
+              <EmptyState
+                compact
+                icon={<CalendarDays className="h-5 w-5" />}
+                title={t("statsExtra.chartServicesByMonthEmptyTitle")}
+                description={t("statsExtra.chartServicesByMonthEmptyDesc")}
+              />
+            ) : (
+              <HorizontalBarChart
+                data={(stats.servicesByMonth ?? []).map((b) => ({
+                  label: formatDateByLocale(`${b.label}-01`, locale, {
+                    month: "short",
+                    year: "numeric",
+                  }),
+                  count: b.count,
+                }))}
+              />
             )}
           </div>
         </div>

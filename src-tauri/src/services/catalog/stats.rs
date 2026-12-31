@@ -1,8 +1,29 @@
 use crate::domain::{DashboardStats, RecentSongStat, StatBucket, TopSongStat, User, UserRole};
 use crate::error::AppResult;
-use chrono::{Duration, Local, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, Timelike, Utc};
 use rusqlite::{params, Connection};
 use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceActivityItem {
+    pub reference_id: String,
+    pub label: String,
+    pub count: i64,
+    pub emitted_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceEmittedActivity {
+    pub event_date: String,
+    pub start_time: Option<String>,
+    pub end_time: Option<String>,
+    pub window_applied: bool,
+    pub songs: Vec<ServiceActivityItem>,
+    pub verses: Vec<ServiceActivityItem>,
+    pub alerts: Vec<ServiceActivityItem>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +106,17 @@ pub fn ensure_user_activity_table(conn: &Connection) -> AppResult<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_actividad_usuario_fecha
             ON actividad_diaria_usuario (usuario_uuid, fecha);
+
+        CREATE TABLE IF NOT EXISTS actividad_alertas_emitidas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            usuario_uuid TEXT NOT NULL,
+            fecha TEXT NOT NULL,
+            referencia_id TEXT NOT NULL,
+            etiqueta TEXT NOT NULL,
+            creado_en TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_actividad_alertas_fecha
+            ON actividad_alertas_emitidas (fecha, creado_en);
         "#,
     )?;
     Ok(())
@@ -98,20 +130,180 @@ pub fn record_user_activity(
     label: &str,
 ) -> AppResult<()> {
     ensure_user_activity_table(conn)?;
-    let db_kind = match kind.trim().to_ascii_lowercase().as_str() {
-        "verse" | "versiculo" | "bible" => "versiculo",
-        _ => "cancion",
-    };
     let today = Local::now().format("%Y-%m-%d").to_string();
     let now = Utc::now().to_rfc3339();
-    conn.execute(
-        r#"
-        INSERT INTO actividad_diaria_usuario (usuario_uuid, fecha, tipo, referencia_id, etiqueta, creado_en)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-        "#,
-        params![actor.uuid, today, db_kind, reference_id, label, now],
-    )?;
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "alert" | "alerta" => {
+            conn.execute(
+                r#"
+                INSERT INTO actividad_alertas_emitidas (usuario_uuid, fecha, referencia_id, etiqueta, creado_en)
+                VALUES (?1, ?2, ?3, ?4, ?5)
+                "#,
+                params![actor.uuid, today, reference_id, label, now],
+            )?;
+        }
+        "verse" | "versiculo" | "bible" => {
+            conn.execute(
+                r#"
+                INSERT INTO actividad_diaria_usuario (usuario_uuid, fecha, tipo, referencia_id, etiqueta, creado_en)
+                VALUES (?1, ?2, 'versiculo', ?3, ?4, ?5)
+                "#,
+                params![actor.uuid, today, reference_id, label, now],
+            )?;
+        }
+        _ => {
+            conn.execute(
+                r#"
+                INSERT INTO actividad_diaria_usuario (usuario_uuid, fecha, tipo, referencia_id, etiqueta, creado_en)
+                VALUES (?1, ?2, 'cancion', ?3, ?4, ?5)
+                "#,
+                params![actor.uuid, today, reference_id, label, now],
+            )?;
+        }
+    }
     Ok(())
+}
+
+fn parse_hhmm_minutes(val: &str) -> Option<i32> {
+    let trimmed = val.trim();
+    if trimmed.len() < 5 || !trimmed.is_char_boundary(5) {
+        return None;
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes[2] != b':' {
+        return None;
+    }
+    let h = trimmed[0..2].parse::<i32>().ok()?;
+    let m = trimmed[3..5].parse::<i32>().ok()?;
+    if (0..=23).contains(&h) && (0..=59).contains(&m) {
+        Some(h * 60 + m)
+    } else {
+        None
+    }
+}
+
+fn rfc3339_local_minutes(ts: &str) -> Option<i32> {
+    let dt = DateTime::parse_from_rfc3339(ts).ok()?.with_timezone(&Local);
+    Some((dt.hour() as i32) * 60 + (dt.minute() as i32))
+}
+
+/// Returns songs, verses, and alerts emitted during a service, matched by date and approximate
+/// time window (`start_time - 30 min` to `end_time + 30 min`, or `start_time + 2h30m + 30 min` if
+/// no end time is set). If no start_time is provided, returns all items emitted on `event_date`.
+pub fn get_service_emitted_activity(
+    conn: &Connection,
+    event_date: &str,
+    start_time: Option<&str>,
+    end_time: Option<&str>,
+) -> AppResult<ServiceEmittedActivity> {
+    ensure_user_activity_table(conn)?;
+    let clean_date = event_date.trim().to_string();
+    let clean_start = start_time.map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let clean_end = end_time.map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+
+    let window_bounds: Option<(i32, i32)> = clean_start
+        .as_deref()
+        .and_then(parse_hhmm_minutes)
+        .map(|s_min| {
+            let e_min = clean_end
+                .as_deref()
+                .and_then(parse_hhmm_minutes)
+                .filter(|&e| e >= s_min)
+                .unwrap_or(s_min + 150);
+            ((s_min - 30).max(0), (e_min + 30).min(24 * 60))
+        });
+
+    let matches_window = |ts: &str| -> bool {
+        match window_bounds {
+            None => true,
+            Some((lo, hi)) => match rfc3339_local_minutes(ts) {
+                Some(m) => m >= lo && m <= hi,
+                None => true,
+            },
+        }
+    };
+
+    let aggregate = |rows: Vec<(String, String, String)>| -> Vec<ServiceActivityItem> {
+        let mut order: Vec<String> = Vec::new();
+        let mut map: std::collections::HashMap<String, ServiceActivityItem> =
+            std::collections::HashMap::new();
+        for (ref_id, label, ts) in rows {
+            if !matches_window(&ts) {
+                continue;
+            }
+            let key = format!("{}::{}", ref_id, label.to_lowercase());
+            if let Some(entry) = map.get_mut(&key) {
+                entry.count += 1;
+            } else {
+                order.push(key.clone());
+                map.insert(
+                    key,
+                    ServiceActivityItem {
+                        reference_id: ref_id,
+                        label,
+                        count: 1,
+                        emitted_at: ts,
+                    },
+                );
+            }
+        }
+        order.into_iter().filter_map(|k| map.remove(&k)).collect()
+    };
+
+    let raw_songs: Vec<(String, String, String)> = {
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT referencia_id, etiqueta, creado_en
+            FROM actividad_diaria_usuario
+            WHERE fecha = ?1 AND tipo = 'cancion'
+            ORDER BY creado_en ASC
+            "#,
+        )?;
+        let rows = stmt
+            .query_map(params![clean_date], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+
+    let raw_verses: Vec<(String, String, String)> = {
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT referencia_id, etiqueta, creado_en
+            FROM actividad_diaria_usuario
+            WHERE fecha = ?1 AND tipo = 'versiculo'
+            ORDER BY creado_en ASC
+            "#,
+        )?;
+        let rows = stmt
+            .query_map(params![clean_date], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+
+    let raw_alerts: Vec<(String, String, String)> = {
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT referencia_id, etiqueta, creado_en
+            FROM actividad_alertas_emitidas
+            WHERE fecha = ?1
+            ORDER BY creado_en ASC
+            "#,
+        )?;
+        let rows = stmt
+            .query_map(params![clean_date], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+
+    Ok(ServiceEmittedActivity {
+        event_date: clean_date,
+        start_time: clean_start,
+        end_time: clean_end,
+        window_applied: window_bounds.is_some(),
+        songs: aggregate(raw_songs),
+        verses: aggregate(raw_verses),
+        alerts: aggregate(raw_alerts),
+    })
 }
 
 /// Returns per-day songs & verses opened for a user over the last `days_count` days.
@@ -596,6 +788,97 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         (None, None, None, None, None, None)
     };
 
+    let today_str = Local::now().format("%Y-%m-%d").to_string();
+    let total_people: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM personas WHERE vigencia = 1 AND activo = 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    let total_ministries: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM ministerios_iglesia WHERE activo = 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    let total_services_held: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM eventos_culto WHERE vigencia = 1 AND tipo_evento = 'culto' AND fecha IS NOT NULL AND TRIM(fecha) != '' AND fecha <= ?1",
+            params![today_str],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+
+    let people_by_ministry: Vec<StatBucket> = conn
+        .prepare(
+            r#"
+            SELECT m.nombre, COUNT(DISTINCT p.uuid) AS cnt
+            FROM ministerios_iglesia m
+            LEFT JOIN ministerio_miembros mm ON mm.ministerio_uuid = m.uuid
+            LEFT JOIN personas p ON p.uuid = mm.persona_uuid AND p.vigencia = 1 AND p.activo = 1
+            WHERE m.activo = 1
+            GROUP BY m.uuid, m.nombre
+            ORDER BY cnt DESC, m.nombre ASC
+            LIMIT 12
+            "#,
+        )
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| {
+                Ok(StatBucket {
+                    label: row.get(0)?,
+                    count: row.get(1)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap_or_default();
+
+    // Build last 6 months (YYYY-MM) series for services held
+    let now_local = Local::now().date_naive();
+    let mut month_keys: Vec<String> = Vec::with_capacity(6);
+    let mut cur_y = now_local.year();
+    let mut cur_m = now_local.month() as i32;
+    for _ in 0..6 {
+        month_keys.push(format!("{cur_y:04}-{cur_m:02}"));
+        cur_m -= 1;
+        if cur_m == 0 {
+            cur_m = 12;
+            cur_y -= 1;
+        }
+    }
+    month_keys.reverse();
+    let mut services_map: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    if let Ok(mut stmt) = conn.prepare(
+        r#"
+        SELECT substr(fecha, 1, 7) AS ym, COUNT(1) AS cnt
+        FROM eventos_culto
+        WHERE vigencia = 1
+          AND tipo_evento = 'culto'
+          AND fecha IS NOT NULL
+          AND TRIM(fecha) != ''
+          AND fecha <= ?1
+          AND substr(fecha, 1, 7) >= ?2
+        GROUP BY ym
+        "#,
+    ) {
+        if let Ok(rows) = stmt.query_map(params![today_str, month_keys[0]], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        }) {
+            for r in rows.flatten() {
+                services_map.insert(r.0, r.1);
+            }
+        }
+    }
+    let services_by_month: Vec<StatBucket> = month_keys
+        .into_iter()
+        .map(|ym| StatBucket {
+            count: services_map.get(&ym).copied().unwrap_or(0),
+            label: ym,
+        })
+        .collect();
+
     Ok(DashboardStats {
         total_songs,
         total_song_types,
@@ -628,6 +911,11 @@ pub fn get_dashboard_stats(conn: &Connection, actor: &User) -> AppResult<Dashboa
         total_setlists,
         total_local_media_bytes,
         total_users,
+        total_people,
+        total_ministries,
+        total_services_held,
+        people_by_ministry,
+        services_by_month,
     })
 }
 
@@ -853,8 +1141,11 @@ mod tests {
             first_name: Some("User".into()),
             last_name: Some(uuid.to_string()),
             mother_last_name: None,
+            person_uuid: None,
+            person_reference: None,
             display_name: format!("User {uuid}"),
             role,
+            roles: vec![role],
             is_church_account: false,
             has_password: true,
             active: true,

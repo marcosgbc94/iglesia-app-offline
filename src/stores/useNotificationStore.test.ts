@@ -27,6 +27,7 @@ describe("useNotificationStore", () => {
     expect(state.errorDialog).toEqual({
       title: "Error al guardar",
       description: "SQLite constraint failed",
+      code: "HD-GEN-001",
     });
 
     state.closeErrorDialog();

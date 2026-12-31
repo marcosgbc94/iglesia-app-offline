@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { AtSign, Church, KeyRound, Languages, Lock, Power, Shield, User as UserIcon } from "lucide-react";
 import { api } from "@/lib/tauriApi";
+import { formatUserFacingError } from "@/lib/errorFormatter";
 import { confirmAction } from "@/stores/useConfirmStore";
 import { useProjectionStore } from "@/stores/useProjectionStore";
 import { useT } from "@/i18n";
@@ -14,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PasswordStrengthMeter, isPasswordWeak } from "@/components/ui/password-strength";
-import type { ChurchConfig, User } from "@/types/models";
+import type { ChurchConfig, User, UserRole } from "@/types/models";
 
 interface LoginScreenProps {
   church: ChurchConfig;
@@ -26,13 +27,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
   const { t, locale, setTemporaryLocale, availableLocales } = useT();
   const churchLogoUrl = useProjectionStore((s) => s.screensaverLogo?.dataUrl ?? null);
 
-  const getRoleLabel = (user: User): string => {
-    if (user.isChurchAccount) return t("auth.roleChurchAccount");
-    if (user.role === "Administrator") return t("auth.roleAdmin");
-    if (user.role === "Editor") return t("auth.roleEditor");
+  const formatSingleRole = (r: UserRole): string => {
+    if (r === "Administrator") return t("auth.roleAdmin");
+    if (r === "Editor") return t("auth.roleEditor");
     return t("auth.roleViewer");
   };
+
+  const getRoleLabel = (user: User): string => {
+    if (user.isChurchAccount) return t("auth.roleChurchAccount");
+    const list = user.roles && user.roles.length > 0 ? user.roles : [user.role];
+    return list.map(formatSingleRole).join(" · ");
+  };
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -44,21 +51,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
   const [recoveryNewPassConfirm, setRecoveryNewPassConfirm] = useState("");
   const [recoverySuccess, setRecoverySuccess] = useState<string | null>(null);
 
-  const handleLogin = async (user: User, pw?: string) => {
+  const handleLogin = async (user: User, pw?: string, role?: UserRole | null) => {
     setError(null);
     setLoading(true);
     try {
-      const logged = await api.loginUser(user.uuid, pw);
+      const logged = await api.loginUser(user.uuid, pw, role);
       onLoggedIn(logged);
     } catch (err) {
-      setError(String(err));
+      setError(formatUserFacingError(err));
     } finally {
       setLoading(false);
     }
   };
 
   const handleSelectUser = (user: User) => {
+    const userRoles = user.roles && user.roles.length > 0 ? user.roles : [user.role];
     setSelectedUser(user);
+    setSelectedRole(user.isChurchAccount ? null : userRoles[0]);
     setPassword("");
     setError(null);
     // One-click entry for "Mi Iglesia" when it has no password
@@ -87,12 +96,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
       setRecoveryNewPass("");
       setRecoveryNewPassConfirm("");
     } catch (err) {
-      setError(String(err));
+      setError(formatUserFacingError(err));
     }
   };
 
   return (
     <div className="relative h-screen w-screen flex items-center justify-center bg-background p-6 overflow-hidden">
+      <div className="absolute top-4 left-4 z-10 flex items-center gap-2.5 select-none">
+        <div className="h-9 w-9 rounded-xl bg-card/85 border border-border/70 p-1 shadow-sm backdrop-blur-sm flex items-center justify-center overflow-hidden">
+          <img
+            src="/logo.png"
+            alt={t("nav.hymnal")}
+            className="h-full w-full object-contain"
+          />
+        </div>
+        <span className="text-sm font-bold uppercase tracking-[0.18em] text-foreground">
+          {t("nav.hymnal")}
+        </span>
+      </div>
+
       <div className="absolute top-4 right-4 z-10">
         <Select value={locale} onValueChange={setTemporaryLocale}>
           <SelectTrigger
@@ -182,27 +204,54 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ church, users, onLogge
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void handleLogin(selectedUser, password);
+                  void handleLogin(selectedUser, password, selectedRole);
                 }}
-                className="flex items-stretch pt-1"
+                className="space-y-2.5 pt-1"
               >
-                <Input
-                  leftIcon={<Lock />}
-                  type="password"
-                  groupClassName="flex-1 h-9 rounded-r-none border-r-0"
-                  maxLength={128}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("auth.passwordForUser", { name: selectedUser.displayName })}
-                  autoFocus
-                />
-                <Button
-                  type="submit"
-                  disabled={loading || !password}
-                  className="h-9 rounded-l-none shrink-0"
-                >
-                  {loading ? t("auth.signingIn") : t("auth.signIn")}
-                </Button>
+                {!selectedUser.isChurchAccount &&
+                  selectedUser.roles &&
+                  selectedUser.roles.length > 1 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-muted-foreground">
+                        {t("settingsUsers.loginProfileLabel")}
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {selectedUser.roles.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={() => setSelectedRole(r)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                              selectedRole === r
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "bg-background/70 text-muted-foreground border-border/80 hover:text-foreground hover:bg-accent/60"
+                            }`}
+                          >
+                            {formatSingleRole(r)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                <div className="flex items-stretch">
+                  <Input
+                    leftIcon={<Lock />}
+                    type="password"
+                    groupClassName="flex-1 h-9 rounded-r-none border-r-0"
+                    maxLength={128}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("auth.passwordForUser", { name: selectedUser.displayName })}
+                    autoFocus
+                  />
+                  <Button
+                    type="submit"
+                    disabled={loading || !password}
+                    className="h-9 rounded-l-none shrink-0"
+                  >
+                    {loading ? t("auth.signingIn") : t("auth.signIn")}
+                  </Button>
+                </div>
               </form>
             )}
 

@@ -14,8 +14,9 @@ pub use preferences::{
 };
 pub use stats::{
     ensure_user_activity_table, generate_ccli_report, get_dashboard_stats,
-    get_user_daily_activity, get_user_daily_activity_detail, record_user_activity, CcliReport,
-    CcliReportRow, DailyActivityDetail, UserDailyActivityStats,
+    get_service_emitted_activity, get_user_daily_activity, get_user_daily_activity_detail,
+    record_user_activity, CcliReport, CcliReportRow, DailyActivityDetail, ServiceActivityItem,
+    ServiceEmittedActivity, UserDailyActivityStats,
 };
 
 use crate::domain::{Author, Language, MusicGenre, SongType, Tag, Tone, User};

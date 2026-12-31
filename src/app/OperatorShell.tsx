@@ -7,6 +7,8 @@ import {
   BookMarked,
   BookOpen,
   Cable,
+  CalendarDays,
+  Church,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -94,11 +96,17 @@ import { RemoteControlPopoverContent } from "@/components/live/RemoteControlPopo
 const SetlistsWorkspace = lazy(() =>
   import("@/features/setlists/SetlistsWorkspace").then((m) => ({ default: m.SetlistsWorkspace }))
 );
+const PlannerWorkspace = lazy(() =>
+  import("@/features/planner/PlannerWorkspace").then((m) => ({ default: m.PlannerWorkspace }))
+);
 const StylesWorkspace = lazy(() =>
   import("@/features/styles/StylesWorkspace").then((m) => ({ default: m.StylesWorkspace }))
 );
 const StatsWorkspace = lazy(() =>
   import("@/features/stats/StatsWorkspace").then((m) => ({ default: m.StatsWorkspace }))
+);
+const ChurchWorkspace = lazy(() =>
+  import("@/features/church/ChurchWorkspace").then((m) => ({ default: m.ChurchWorkspace }))
 );
 const SettingsWorkspace = lazy(() =>
   import("@/features/settings/SettingsWorkspace").then((m) => ({ default: m.SettingsWorkspace }))
@@ -130,6 +138,8 @@ import {
 import { PageContainer } from "@/components/ui/page-container";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/primitives";
 import {
   Sheet,
   SheetBody,
@@ -176,7 +186,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { MonitorDescriptor } from "@/types/models";
+import type { ChurchMinistry, MonitorDescriptor, Person } from "@/types/models";
 
 interface OperatorShellProps {
   onLockSession: () => void;
@@ -212,8 +222,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
     bible: t("nav.bible"),
     alerts: t("nav.alerts"),
     setlists: t("nav.setlists"),
+    planner: t("nav.planner"),
     styles: t("nav.styles"),
     stats: t("nav.stats"),
+    church: t("nav.church"),
     authors: t("nav.authors"),
     tags: t("nav.tags"),
     languages: t("nav.languages"),
@@ -324,6 +336,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   })();
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountDisplayName, setAccountDisplayName] = useState("");
+  const [accountUsePersonName, setAccountUsePersonName] = useState(false);
+  const [accountLinkedPerson, setAccountLinkedPerson] = useState<Person | null>(null);
+  const [accountMinistries, setAccountMinistries] = useState<
+    { ministry: ChurchMinistry; isLeader: boolean }[]
+  >([]);
   const [accountCurrentPassword, setAccountCurrentPassword] = useState("");
   const [accountPassword, setAccountPassword] = useState("");
   const [accountPasswordConfirm, setAccountPasswordConfirm] = useState("");
@@ -827,12 +844,18 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
       } else if (canTrigger(shortcuts.nav_setlists)) {
         e.preventDefault();
         setActiveTab("setlists");
+      } else if (canTrigger(shortcuts.nav_planner)) {
+        e.preventDefault();
+        setActiveTab("planner");
       } else if (canTrigger(shortcuts.nav_styles)) {
         e.preventDefault();
         setActiveTab("styles");
       } else if (canTrigger(shortcuts.nav_stats)) {
         e.preventDefault();
         setActiveTab("stats");
+      } else if (canTrigger(shortcuts.nav_church)) {
+        e.preventDefault();
+        setActiveTab("church");
       } else if (canTrigger(shortcuts.nav_settings)) {
         e.preventDefault();
         setActiveTab("settings");
@@ -945,6 +968,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
   }[] = [
     { id: "dashboard", label: t("nav.dashboard"), icon: <Home className="h-4 w-4 shrink-0" />, shortcutId: "nav_dashboard" },
     { id: "setlists", label: t("nav.setlists"), icon: <ListMusic className="h-4 w-4 shrink-0" />, shortcutId: "nav_setlists" },
+    { id: "planner", label: t("nav.planner"), icon: <CalendarDays className="h-4 w-4 shrink-0" />, shortcutId: "nav_planner" },
   ];
 
   const utilityNavItems: {
@@ -1103,14 +1127,58 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           ? t("auth.roleEditor")
           : t("auth.roleViewer");
 
+  const getAccountPersonFullName = (
+    u: { firstName?: string | null; lastName?: string | null; motherLastName?: string | null } | null
+  ) =>
+    u
+      ? [u.firstName, u.lastName, u.motherLastName]
+          .map((s) => (s ?? "").trim())
+          .filter((s) => s.length > 0 && s !== "-")
+          .join(" ")
+      : "";
+
   const openAccountModal = () => {
     if (!activeUser) return;
+    const personFull = getAccountPersonFullName(activeUser);
     setAccountDisplayName(activeUser.displayName);
+    setAccountUsePersonName(
+      Boolean(personFull) && activeUser.displayName.trim() === personFull
+    );
+    setAccountLinkedPerson(null);
+    setAccountMinistries([]);
     setAccountCurrentPassword("");
     setAccountPassword("");
     setAccountPasswordConfirm("");
     setAccountError(null);
     setAccountModalOpen(true);
+    if (activeUser.personUuid) {
+      const targetPersonUuid = activeUser.personUuid;
+      void Promise.all([
+        api.listPeople(false).catch(() => []),
+        api.listChurchMinistries().catch(() => []),
+      ]).then(([peopleList, ministriesList]) => {
+        const found = peopleList.find((p) => p.uuid === targetPersonUuid) ?? null;
+        setAccountLinkedPerson(found);
+        if (found) {
+          const full = getAccountPersonFullName(found);
+          setAccountUsePersonName(
+            Boolean(full) && activeUser.displayName.trim() === full
+          );
+        }
+        const matched = ministriesList
+          .filter((m) => m.active)
+          .flatMap((m) => {
+            if ((m.leaders ?? []).some((p) => p.uuid === targetPersonUuid)) {
+              return [{ ministry: m, isLeader: true }];
+            }
+            if ((m.members ?? []).some((p) => p.uuid === targetPersonUuid)) {
+              return [{ ministry: m, isLeader: false }];
+            }
+            return [];
+          });
+        setAccountMinistries(matched);
+      });
+    }
   };
 
   const handleSaveAccount = async (e: React.FormEvent) => {
@@ -1551,12 +1619,73 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                   </div>
                 </div>
 
+                {/* Switch active access profile when user has multiple roles */}
+                {!activeUser.isChurchAccount &&
+                  activeUser.roles &&
+                  activeUser.roles.length > 1 && (
+                    <>
+                      <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        {t("settingsUsers.switchProfileSection")}
+                      </div>
+                      <div className="px-2 pb-1.5 flex items-center gap-1 flex-wrap">
+                        {activeUser.roles.map((r) => {
+                          const isCurrent = activeUser.role === r;
+                          const label =
+                            r === "Administrator"
+                              ? t("auth.roleAdmin")
+                              : r === "Editor"
+                                ? t("auth.roleEditor")
+                                : t("auth.roleViewer");
+                          return (
+                            <button
+                              key={r}
+                              type="button"
+                              disabled={isCurrent}
+                              onClick={async () => {
+                                try {
+                                  const updated = await api.switchActiveRole(r);
+                                  setSession(updated, useAppStore.getState().church);
+                                  notifySuccess(
+                                    t("settingsUsers.switchProfileSuccessTitle"),
+                                    t("settingsUsers.switchProfileSuccessDesc", { role: label })
+                                  );
+                                } catch (err) {
+                                  showErrorDialog(t("settingsUsers.switchProfileError"), err);
+                                }
+                              }}
+                              className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border transition-colors ${
+                                isCurrent
+                                  ? "bg-primary text-primary-foreground border-primary cursor-default"
+                                  : "bg-background/70 text-muted-foreground border-border/80 hover:text-foreground hover:bg-accent"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <DropdownMenuSeparator className="my-1" />
+                    </>
+                  )}
+
                 {/* Account & Settings */}
                 <DropdownMenuItem onSelect={openAccountModal} className="rounded-lg py-1.5 gap-2.5">
                   <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
                     <UserCog className="h-3.5 w-3.5" />
                   </span>
                   <span className="font-medium">{t("header.myProfile")}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => setActiveTab("church")}
+                  className="rounded-lg py-1.5 justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="h-6 w-6 rounded-md bg-muted/80 text-muted-foreground flex items-center justify-center shrink-0">
+                      <Church className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="font-medium">{t("nav.church")}</span>
+                  </span>
+                  <ShortcutKbd combo={shortcuts.nav_church} />
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => setActiveTab("settings")}
@@ -1970,8 +2099,10 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
           </div>
           <Suspense fallback={<div className="h-full w-full" />}>
             {activeTab === "setlists" && <SetlistsWorkspace />}
+            {activeTab === "planner" && <PlannerWorkspace />}
             {activeTab === "styles" && <StylesWorkspace />}
             {activeTab === "stats" && <StatsWorkspace />}
+            {activeTab === "church" && <ChurchWorkspace />}
             {activeTab === "authors" && canManageCatalogs && <CatalogWorkspace kind="authors" />}
             {activeTab === "tags" && canManageCatalogs && <CatalogWorkspace kind="tags" />}
             {activeTab === "languages" && canManageCatalogs && <CatalogWorkspace kind="languages" />}
@@ -3119,6 +3250,121 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         {accountError}
                       </div>
                     )}
+
+                    {/* Linked Person Card (when user is linked to a person) */}
+                    {(() => {
+                      const personFull = accountLinkedPerson
+                        ? getAccountPersonFullName(accountLinkedPerson)
+                        : getAccountPersonFullName(activeUser);
+                      if (!personFull) return null;
+                      const ref =
+                        accountLinkedPerson?.reference ?? activeUser.personReference ?? "hno";
+                      const refText =
+                        ref === "hna"
+                          ? t("people.refHna")
+                          : ref === "visita"
+                            ? t("people.refVisita")
+                            : t("people.refHno");
+                      return (
+                        <div className="rounded-xl border border-border/70 bg-muted/25 p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              {t("people.personSectionLabel").replace(/\s*\*$/, "")}
+                            </span>
+                            <Badge variant="outline" className="text-[10px] px-2 py-0">
+                              {refText}
+                            </Badge>
+                          </div>
+                          <div className="text-xs font-bold">{personFull}</div>
+                          {accountLinkedPerson && (
+                            <div className="space-y-1 pt-1">
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                {t("people.colRoles")}
+                              </div>
+                              {accountLinkedPerson.roles.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {accountLinkedPerson.roles.map((r) => (
+                                    <Badge
+                                      key={r.id}
+                                      variant="secondary"
+                                      className="text-[10px] px-2 py-0"
+                                    >
+                                      {ref === "hna" ? r.labelF : r.labelM}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="text-[10.5px] text-muted-foreground italic">
+                                  {t("people.noRole")}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <div className="space-y-1.5 pt-1.5 border-t border-border/50">
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              {t("shell.myMinistriesLabel")}
+                            </div>
+                            {accountMinistries.length === 0 ? (
+                              <div className="text-[10.5px] text-muted-foreground italic">
+                                {t("shell.myMinistriesEmpty")}
+                              </div>
+                            ) : (
+                              <div className="space-y-1">
+                                {accountMinistries.map(({ ministry, isLeader }) => (
+                                  <div
+                                    key={ministry.uuid}
+                                    className="flex items-center justify-between gap-2 rounded-lg bg-background/70 border border-border/60 px-2.5 py-1.5"
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className="text-[11px] font-semibold truncate">
+                                        {ministry.name}
+                                      </span>
+                                      <span className="text-[9.5px] text-muted-foreground shrink-0">
+                                        ·{" "}
+                                        {ministry.kind === "group"
+                                          ? t("churchAdmin.kindGroup")
+                                          : t("churchAdmin.kindMinistry")}
+                                      </span>
+                                    </div>
+                                    <span
+                                      className={`inline-flex items-center rounded-full px-2 py-0 text-[9.5px] font-semibold border shrink-0 ${
+                                        isLeader
+                                          ? "bg-primary/15 text-primary border-primary/30"
+                                          : "bg-muted text-muted-foreground border-border/80"
+                                      }`}
+                                    >
+                                      {isLeader
+                                        ? t("shell.roleLeaderBadge")
+                                        : t("shell.roleMemberBadge")}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-medium">
+                                {t("people.usePersonNameToggle")}
+                              </div>
+                              <div className="text-[10px] text-muted-foreground">
+                                {t("people.usePersonNameToggleDesc")}
+                              </div>
+                            </div>
+                            <Switch
+                              checked={accountUsePersonName}
+                              onCheckedChange={(checked) => {
+                                setAccountUsePersonName(checked);
+                                if (checked) {
+                                  setAccountDisplayName(personFull);
+                                }
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <div className="space-y-1.5">
                       <Label htmlFor="account-display-name">{t("shell.displayNameRequired")}</Label>
                       <Input
@@ -3126,7 +3372,11 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
                         leftIcon={<UserIcon />}
                         maxLength={80}
                         value={accountDisplayName}
-                        onChange={(e) => setAccountDisplayName(e.target.value)}
+                        onChange={(e) => {
+                          setAccountUsePersonName(false);
+                          setAccountDisplayName(e.target.value);
+                        }}
+                        disabled={accountUsePersonName}
                         required
                       />
                     </div>

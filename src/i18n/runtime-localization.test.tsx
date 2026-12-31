@@ -65,6 +65,8 @@ vi.mock("@/lib/tauriApi", () => ({
     listBibles: vi.fn().mockResolvedValue([]),
     listLanguages: vi.fn().mockResolvedValue([]),
     listAllUsers: vi.fn().mockResolvedValue([]),
+    listChurchRoles: vi.fn().mockResolvedValue([]),
+    listPeople: vi.fn().mockResolvedValue([]),
     getSetupStatus: vi.fn().mockResolvedValue({ initialized: true, church: null, users: [], cloudSyncEnabled: false }),
     listMonitors: vi.fn().mockResolvedValue([]),
     getMediaLibraryUsage: vi.fn().mockResolvedValue(["", 0]),

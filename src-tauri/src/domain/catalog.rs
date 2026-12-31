@@ -280,6 +280,11 @@ pub struct DashboardStats {
     pub total_setlists: Option<i64>,
     pub total_local_media_bytes: Option<i64>,
     pub total_users: Option<i64>,
+    pub total_people: i64,
+    pub total_ministries: i64,
+    pub total_services_held: i64,
+    pub people_by_ministry: Vec<StatBucket>,
+    pub services_by_month: Vec<StatBucket>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

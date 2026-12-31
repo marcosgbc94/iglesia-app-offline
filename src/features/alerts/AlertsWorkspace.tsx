@@ -12,6 +12,7 @@ import {
   CopyPlus,
   EyeOff,
   Film,
+  History,
   Image as ImageIcon,
   LocateFixed,
   MoreVertical,
@@ -592,9 +593,11 @@ export const AlertsWorkspace: React.FC = () => {
     mediaPanY,
   ]);
 
-  const loadAlerts = async () => {
+  const [showTrash, setShowTrash] = useState(false);
+
+  const loadAlerts = async (trash = showTrash) => {
     try {
-      const list = await api.listAlerts();
+      const list = await api.listAlerts(trash);
       setAlerts(list);
     } catch (err) {
       showErrorDialog(t("alertsExtra.loadError"), err);
@@ -602,8 +605,18 @@ export const AlertsWorkspace: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadAlerts();
-  }, []);
+    void loadAlerts(showTrash);
+  }, [showTrash]);
+
+  const handleRestoreAlert = async (alert: Alert) => {
+    try {
+      await api.restoreAlert(alert.uuid);
+      notifySuccess(t("alertsExtra.restoredTitle"), alert.title);
+      await loadAlerts(showTrash);
+    } catch (err) {
+      showErrorDialog(t("alertsExtra.restoreError"), err);
+    }
+  };
 
   // Sync external navigation to a specific alert (e.g. from Setlists)
   useEffect(() => {
@@ -870,6 +883,11 @@ export const AlertsWorkspace: React.FC = () => {
       songTitle: targetTitle.trim() || t("alertsExtra.alertFallbackTitle"),
       songTone: null,
     });
+    void api.recordUserActivity(
+      "alert",
+      targetId || "alert",
+      targetTitle.trim() || t("alertsExtra.alertFallbackTitle")
+    );
 
     await openExternalProjectorIfClosed();
   };
@@ -1064,6 +1082,31 @@ export const AlertsWorkspace: React.FC = () => {
           ) : (
             <div className="flex items-center gap-1 shrink-0">
               {channelMode === "alerts" && (
+                <RoundIconButton
+                  size="sm"
+                  active={showTrash}
+                  tone={showTrash ? "amber" : "default"}
+                  onClick={() => {
+                    setShowTrash((prev) => !prev);
+                    setSelectionMode(false);
+                    setCheckedUuids(new Set());
+                    setSelectedUuid(null);
+                  }}
+                  title={
+                    showTrash
+                      ? t("churchAdmin.viewActiveTooltip")
+                      : t("churchAdmin.viewTrashTooltip")
+                  }
+                  aria-label={
+                    showTrash
+                      ? t("churchAdmin.viewActiveTooltip")
+                      : t("churchAdmin.viewTrashTooltip")
+                  }
+                >
+                  <History className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              )}
+              {channelMode === "alerts" && !showTrash && (
                 <RoundIconButton
                   size="sm"
                   active={selectionMode}
@@ -1377,52 +1420,61 @@ export const AlertsWorkspace: React.FC = () => {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem onSelect={() => handleSelectAlert(alert)}>
-                          <Bell className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{t("alertsExtra.openAlert")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => {
-                            handleSelectAlert(alert);
-                            handleProjectNow({
-                              id: alert.uuid,
-                              title: alert.title,
-                              text: alert.text,
-                            });
-                          }}
-                        >
-                          <Send className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{t("alertsExtra.projectNow")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => handleDuplicateAlert(alert)}>
-                          <CopyPlus className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{t("alertsExtra.duplicateAlert")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={async () => {
-                            try {
-                              await navigator.clipboard.writeText(`${alert.title}\n${alert.text}`);
-                              notifySuccess(
-                                t("alertsExtra.copiedTitle"),
-                                t("alertsExtra.copiedDesc", { title: alert.title })
-                              );
-                            } catch {
-                              // ignore
-                            }
-                          }}
-                        >
-                          <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span>{t("alertsExtra.copyText")}</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive focus:bg-destructive/10"
-                          onSelect={() => void handleDeleteAlert(alert)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>{t("alertsExtra.deleteAlertAction")}</span>
-                        </DropdownMenuItem>
+                        {showTrash ? (
+                          <DropdownMenuItem onSelect={() => void handleRestoreAlert(alert)}>
+                            <RotateCcw className="h-3.5 w-3.5 text-primary" />
+                            <span>{t("churchAdmin.restoreBtn")}</span>
+                          </DropdownMenuItem>
+                        ) : (
+                          <>
+                            <DropdownMenuItem onSelect={() => handleSelectAlert(alert)}>
+                              <Bell className="h-3.5 w-3.5 text-muted-foreground" />
+                              <span>{t("alertsExtra.openAlert")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                handleSelectAlert(alert);
+                                handleProjectNow({
+                                  id: alert.uuid,
+                                  title: alert.title,
+                                  text: alert.text,
+                                });
+                              }}
+                            >
+                              <Send className="h-3.5 w-3.5 text-muted-foreground" />
+                              <span>{t("alertsExtra.projectNow")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => handleDuplicateAlert(alert)}>
+                              <CopyPlus className="h-3.5 w-3.5 text-muted-foreground" />
+                              <span>{t("alertsExtra.duplicateAlert")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(`${alert.title}\n${alert.text}`);
+                                  notifySuccess(
+                                    t("alertsExtra.copiedTitle"),
+                                    t("alertsExtra.copiedDesc", { title: alert.title })
+                                  );
+                                } catch {
+                                  // ignore
+                                }
+                              }}
+                            >
+                              <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                              <span>{t("alertsExtra.copyText")}</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive focus:bg-destructive/10"
+                              onSelect={() => void handleDeleteAlert(alert)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>{t("alertsExtra.deleteAlertAction")}</span>
+                            </DropdownMenuItem>
+                          </>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>

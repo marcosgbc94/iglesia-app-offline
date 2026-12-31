@@ -1,13 +1,17 @@
 use crate::domain::{
-    ChurchConfig, ProjectorPreferences, SetupInitialResult, SetupStatus, User, UserRole,
+    ChurchConfig, PersonInput, PersonReference, ProjectorPreferences, SetupInitialResult,
+    SetupStatus, User, UserRole,
 };
 use crate::error::{AppError, AppResult};
+use crate::services::auth::people::create_person;
 use crate::services::auth::security::{
     generate_recovery_code, hash_secret, validate_max_len, validate_password_strength,
     MAX_CHURCH_ADDRESS_CHARS, MAX_CHURCH_CCLI_CHARS, MAX_CHURCH_NAME_CHARS,
     MAX_CHURCH_PASTOR_CHARS, MAX_DISPLAY_NAME_CHARS, MAX_USERNAME_CHARS,
 };
-use crate::services::auth::users::{create_user_internal, get_user_by_uuid, list_active_users};
+use crate::services::auth::users::{
+    create_user_internal, create_user_with_person, get_user_by_uuid, list_active_users,
+};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
@@ -19,6 +23,10 @@ pub struct AdditionalUserInput {
     pub display_name: String,
     pub password: String,
     pub role: UserRole,
+    #[serde(default)]
+    pub link_to_admin_person: bool,
+    #[serde(default)]
+    pub person: Option<PersonInput>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -31,13 +39,15 @@ pub struct InitialSetupInput {
     pub admin_username: String,
     pub admin_display_name: String,
     pub admin_password: String,
+    #[serde(default)]
+    pub admin_person: Option<PersonInput>,
     pub additional_users: Vec<AdditionalUserInput>,
 }
 
 pub fn get_church_config(conn: &Connection) -> AppResult<Option<ChurchConfig>> {
     let config = conn
         .query_row(
-            "SELECT uuid, nombre, direccion, pastor, ccli_numero, actualizado_en FROM configuracion_iglesia LIMIT 1",
+            "SELECT uuid, nombre, direccion, pastor, ccli_numero, denominacion, denominacion_otra, actualizado_en FROM configuracion_iglesia LIMIT 1",
             [],
             |row| {
                 Ok(ChurchConfig {
@@ -46,7 +56,9 @@ pub fn get_church_config(conn: &Connection) -> AppResult<Option<ChurchConfig>> {
                     address: row.get(2)?,
                     pastor: row.get(3)?,
                     ccli_number: row.get(4)?,
-                    updated_at: row.get(5)?,
+                    denomination: row.get(5)?,
+                    denomination_other: row.get(6)?,
+                    updated_at: row.get(7)?,
                 })
             },
         )
@@ -171,20 +183,47 @@ pub fn run_initial_setup(
         params![church_account_uuid, now],
     )?;
 
-    // Create first Administrator (password mandatory)
+    // Create first Administrator's person record + user (password mandatory)
     let admin_uuid = Uuid::new_v4().to_string();
+    let admin_person_input = input.admin_person.clone().unwrap_or_else(|| {
+        let parts: Vec<&str> = input.admin_display_name.split_whitespace().collect();
+        let (first, last, mother) = match parts.len() {
+            0 => ("Administrador".to_string(), "-".to_string(), None),
+            1 => (parts[0].to_string(), "-".to_string(), None),
+            2 => (parts[0].to_string(), parts[1].to_string(), None),
+            _ => (
+                parts[..parts.len() - 2].join(" "),
+                parts[parts.len() - 2].to_string(),
+                Some(parts[parts.len() - 1].to_string()),
+            ),
+        };
+        PersonInput {
+            first_name: first,
+            last_name: last,
+            mother_last_name: mother,
+            reference: PersonReference::Hno,
+            notes: None,
+            role_ids: vec![],
+        }
+    });
+    let admin_person = create_person(conn, Some(&admin_uuid), &admin_person_input)?;
+
     let admin_hash = hash_secret(&input.admin_password)?;
     conn.execute(
         r#"
         INSERT INTO usuarios
-            (uuid, usuario, nombre_visible, hash_contrasena, rol, es_cuenta_iglesia, activo, actualizado_en)
-        VALUES (?1, ?2, ?3, ?4, 'Administrador', 0, 1, ?5)
+            (uuid, usuario, nombre_visible, hash_contrasena, nombres, paterno, materno, persona_uuid, rol, es_cuenta_iglesia, activo, actualizado_en)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'Administrador', 0, 1, ?9)
         "#,
         params![
             admin_uuid,
             input.admin_username.trim().to_lowercase(),
             input.admin_display_name.trim(),
             admin_hash,
+            admin_person.first_name,
+            admin_person.last_name,
+            admin_person.mother_last_name,
+            admin_person.uuid,
             now
         ],
     )?;
@@ -240,13 +279,37 @@ pub fn run_initial_setup(
 
     // Optional additional profiles
     for extra in input.additional_users {
-        create_user_internal(
-            conn,
-            &extra.username,
-            &extra.display_name,
-            &extra.password,
-            extra.role,
-        )?;
+        if extra.link_to_admin_person {
+            create_user_with_person(
+                conn,
+                Some(&admin_uuid),
+                &extra.username,
+                &extra.display_name,
+                &extra.password,
+                extra.role,
+                Some(&admin_person.uuid),
+                None,
+            )?;
+        } else if let Some(ref person_input) = extra.person {
+            create_user_with_person(
+                conn,
+                Some(&admin_uuid),
+                &extra.username,
+                &extra.display_name,
+                &extra.password,
+                extra.role,
+                None,
+                Some(person_input),
+            )?;
+        } else {
+            create_user_internal(
+                conn,
+                &extra.username,
+                &extra.display_name,
+                &extra.password,
+                extra.role,
+            )?;
+        }
     }
 
     let church = get_church_config(conn)?
@@ -269,6 +332,8 @@ pub fn update_church_config(
     address: Option<&str>,
     pastor: Option<&str>,
     ccli_number: Option<&str>,
+    denomination: Option<&str>,
+    denomination_other: Option<&str>,
 ) -> AppResult<ChurchConfig> {
     if !actor.role.is_admin() {
         return Err(AppError::Forbidden(
@@ -291,14 +356,32 @@ pub fn update_church_config(
     if let Some(ccli) = ccli_number.map(str::trim).filter(|s| !s.is_empty()) {
         validate_max_len("El número CCLI", ccli, MAX_CHURCH_CCLI_CHARS)?;
     }
+    let clean_denom = denomination
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let clean_denom_other = if clean_denom.as_deref() == Some("otra") {
+        let other = denomination_other
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        if let Some(ref o) = other {
+            validate_max_len("La denominación", o, 100)?;
+        }
+        other
+    } else {
+        None
+    };
     let now = Utc::now().to_rfc3339();
     conn.execute(
-        "UPDATE configuracion_iglesia SET nombre = ?1, direccion = ?2, pastor = ?3, ccli_numero = ?4, actualizado_en = ?5",
+        "UPDATE configuracion_iglesia SET nombre = ?1, direccion = ?2, pastor = ?3, ccli_numero = ?4, denominacion = ?5, denominacion_otra = ?6, actualizado_en = ?7",
         params![
             clean_name,
             address.map(str::trim).filter(|s| !s.is_empty()),
             pastor.map(str::trim).filter(|s| !s.is_empty()),
             ccli_number.map(str::trim).filter(|s| !s.is_empty()),
+            clean_denom,
+            clean_denom_other,
             now
         ],
     )?;

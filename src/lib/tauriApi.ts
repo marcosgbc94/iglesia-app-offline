@@ -17,6 +17,15 @@ import type {
   BibleVersion,
   CcliReport,
   ChurchConfig,
+  ChurchMinistry,
+  ChurchMinistryInput,
+  ChurchRole,
+  ChurchSchedule,
+  ChurchScheduleInput,
+  ChurchSpace,
+  ChurchSpaceInput,
+  MissionDonation,
+  MissionDonationInput,
   DashboardStats,
   FactoryDefaultsManifest,
   FactoryResetResult,
@@ -27,6 +36,10 @@ import type {
   LyricsApiTestResult,
   MonitorDescriptor,
   MusicGenre,
+  Person,
+  PersonInput,
+  PlannerEvent,
+  PlannerEventInput,
   ProjectorPreferences,
   ProjectorStyleInput,
   ProjectorStylePreset,
@@ -66,22 +79,68 @@ export const api = {
     adminUsername: string;
     adminDisplayName: string;
     adminPassword: string;
-    additionalUsers: { username: string; displayName: string; password: string; role: UserRole }[];
+    adminPerson?: PersonInput;
+    additionalUsers: {
+      username: string;
+      displayName: string;
+      password: string;
+      role: UserRole;
+      linkToAdminPerson?: boolean;
+      person?: PersonInput;
+    }[];
   }) => invoke<SetupInitialResult>("run_initial_setup", { input }),
-  loginUser: (userUuid: string, password?: string) =>
-    invoke<User>("login_user", { userUuid, password: password || null }),
+  loginUser: (userUuid: string, password?: string, role?: UserRole | null) =>
+    invoke<User>("login_user", { userUuid, password: password || null, role: role || null }),
+  switchActiveRole: (role: UserRole) => invoke<User>("switch_active_role", { role }),
   logoutUser: () => invoke<void>("logout_user"),
   getActiveUser: () => invoke<User | null>("get_active_user"),
-  createLocalUser: (username: string, displayName: string, password: string, role: UserRole) =>
-    invoke<User>("create_local_user", { username, displayName, password, role }),
-  listAllUsers: () => invoke<User[]>("list_all_users"),
+  createLocalUser: (
+    username: string,
+    displayName: string,
+    password: string,
+    role: UserRole,
+    personUuid?: string | null,
+    newPerson?: PersonInput | null,
+    roles?: UserRole[] | null
+  ) =>
+    invoke<User>("create_local_user", {
+      username,
+      displayName,
+      password,
+      role,
+      personUuid: personUuid || null,
+      newPerson: newPerson || null,
+      roles: roles && roles.length > 0 ? roles : null,
+    }),
+  listAllUsers: (includeDeleted = false) =>
+    invoke<User[]>("list_all_users", { includeDeleted }),
+  deleteLocalUser: (userUuid: string) => invoke<void>("delete_local_user", { userUuid }),
+  restoreLocalUser: (userUuid: string) => invoke<User>("restore_local_user", { userUuid }),
+  listChurchRoles: () => invoke<ChurchRole[]>("list_church_roles"),
+  listPeople: (includeDeleted = false) =>
+    invoke<Person[]>("list_people", { includeDeleted }),
+  createPerson: (input: PersonInput) => invoke<Person>("create_person", { input }),
+  updatePerson: (personUuid: string, input: PersonInput, active: boolean) =>
+    invoke<Person>("update_person", { personUuid, input, active }),
+  deletePerson: (personUuid: string) => invoke<void>("delete_person", { personUuid }),
+  restorePerson: (personUuid: string) => invoke<Person>("restore_person", { personUuid }),
+  listPlannerEvents: (includeDeleted = false) =>
+    invoke<PlannerEvent[]>("list_planner_events", { includeDeleted }),
+  savePlannerEvent: (input: PlannerEventInput) =>
+    invoke<PlannerEvent>("save_planner_event", { input }),
+  deletePlannerEvent: (eventUuid: string) =>
+    invoke<void>("delete_planner_event", { eventUuid }),
+  restorePlannerEvent: (eventUuid: string) =>
+    invoke<PlannerEvent>("restore_planner_event", { eventUuid }),
   updateLocalUser: (
     userUuid: string,
     displayName: string,
     role: UserRole,
     activeFlag: boolean,
     currentPassword?: string | null,
-    newPassword?: string | null
+    newPassword?: string | null,
+    personUuid?: string | null,
+    roles?: UserRole[] | null
   ) =>
     invoke<User>("update_local_user", {
       userUuid,
@@ -90,6 +149,8 @@ export const api = {
       activeFlag,
       currentPassword: currentPassword || null,
       newPassword: newPassword || null,
+      personUuid: personUuid || null,
+      roles: roles && roles.length > 0 ? roles : null,
     }),
   setChurchAccountPassword: (adminPassword: string, newPassword?: string | null) =>
     invoke<User>("set_church_account_password", {
@@ -100,8 +161,52 @@ export const api = {
     invoke<User>("reset_admin_password", { adminUsername, recoveryCode, newPassword }),
   regenerateRecoveryCode: (adminPassword: string) =>
     invoke<string>("regenerate_recovery_code", { adminPassword }),
-  updateChurchConfig: (name: string, address?: string, pastor?: string, ccliNumber?: string) =>
-    invoke<ChurchConfig>("update_church_config", { name, address, pastor, ccliNumber }),
+  updateChurchConfig: (
+    name: string,
+    address?: string,
+    pastor?: string,
+    ccliNumber?: string,
+    denomination?: string,
+    denominationOther?: string
+  ) =>
+    invoke<ChurchConfig>("update_church_config", {
+      name,
+      address,
+      pastor,
+      ccliNumber,
+      denomination,
+      denominationOther,
+    }),
+  listChurchSchedules: (includeDeleted = false) =>
+    invoke<ChurchSchedule[]>("list_church_schedules", { includeDeleted }),
+  saveChurchSchedule: (input: ChurchScheduleInput) =>
+    invoke<ChurchSchedule>("save_church_schedule", { input }),
+  deleteChurchSchedule: (uuid: string) => invoke<void>("delete_church_schedule", { uuid }),
+  restoreChurchSchedule: (uuid: string) =>
+    invoke<ChurchSchedule>("restore_church_schedule", { uuid }),
+  listChurchMinistries: (includeDeleted = false) =>
+    invoke<ChurchMinistry[]>("list_church_ministries", { includeDeleted }),
+  saveChurchMinistry: (input: ChurchMinistryInput) =>
+    invoke<ChurchMinistry>("save_church_ministry", { input }),
+  deleteChurchMinistry: (uuid: string) => invoke<void>("delete_church_ministry", { uuid }),
+  restoreChurchMinistry: (uuid: string) =>
+    invoke<ChurchMinistry>("restore_church_ministry", { uuid }),
+  listMissionDonations: (includeDeleted = false) =>
+    invoke<MissionDonation[]>("list_mission_donations", { includeDeleted }),
+  saveMissionDonation: (input: MissionDonationInput) =>
+    invoke<MissionDonation>("save_mission_donation", { input }),
+  toggleMissionDonationSent: (uuid: string, sent: boolean) =>
+    invoke<MissionDonation>("toggle_mission_donation_sent", { uuid, sent }),
+  deleteMissionDonation: (uuid: string) => invoke<void>("delete_mission_donation", { uuid }),
+  restoreMissionDonation: (uuid: string) =>
+    invoke<MissionDonation>("restore_mission_donation", { uuid }),
+  listChurchSpaces: (includeDeleted = false) =>
+    invoke<ChurchSpace[]>("list_church_spaces", { includeDeleted }),
+  saveChurchSpace: (input: ChurchSpaceInput) =>
+    invoke<ChurchSpace>("save_church_space", { input }),
+  deleteChurchSpace: (uuid: string) => invoke<void>("delete_church_space", { uuid }),
+  restoreChurchSpace: (uuid: string) =>
+    invoke<ChurchSpace>("restore_church_space", { uuid }),
   updateMyAccount: (displayName: string, currentPassword?: string, newPassword?: string) =>
     invoke<User>("update_my_account", {
       displayName,
@@ -259,7 +364,8 @@ export const api = {
     invoke<void>("remove_bible_favorite", { favoriteUuid }),
 
   // Setlists
-  listSetlists: () => invoke<Setlist[]>("list_setlists"),
+  listSetlists: (includeDeleted = false) =>
+    invoke<Setlist[]>("list_setlists", { includeDeleted }),
   saveSetlist: (input: {
     uuid?: string;
     name: string;
@@ -273,6 +379,7 @@ export const api = {
       newDate: newDate || null,
     }),
   deleteSetlist: (setlistUuid: string) => invoke<void>("delete_setlist", { setlistUuid }),
+  restoreSetlist: (setlistUuid: string) => invoke<Setlist>("restore_setlist", { setlistUuid }),
   exportSetlistWhatsapp: (setlistUuid: string) =>
     invoke<string>("export_setlist_whatsapp", { setlistUuid }),
   exportSetlistPdf: (setlistUuid: string, outputPath: string) =>
@@ -326,9 +433,10 @@ export const api = {
     invoke<ProjectorPreferences>("save_preferences", { prefs, asChurchDefault }),
   resetPreferencesToChurchDefault: () =>
     invoke<ProjectorPreferences>("reset_preferences_to_church_default"),
-  listAlerts: () => invoke<Alert[]>("list_alerts"),
+  listAlerts: (includeDeleted = false) => invoke<Alert[]>("list_alerts", { includeDeleted }),
   saveAlert: (input: AlertInput) => invoke<Alert>("save_alert", { input }),
   deleteAlert: (alertUuid: string) => invoke<void>("delete_alert", { alertUuid }),
+  restoreAlert: (alertUuid: string) => invoke<Alert>("restore_alert", { alertUuid }),
   listProjectorStyles: () => invoke<ProjectorStylePreset[]>("list_projector_styles"),
   saveProjectorStyle: (input: ProjectorStyleInput) =>
     invoke<ProjectorStylePreset>("save_projector_style", { input }),
@@ -357,8 +465,18 @@ export const api = {
       endDate: endDate || null,
       excludePublicDomain,
     }),
-  recordUserActivity: (kind: "song" | "verse", referenceId: string, label: string) =>
+  recordUserActivity: (kind: "song" | "verse" | "alert", referenceId: string, label: string) =>
     invoke<void>("record_user_activity", { kind, referenceId, label }).catch(() => {}),
+  getServiceEmittedActivity: (
+    eventDate: string,
+    startTime?: string | null,
+    endTime?: string | null
+  ) =>
+    invoke<import("@/types/models").ServiceEmittedActivity>("get_service_emitted_activity", {
+      eventDate,
+      startTime: startTime || null,
+      endTime: endTime || null,
+    }),
   getUserDailyActivity: (userUuid?: string | null, days = 14) =>
     invoke<{
       userUuid: string;
@@ -404,6 +522,24 @@ export const api = {
   factoryResetSystem: (adminPassword: string, recoveryCode: string) =>
     invoke<FactoryResetResult>("factory_reset_system", { adminPassword, recoveryCode }),
   checkDatabaseIntegrity: () => invoke<string>("check_database_integrity"),
+  optimizeDatabase: () =>
+    invoke<{
+      sizeBeforeBytes: number;
+      sizeAfterBytes: number;
+      freedBytes: number;
+      ftsRebuilt: boolean;
+    }>("optimize_database"),
+  scanOrphanMedia: () =>
+    invoke<{
+      orphanCount: number;
+      totalBytes: number;
+      sampleFiles: string[];
+    }>("scan_orphan_media"),
+  cleanOrphanMedia: () =>
+    invoke<{
+      removedCount: number;
+      freedBytes: number;
+    }>("clean_orphan_media"),
   writeAppLog: (level: "INFO" | "WARN" | "ERROR" | "AUDIT", module: string, message: string) =>
     invoke<void>("write_app_log", { level, module, message }).catch(() => {}),
   getLogsInfo: (maxLines = 120) =>

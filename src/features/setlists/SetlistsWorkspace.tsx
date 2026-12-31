@@ -16,6 +16,7 @@ import {
   Film,
   GripVertical,
   Heart,
+  History,
   List,
   ListMusic,
   MoreVertical,
@@ -252,10 +253,12 @@ export const SetlistsWorkspace: React.FC = () => {
   const [dupDate, setDupDate] = useState("");
   const [dupSaving, setDupSaving] = useState(false);
 
-  const loadAll = async (preferredUuid?: string | null) => {
+  const [showTrash, setShowTrash] = useState(false);
+
+  const loadAll = async (preferredUuid?: string | null, trash = showTrash) => {
     try {
       const [lists, songs, alertList, bibleList] = await Promise.all([
-        api.listSetlists(),
+        api.listSetlists(trash),
         api.searchSongs({}),
         api.listAlerts(),
         api.listBibles(false),
@@ -293,8 +296,8 @@ export const SetlistsWorkspace: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadAll();
-  }, []);
+    void loadAll(undefined, showTrash);
+  }, [showTrash]);
 
   useEffect(() => {
     if (!selectedSetlistUuid || setlists.length === 0) return;
@@ -703,6 +706,16 @@ export const SetlistsWorkspace: React.FC = () => {
       showErrorDialog(t("setlistsExtra.duplicateError"), String(err));
     } finally {
       setDupSaving(false);
+    }
+  };
+
+  const handleRestoreSetlist = async (list: Setlist) => {
+    try {
+      await api.restoreSetlist(list.uuid);
+      notifySuccess(t("setlistsExtra.restoredTitle"), list.name);
+      await loadAll(undefined, showTrash);
+    } catch (err) {
+      showErrorDialog(t("setlistsExtra.restoreError"), err);
     }
   };
 
@@ -1343,6 +1356,33 @@ export const SetlistsWorkspace: React.FC = () => {
                 </SelectContent>
               </Select>
 
+              {canEdit && (
+                <RoundIconButton
+                  type="button"
+                  size="sm"
+                  active={showTrash}
+                  tone={showTrash ? "amber" : "default"}
+                  title={
+                    showTrash
+                      ? t("churchAdmin.viewActiveTooltip")
+                      : t("churchAdmin.viewTrashTooltip")
+                  }
+                  aria-label={
+                    showTrash
+                      ? t("churchAdmin.viewActiveTooltip")
+                      : t("churchAdmin.viewTrashTooltip")
+                  }
+                  onClick={() => {
+                    setShowTrash((prev) => !prev);
+                    setSelected(null);
+                    setCheckedUuids(new Set());
+                    setSetlistPage(1);
+                  }}
+                >
+                  <History className="h-3.5 w-3.5" />
+                </RoundIconButton>
+              )}
+
               {(listFilterMonth !== "all" || listFilterYear !== "all") && (
                 <button
                   type="button"
@@ -1645,22 +1685,31 @@ export const SetlistsWorkspace: React.FC = () => {
                             </button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48">
-                            <DropdownMenuItem onSelect={() => openEditModal(list)}>
-                              <SquarePen className="h-3.5 w-3.5" />
-                              <span>{t("setlistsExtra.editNameAndDateShort")}</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => openDuplicateModal(list)}>
-                              <CopyPlus className="h-3.5 w-3.5" />
-                              <span>{t("setlistsExtra.duplicateSetlist")}</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onSelect={() => void handleDeleteSetlist(list)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>{t("setlistsExtra.deleteSetlist")}</span>
-                            </DropdownMenuItem>
+                            {showTrash ? (
+                              <DropdownMenuItem onSelect={() => void handleRestoreSetlist(list)}>
+                                <RotateCcw className="h-3.5 w-3.5 text-primary" />
+                                <span>{t("churchAdmin.restoreBtn")}</span>
+                              </DropdownMenuItem>
+                            ) : (
+                              <>
+                                <DropdownMenuItem onSelect={() => openEditModal(list)}>
+                                  <SquarePen className="h-3.5 w-3.5" />
+                                  <span>{t("setlistsExtra.editNameAndDateShort")}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => openDuplicateModal(list)}>
+                                  <CopyPlus className="h-3.5 w-3.5" />
+                                  <span>{t("setlistsExtra.duplicateSetlist")}</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  className="text-destructive focus:text-destructive"
+                                  onSelect={() => void handleDeleteSetlist(list)}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <span>{t("setlistsExtra.deleteSetlist")}</span>
+                                </DropdownMenuItem>
+                              </>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>

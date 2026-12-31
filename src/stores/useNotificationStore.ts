@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api } from "@/lib/tauriApi";
+import { formatUserFacingErrorDetail } from "@/lib/errorFormatter";
 
 export type ToastVariant = "success" | "info" | "warning";
 
@@ -13,6 +14,7 @@ export interface ToastItem {
 export interface ErrorDialogState {
   title: string;
   description: string;
+  code?: string;
 }
 
 interface NotificationState {
@@ -20,7 +22,7 @@ interface NotificationState {
   errorDialog: ErrorDialogState | null;
   pushToast: (toast: Omit<ToastItem, "id">, durationMs?: number) => string;
   dismissToast: (id: string) => void;
-  openErrorDialog: (title: string, description: string) => void;
+  openErrorDialog: (title: string, description: string, code?: string) => void;
   closeErrorDialog: () => void;
 }
 
@@ -50,8 +52,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       toasts: state.toasts.filter((t) => t.id !== id),
     })),
 
-  openErrorDialog: (title, description) =>
-    set({ errorDialog: { title, description } }),
+  openErrorDialog: (title, description, code) =>
+    set({ errorDialog: { title, description, code } }),
 
   closeErrorDialog: () => set({ errorDialog: null }),
 }));
@@ -69,8 +71,9 @@ export function notifyWarning(title: string, description?: string): void {
 }
 
 export function showErrorDialog(title: string, err: unknown): void {
-  const description = err instanceof Error ? err.message : String(err);
-  useNotificationStore.getState().openErrorDialog(title, description);
-  // Silently persist every user-facing error to the daily log file
-  void api.writeAppLog("ERROR", "ui", `${title}: ${description}`).catch(() => {});
+  const rawDescription = err instanceof Error ? err.message : String(err);
+  const { code, message } = formatUserFacingErrorDetail(err);
+  useNotificationStore.getState().openErrorDialog(title, message, code);
+  // Silently persist the raw technical error and code to the daily log file for diagnostics
+  void api.writeAppLog("ERROR", "ui", `[${code}] ${title}: ${rawDescription}`).catch(() => {});
 }

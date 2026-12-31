@@ -364,6 +364,23 @@ pub async fn get_user_daily_activity_detail(
 }
 
 #[tauri::command]
+pub async fn get_service_emitted_activity(
+    state: State<'_, AppState>,
+    event_date: String,
+    start_time: Option<String>,
+    end_time: Option<String>,
+) -> AppResult<catalog::ServiceEmittedActivity> {
+    state.with_session(|conn, _| {
+        catalog::get_service_emitted_activity(
+            conn,
+            &event_date,
+            start_time.as_deref(),
+            end_time.as_deref(),
+        )
+    })
+}
+
+#[tauri::command]
 pub async fn generate_ccli_report(
     state: State<'_, AppState>,
     start_date: Option<String>,

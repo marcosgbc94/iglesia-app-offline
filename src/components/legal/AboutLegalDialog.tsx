@@ -58,7 +58,7 @@ export const AboutLegalDialog: React.FC<AboutLegalDialogProps> = ({
               <DialogTitle className="flex items-center gap-2">
                 <span>Himnario Desktop</span>
                 <Badge variant="secondary" className="text-[10px] font-mono">
-                  v1.0.4
+                  v1.1.0
                 </Badge>
               </DialogTitle>
               <DialogDescription className="mt-0.5">

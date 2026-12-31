@@ -95,6 +95,9 @@ impl DatabaseManager {
         crate::services::catalog::ensure_user_activity_table(&conn)?;
         crate::services::catalog::ensure_background_assets_table(&conn)?;
         crate::services::audit_service::ensure_audit_and_versioning_schema(&conn)?;
+        crate::services::planner_service::ensure_planner_tables(&conn)?;
+        crate::services::church_service::ensure_church_admin_tables(&conn)?;
+        crate::services::auth::users::ensure_user_roles_table(&conn)?;
 
         on_progress("ready", 100);
         Ok(conn)
