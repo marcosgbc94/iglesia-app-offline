@@ -943,12 +943,12 @@ export const StatsWorkspace: React.FC = () => {
       </div>
       )}
 
-      {/* Tables Row: Top 10 Projected + Recent Songs (matching CatalogWorkspace table cards) */}
+      {/* Rankings Row: Top 10 Projected + Recent Songs */}
       {activeSection === "rankings" && (
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 pb-2">
         {/* Top 10 Projected */}
         <div className="card-gradient rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/[0.07] via-card to-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">{t("statsExtra.topProjectedTitle")}</h2>
@@ -957,57 +957,66 @@ export const StatsWorkspace: React.FC = () => {
               {stats.topSongs.length}
             </span>
           </div>
-          <div className="px-2.5 pb-2.5 pt-1 flex-1 flex flex-col overflow-hidden">
-            <div className="rounded-xl border border-border/70 bg-background/70 flex-1 flex flex-col overflow-hidden">
-              <div className="surface-table-header px-3 py-1.5 grid grid-cols-[36px_1fr_80px] items-center">
-                <div>#</div>
-                <div>{t("statsExtra.colSong")}</div>
-                <div className="text-right">{t("statsExtra.colViews")}</div>
+          <div className="px-3 pb-3 pt-1 flex-1 flex flex-col">
+            {stats.topSongs.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center py-6">
+                <EmptyState
+                  compact
+                  icon={<TrendingUp className="h-5 w-5" />}
+                  title={t("statsExtra.topProjectedEmptyTitle")}
+                  description={t("statsExtra.topProjectedEmptyDesc")}
+                />
               </div>
-              <div className="divide-y divide-border/60">
-                {stats.topSongs.length === 0 ? (
-                  <EmptyState
-                    compact
-                    icon={<TrendingUp className="h-5 w-5" />}
-                    title={t("statsExtra.topProjectedEmptyTitle")}
-                    description={t("statsExtra.topProjectedEmptyDesc")}
-                  />
-                ) : (
-                  stats.topSongs.map((song, idx) => (
+            ) : (
+              <div className="divide-y divide-border/50">
+                {stats.topSongs.map((song, idx) => {
+                  const pct = Math.max(4, Math.round((song.views / maxViews) * 100));
+                  const rankClass =
+                    idx === 0
+                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/30"
+                      : idx === 1
+                        ? "bg-slate-500/15 text-slate-600 dark:text-slate-300 ring-1 ring-slate-400/30"
+                        : idx === 2
+                          ? "bg-orange-500/15 text-orange-600 dark:text-orange-400 ring-1 ring-orange-500/30"
+                          : "bg-muted/70 text-muted-foreground";
+                  return (
                     <button
                       key={song.uuid}
                       type="button"
                       onClick={() => openSongInHymnal(song.uuid)}
-                      className="w-full grid grid-cols-[36px_1fr_80px] items-center px-3 py-1.5 text-left hover:bg-accent/40 transition-colors"
+                      className="w-full flex items-center gap-3 px-2.5 py-2.5 text-left hover:bg-accent/45 transition-colors group"
                     >
-                      <span className="text-xs font-bold text-primary tabular-nums">{idx + 1}</span>
-                      <div className="min-w-0 pr-3 space-y-1">
-                        <div className="text-xs font-medium truncate">
+                      <span
+                        className={`h-6 w-6 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums shrink-0 ${rankClass}`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="text-xs font-semibold truncate group-hover:text-primary transition-colors">
                           {formatSongTitle(song.title)}
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                        <div className="h-1.5 w-full rounded-full bg-foreground/[0.08] dark:bg-white/[0.08] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-primary/75"
-                            style={{ width: `${Math.max(4, Math.round((song.views / maxViews) * 100))}%` }}
+                            className="h-full rounded-full bg-primary/80 transition-all"
+                            style={{ width: `${pct}%` }}
                           />
                         </div>
                       </div>
-                      <div className="text-right">
-                        <span className="inline-flex items-center justify-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums">
-                          {song.views}
-                        </span>
-                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums shrink-0">
+                        <Eye className="h-3 w-3 opacity-75" />
+                        {song.views}
+                      </span>
                     </button>
-                  ))
-                )}
+                  );
+                })}
               </div>
-            </div>
+            )}
           </div>
         </div>
 
         {/* Recent Songs */}
         <div className="card-gradient rounded-2xl border border-sky-500/20 bg-gradient-to-br from-sky-500/[0.07] via-card to-card shadow-sm flex flex-col overflow-hidden">
-          <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
+          <div className="px-5 pt-4 pb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-bold">{t("statsExtra.recentSongsTitle")}</h2>
@@ -1016,43 +1025,42 @@ export const StatsWorkspace: React.FC = () => {
               {stats.recentSongs.length}
             </span>
           </div>
-          <div className="px-2.5 pb-2.5 pt-1 flex-1 flex flex-col overflow-hidden">
-            <div className="rounded-xl border border-border/70 bg-background/70 flex-1 flex flex-col overflow-hidden">
-              <div className="surface-table-header px-3 py-1.5 grid grid-cols-[1fr_100px] items-center">
-                <div>{t("statsExtra.colSong")}</div>
-                <div className="text-right">{t("statsExtra.colDate")}</div>
+          <div className="px-3 pb-3 pt-1 flex-1 flex flex-col">
+            {stats.recentSongs.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center py-6">
+                <EmptyState
+                  compact
+                  icon={<Clock className="h-5 w-5" />}
+                  title={t("statsExtra.recentSongsEmptyTitle")}
+                  description={t("statsExtra.recentSongsEmptyDesc")}
+                />
               </div>
-              <div className="divide-y divide-border/60">
-                {stats.recentSongs.length === 0 ? (
-                  <EmptyState
-                    compact
-                    icon={<Clock className="h-5 w-5" />}
-                    title={t("statsExtra.recentSongsEmptyTitle")}
-                    description={t("statsExtra.recentSongsEmptyDesc")}
-                  />
-                ) : (
-                  stats.recentSongs.map((song) => (
-                    <button
-                      key={song.uuid}
-                      type="button"
-                      onClick={() => openSongInHymnal(song.uuid)}
-                      className="w-full grid grid-cols-[1fr_100px] items-center px-3 py-1.5 text-left hover:bg-accent/40 transition-colors"
-                    >
-                      <span className="text-xs font-medium truncate pr-3">
-                        {formatSongTitle(song.title)}
-                      </span>
-                      <span className="text-right text-[11px] text-muted-foreground tabular-nums">
-                        {formatDateByLocale(song.createdAt, locale, {
-                          year: "numeric",
-                          month: "2-digit",
-                          day: "2-digit",
-                        })}
-                      </span>
-                    </button>
-                  ))
-                )}
+            ) : (
+              <div className="divide-y divide-border/50">
+                {stats.recentSongs.map((song) => (
+                  <button
+                    key={song.uuid}
+                    type="button"
+                    onClick={() => openSongInHymnal(song.uuid)}
+                    className="w-full flex items-center gap-3 px-2.5 py-2.5 text-left hover:bg-accent/45 transition-colors group"
+                  >
+                    <span className="h-7 w-7 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 ring-1 ring-sky-500/20 flex items-center justify-center shrink-0">
+                      <Music className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="text-xs font-semibold truncate flex-1 min-w-0 group-hover:text-primary transition-colors">
+                      {formatSongTitle(song.title)}
+                    </span>
+                    <span className="rounded-full bg-muted/60 px-2.5 py-0.5 text-[11px] text-muted-foreground tabular-nums shrink-0">
+                      {formatDateByLocale(song.createdAt, locale, {
+                        year: "numeric",
+                        month: "2-digit",
+                        day: "2-digit",
+                      })}
+                    </span>
+                  </button>
+                ))}
               </div>
-            </div>
+            )}
           </div>
         </div>
       </section>

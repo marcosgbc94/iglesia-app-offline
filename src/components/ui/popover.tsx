@@ -23,6 +23,7 @@ export const Popover: React.FC<PopoverProps> = ({
 }) => {
   const triggerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
   const [pos, setPos] = useState<{
     left: number;
     top?: number;
@@ -30,38 +31,53 @@ export const Popover: React.FC<PopoverProps> = ({
     maxHeight?: number;
   } | null>(null);
 
-  const updatePosition = () => {
+  const resolvePortalContainer = (): HTMLElement => {
+    const dialogHost = triggerRef.current?.closest<HTMLElement>(".ui-dialog-content");
+    return dialogHost ?? document.body;
+  };
+
+  const updatePosition = (host?: HTMLElement) => {
     const triggerEl = triggerRef.current;
     const contentEl = contentRef.current;
     if (!triggerEl || !contentEl) return;
 
+    const targetHost = host ?? resolvePortalContainer();
     const tr = triggerEl.getBoundingClientRect();
     const cr = contentEl.getBoundingClientRect();
     const margin = 10;
 
-    let left = tr.left;
+    let vpLeft = tr.left;
     if (align === "end") {
-      left = tr.right - cr.width;
+      vpLeft = tr.right - cr.width;
     } else if (align === "center") {
-      left = tr.left + tr.width / 2 - cr.width / 2;
+      vpLeft = tr.left + tr.width / 2 - cr.width / 2;
     }
 
-    left = Math.max(margin, Math.min(left, window.innerWidth - cr.width - margin));
+    vpLeft = Math.max(margin, Math.min(vpLeft, window.innerWidth - cr.width - margin));
 
     const spaceBelow = window.innerHeight - tr.bottom - sideOffset - margin;
     const spaceAbove = tr.top - sideOffset - margin;
     const openAbove = spaceBelow < cr.height && spaceAbove > spaceBelow;
 
+    const isBody = targetHost === document.body;
+    const pr = isBody ? null : targetHost.getBoundingClientRect();
+    const left = pr ? vpLeft - pr.left : vpLeft;
+
     if (openAbove) {
+      const bottom = pr
+        ? pr.bottom - tr.top + sideOffset
+        : Math.max(margin, window.innerHeight - tr.top + sideOffset);
       setPos({
         left,
-        bottom: Math.max(margin, window.innerHeight - tr.top + sideOffset),
+        bottom,
         maxHeight: Math.max(160, spaceAbove),
       });
     } else {
+      const vpTop = Math.max(margin, tr.bottom + sideOffset);
+      const top = pr ? vpTop - pr.top : vpTop;
       setPos({
         left,
-        top: Math.max(margin, tr.bottom + sideOffset),
+        top,
         maxHeight: Math.max(160, spaceBelow),
       });
     }
@@ -70,16 +86,19 @@ export const Popover: React.FC<PopoverProps> = ({
   useLayoutEffect(() => {
     if (!open) {
       setPos(null);
+      setPortalContainer(null);
       return;
     }
-    updatePosition();
-    const onResize = () => updatePosition();
+    const host = resolvePortalContainer();
+    setPortalContainer(host);
+    updatePosition(host);
+    const onResize = () => updatePosition(host);
     window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onResize, true);
     const contentEl = contentRef.current;
     const observer =
       contentEl && typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => updatePosition())
+        ? new ResizeObserver(() => updatePosition(host))
         : null;
     if (observer && contentEl) {
       observer.observe(contentEl);
@@ -89,7 +108,7 @@ export const Popover: React.FC<PopoverProps> = ({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onResize, true);
     };
-  }, [open, align, sideOffset]);
+  }, [open, align, sideOffset, portalContainer]);
 
   useEffect(() => {
     if (!open) return;
@@ -142,6 +161,7 @@ export const Popover: React.FC<PopoverProps> = ({
           <div
             ref={contentRef}
             role="dialog"
+            data-popover-content="true"
             style={
               pos
                 ? {
@@ -153,13 +173,13 @@ export const Popover: React.FC<PopoverProps> = ({
                 : { top: -9999, left: -9999, visibility: "hidden" }
             }
             className={cn(
-              "fixed z-50 w-80 overflow-y-auto rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-2xl p-4 outline-none",
+              "pointer-events-auto fixed z-[60] w-80 overflow-y-auto rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-2xl p-4 outline-none",
               className
             )}
           >
             {children}
           </div>,
-          document.body
+          portalContainer ?? document.body
         )}
     </div>
   );

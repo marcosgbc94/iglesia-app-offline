@@ -1,19 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bookmark,
+  BookMarked,
+  BookOpen,
+  Clock,
   CopyPlus,
   ExternalLink,
   Eye,
+  FileText,
   Film,
+  Hash,
+  Heading,
   Image as ImageIcon,
   Info,
   LayoutGrid,
   Monitor,
   MoreVertical,
+  Music,
+  Music2,
   Palette,
+  Repeat,
   RotateCcw,
   Save,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
+  Timer,
   Trash2,
   Tv,
 } from "lucide-react";
@@ -52,7 +64,7 @@ import { confirmAction } from "@/stores/useConfirmStore";
 import { runWithLoading } from "@/stores/useLoadingStore";
 import { notifySuccess, showErrorDialog } from "@/stores/useNotificationStore";
 import { Button, RoundIconButton } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { OptionChecklist, OptionChecklistItem } from "@/components/ui/option-checklist";
 import {
   Dialog,
   DialogContent,
@@ -1480,252 +1492,223 @@ export const ProjectionStyleControls: React.FC<ProjectionStyleControlsProps> = (
             <span>{t("stylesExtra.elementsSection")}</span>
           </AccordionTrigger>
           <AccordionContent className="space-y-1.5">
-            {effectiveTarget === "stage" ? (
-              <>
-                {(
-                  [
-                    {
-                      key: "showSlideCounter" as const,
-                      label: t("stylesExtra.elStageCounterLabel"),
-                      desc: t("stylesExtra.elStageCounterDesc"),
-                    },
-                    {
-                      key: "showSectionHeader" as const,
-                      label: t("stylesExtra.elStageSectionLabel"),
-                      desc: t("stylesExtra.elStageSectionDesc"),
-                    },
-                    {
-                      key: "showStageTone" as const,
-                      label: t("stylesExtra.elStageToneLabel"),
-                      desc: t("stylesExtra.elStageToneDesc"),
-                    },
-                    {
-                      key: "showStageChords" as const,
-                      label: t("stylesExtra.elStageChordsLabel"),
-                      desc: t("stylesExtra.elStageChordsDesc"),
-                    },
-                    {
-                      key: "showStageClock" as const,
-                      label: t("stylesExtra.elStageClockLabel"),
-                      desc: t("stylesExtra.elStageClockDesc"),
-                    },
-                    {
-                      key: "showStageNextSlide" as const,
-                      label: t("stylesExtra.elStageNextLabel"),
-                      desc: t("stylesExtra.elStageNextDesc"),
-                    },
-                    {
-                      key: "showCredits" as const,
-                      label: t("stylesExtra.elHymnalCreditsLabel"),
-                      desc: t("stylesExtra.elHymnalCreditsDesc"),
-                    },
-                  ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-start gap-2 cursor-pointer hover:border-primary/40 transition-colors"
-                  >
-                    <Checkbox
+            <OptionChecklist>
+              {effectiveTarget === "stage" ? (
+                <>
+                  {(
+                    [
+                      {
+                        key: "showSlideCounter" as const,
+                        icon: <Hash />,
+                        label: t("stylesExtra.elStageCounterLabel"),
+                        desc: t("stylesExtra.elStageCounterDesc"),
+                      },
+                      {
+                        key: "showSectionHeader" as const,
+                        icon: <Heading />,
+                        label: t("stylesExtra.elStageSectionLabel"),
+                        desc: t("stylesExtra.elStageSectionDesc"),
+                      },
+                      {
+                        key: "showStageTone" as const,
+                        icon: <Music />,
+                        label: t("stylesExtra.elStageToneLabel"),
+                        desc: t("stylesExtra.elStageToneDesc"),
+                      },
+                      {
+                        key: "showStageChords" as const,
+                        icon: <Music2 />,
+                        label: t("stylesExtra.elStageChordsLabel"),
+                        desc: t("stylesExtra.elStageChordsDesc"),
+                      },
+                      {
+                        key: "showStageClock" as const,
+                        icon: <Clock />,
+                        label: t("stylesExtra.elStageClockLabel"),
+                        desc: t("stylesExtra.elStageClockDesc"),
+                      },
+                      {
+                        key: "showStageNextSlide" as const,
+                        icon: <SkipForward />,
+                        label: t("stylesExtra.elStageNextLabel"),
+                        desc: t("stylesExtra.elStageNextDesc"),
+                      },
+                      {
+                        key: "showCredits" as const,
+                        icon: <FileText />,
+                        label: t("stylesExtra.elHymnalCreditsLabel"),
+                        desc: t("stylesExtra.elHymnalCreditsDesc"),
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <OptionChecklistItem
+                      key={item.key}
                       checked={currentStyle[item.key]}
                       onCheckedChange={(checked) =>
-                        updateCurrentStyle({ [item.key]: Boolean(checked) }, true)
+                        updateCurrentStyle({ [item.key]: checked }, true)
                       }
-                      className="mt-0.5"
+                      icon={item.icon}
+                      title={item.label}
+                      description={item.desc}
                     />
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium leading-tight">{item.label}</div>
-                      <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                        {item.desc}
-                      </div>
-                    </div>
-                  </label>
-                ))}
-              </>
-            ) : context === "bible" ? (
-              <>
-                {(
-                  [
-                    {
-                      key: "showBibleInlineTitle" as const,
-                      label: t("stylesExtra.elBibleInlineTitleLabel"),
-                      desc: t("stylesExtra.elBibleInlineTitleDesc"),
-                    },
-                    {
-                      key: "showBibleSectionTitle" as const,
-                      label: t("stylesExtra.elBibleSectionTitleLabel"),
-                      desc: t("stylesExtra.elBibleSectionTitleDesc"),
-                    },
-                    {
-                      key: "showBibleSubtitleOnEverySlide" as const,
-                      label: t("stylesExtra.elBibleRepeatSubtitleLabel"),
-                      desc: t("stylesExtra.elBibleRepeatSubtitleDesc"),
-                      onlyWhenSubtitleOn: true,
-                    },
-                    {
-                      key: "showSlideCounter" as const,
-                      label: t("stylesExtra.elBibleCounterLabel"),
-                      desc: t("stylesExtra.elBibleCounterDesc"),
-                    },
-                    {
-                      key: "showBibleReference" as const,
-                      label: t("stylesExtra.elBibleReferenceLabel"),
-                      desc: t("stylesExtra.elBibleReferenceDesc"),
-                    },
-                    {
-                      key: "showCredits" as const,
-                      label: t("stylesExtra.elBibleCreditsLabel"),
-                      desc: t("stylesExtra.elBibleCreditsDesc"),
-                    },
-                  ] as const
-                )
-                  .filter(
-                    (item) =>
-                      !("onlyWhenSubtitleOn" in item && item.onlyWhenSubtitleOn) ||
-                      currentStyle.showBibleSectionTitle
+                  ))}
+                </>
+              ) : context === "bible" ? (
+                <>
+                  {(
+                    [
+                      {
+                        key: "showBibleInlineTitle" as const,
+                        icon: <BookOpen />,
+                        label: t("stylesExtra.elBibleInlineTitleLabel"),
+                        desc: t("stylesExtra.elBibleInlineTitleDesc"),
+                      },
+                      {
+                        key: "showBibleSectionTitle" as const,
+                        icon: <Bookmark />,
+                        label: t("stylesExtra.elBibleSectionTitleLabel"),
+                        desc: t("stylesExtra.elBibleSectionTitleDesc"),
+                      },
+                      {
+                        key: "showBibleSubtitleOnEverySlide" as const,
+                        icon: <Repeat />,
+                        label: t("stylesExtra.elBibleRepeatSubtitleLabel"),
+                        desc: t("stylesExtra.elBibleRepeatSubtitleDesc"),
+                        onlyWhenSubtitleOn: true,
+                      },
+                      {
+                        key: "showSlideCounter" as const,
+                        icon: <Hash />,
+                        label: t("stylesExtra.elBibleCounterLabel"),
+                        desc: t("stylesExtra.elBibleCounterDesc"),
+                      },
+                      {
+                        key: "showBibleReference" as const,
+                        icon: <BookMarked />,
+                        label: t("stylesExtra.elBibleReferenceLabel"),
+                        desc: t("stylesExtra.elBibleReferenceDesc"),
+                      },
+                      {
+                        key: "showCredits" as const,
+                        icon: <FileText />,
+                        label: t("stylesExtra.elBibleCreditsLabel"),
+                        desc: t("stylesExtra.elBibleCreditsDesc"),
+                      },
+                    ] as const
                   )
-                  .map((item) => (
-                    <label
-                      key={item.key}
-                      className={`rounded-xl border bg-background/70 px-2.5 py-2 flex items-start gap-2 cursor-pointer hover:border-primary/40 transition-colors ${
-                        "onlyWhenSubtitleOn" in item && item.onlyWhenSubtitleOn
-                          ? "ml-3 border-dashed"
-                          : ""
-                      }`}
-                    >
-                      <Checkbox
+                    .filter(
+                      (item) =>
+                        !("onlyWhenSubtitleOn" in item && item.onlyWhenSubtitleOn) ||
+                        currentStyle.showBibleSectionTitle
+                    )
+                    .map((item) => (
+                      <OptionChecklistItem
+                        key={item.key}
                         checked={currentStyle[item.key]}
                         onCheckedChange={(checked) =>
-                          updateCurrentStyle({ [item.key]: Boolean(checked) }, true)
+                          updateCurrentStyle({ [item.key]: checked }, true)
                         }
-                        className="mt-0.5"
+                        icon={item.icon}
+                        title={item.label}
+                        description={item.desc}
+                        indented={Boolean(
+                          "onlyWhenSubtitleOn" in item && item.onlyWhenSubtitleOn
+                        )}
                       />
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-medium leading-tight">{item.label}</div>
-                        <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                          {item.desc}
-                        </div>
-                      </div>
-                    </label>
+                    ))}
+                </>
+              ) : context === "alerts" ? (
+                <>
+                  {(
+                    [
+                      {
+                        key: "showSlideCounter" as const,
+                        icon: <Hash />,
+                        label: t("stylesExtra.elAlertCounterLabel"),
+                        desc: t("stylesExtra.elAlertCounterDesc"),
+                      },
+                      {
+                        key: "showSectionHeader" as const,
+                        icon: <Heading />,
+                        label: t("stylesExtra.elAlertHeaderLabel"),
+                        desc: t("stylesExtra.elAlertHeaderDesc"),
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <OptionChecklistItem
+                      key={item.key}
+                      checked={currentStyle[item.key]}
+                      onCheckedChange={(checked) =>
+                        updateCurrentStyle({ [item.key]: checked }, true)
+                      }
+                      icon={item.icon}
+                      title={item.label}
+                      description={item.desc}
+                    />
                   ))}
-              </>
-            ) : context === "alerts" ? (
-              <>
-                {(
-                  [
-                    {
-                      key: "showSlideCounter" as const,
-                      label: t("stylesExtra.elAlertCounterLabel"),
-                      desc: t("stylesExtra.elAlertCounterDesc"),
-                    },
-                    {
-                      key: "showSectionHeader" as const,
-                      label: t("stylesExtra.elAlertHeaderLabel"),
-                      desc: t("stylesExtra.elAlertHeaderDesc"),
-                    },
-                  ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-start gap-2 cursor-pointer hover:border-primary/40 transition-colors"
-                  >
-                    <Checkbox
+                </>
+              ) : (
+                <>
+                  {(
+                    [
+                      {
+                        key: "showSlideCounter" as const,
+                        icon: <Hash />,
+                        label: t("stylesExtra.elHymnalCounterLabel"),
+                        desc: t("stylesExtra.elHymnalCounterDesc"),
+                      },
+                      {
+                        key: "showSectionHeader" as const,
+                        icon: <Heading />,
+                        label: t("stylesExtra.elHymnalSectionLabel"),
+                        desc: t("stylesExtra.elHymnalSectionDesc"),
+                      },
+                      {
+                        key: "showCredits" as const,
+                        icon: <FileText />,
+                        label: t("stylesExtra.elHymnalCreditsLabel"),
+                        desc: t("stylesExtra.elHymnalCreditsDesc"),
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <OptionChecklistItem
+                      key={item.key}
                       checked={currentStyle[item.key]}
                       onCheckedChange={(checked) =>
-                        updateCurrentStyle({ [item.key]: Boolean(checked) }, true)
+                        updateCurrentStyle({ [item.key]: checked }, true)
                       }
-                      className="mt-0.5"
+                      icon={item.icon}
+                      title={item.label}
+                      description={item.desc}
                     />
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium leading-tight">{item.label}</div>
-                      <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                        {item.desc}
-                      </div>
-                    </div>
-                  </label>
-                ))}
-              </>
-            ) : (
-              <>
-                {(
-                  [
-                    {
-                      key: "showSlideCounter" as const,
-                      label: t("stylesExtra.elHymnalCounterLabel"),
-                      desc: t("stylesExtra.elHymnalCounterDesc"),
-                    },
-                    {
-                      key: "showSectionHeader" as const,
-                      label: t("stylesExtra.elHymnalSectionLabel"),
-                      desc: t("stylesExtra.elHymnalSectionDesc"),
-                    },
-                    {
-                      key: "showCredits" as const,
-                      label: t("stylesExtra.elHymnalCreditsLabel"),
-                      desc: t("stylesExtra.elHymnalCreditsDesc"),
-                    },
-                  ] as const
-                ).map((item) => (
-                  <label
-                    key={item.key}
-                    className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-start gap-2 cursor-pointer hover:border-primary/40 transition-colors"
-                  >
-                    <Checkbox
-                      checked={currentStyle[item.key]}
-                      onCheckedChange={(checked) =>
-                        updateCurrentStyle({ [item.key]: Boolean(checked) }, true)
-                      }
-                      className="mt-0.5"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-medium leading-tight">{item.label}</div>
-                      <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                        {item.desc}
-                      </div>
-                    </div>
-                  </label>
-                ))}
-              </>
-            )}
+                  ))}
+                </>
+              )}
 
-            {effectiveTarget === "projector" && (
-              <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-start gap-2 cursor-pointer hover:border-primary/40 transition-colors">
-                <Checkbox
+              {effectiveTarget === "projector" && (
+                <OptionChecklistItem
                   checked={currentStyle.showSlideProgressBar}
                   onCheckedChange={(checked) =>
-                    updateCurrentStyle({ showSlideProgressBar: Boolean(checked) }, true)
+                    updateCurrentStyle({ showSlideProgressBar: checked }, true)
                   }
-                  className="mt-0.5"
+                  icon={<SlidersHorizontal />}
+                  title={t("stylesExtra.elSlideProgressBarLabel")}
+                  description={t("stylesExtra.elSlideProgressBarDesc")}
                 />
-                <div className="min-w-0">
-                  <div className="text-[11px] font-medium leading-tight">
-                    {t("stylesExtra.elSlideProgressBarLabel")}
-                  </div>
-                  <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                    {t("stylesExtra.elSlideProgressBarDesc")}
-                  </div>
-                </div>
-              </label>
-            )}
+              )}
 
-            {effectiveTarget === "projector" && context === "hymnal" && (
-              <label className="rounded-xl border bg-background/70 px-2.5 py-2 flex items-start gap-2 cursor-pointer hover:border-primary/40 transition-colors">
-                <Checkbox
+              {effectiveTarget === "projector" && context === "hymnal" && (
+                <OptionChecklistItem
                   checked={currentStyle.showAutoplayCountdown}
                   onCheckedChange={(checked) =>
-                    updateCurrentStyle({ showAutoplayCountdown: Boolean(checked) }, true)
+                    updateCurrentStyle({ showAutoplayCountdown: checked }, true)
                   }
-                  className="mt-0.5"
+                  icon={<Timer />}
+                  title={t("stylesExtra.elAutoplayCountdownLabel")}
+                  description={t("stylesExtra.elAutoplayCountdownDesc")}
                 />
-                <div className="min-w-0">
-                  <div className="text-[11px] font-medium leading-tight">
-                    {t("stylesExtra.elAutoplayCountdownLabel")}
-                  </div>
-                  <div className="text-[10px] text-muted-foreground leading-snug mt-0.5">
-                    {t("stylesExtra.elAutoplayCountdownDesc")}
-                  </div>
-                </div>
-              </label>
-            )}
+              )}
+            </OptionChecklist>
 
             <ScreensaverLogoInfoBanner />
           </AccordionContent>

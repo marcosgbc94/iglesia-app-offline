@@ -24,22 +24,66 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+function isInsidePopoverContent(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        "[data-popover-content='true'], [data-radix-select-viewport], [role='listbox']"
+      )
+    )
+  );
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { hideClose?: boolean }
->(({ className, children, hideClose, ...props }, ref) => {
-  const { t } = useT();
-  return (
-    <DialogPortal>
-      <DialogOverlay />
-      <DialogPrimitive.Content
-        ref={ref}
-        className={cn(
-          "ui-dialog-content fixed left-1/2 top-1/2 z-50 flex flex-col w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border bg-popover text-popover-foreground p-5 shadow-2xl overflow-hidden focus:outline-none",
-          className
-        )}
-        {...props}
-      >
+>(
+  (
+    {
+      className,
+      children,
+      hideClose,
+      onPointerDownOutside,
+      onInteractOutside,
+      onFocusOutside,
+      ...props
+    },
+    ref
+  ) => {
+    const { t } = useT();
+    return (
+      <DialogPortal>
+        <DialogOverlay />
+        <DialogPrimitive.Content
+          ref={ref}
+          onPointerDownOutside={(e) => {
+            if (isInsidePopoverContent(e.target)) {
+              e.preventDefault();
+              return;
+            }
+            onPointerDownOutside?.(e);
+          }}
+          onInteractOutside={(e) => {
+            if (isInsidePopoverContent(e.target)) {
+              e.preventDefault();
+              return;
+            }
+            onInteractOutside?.(e);
+          }}
+          onFocusOutside={(e) => {
+            if (isInsidePopoverContent(e.target)) {
+              e.preventDefault();
+              return;
+            }
+            onFocusOutside?.(e);
+          }}
+          className={cn(
+            "ui-dialog-content fixed left-1/2 top-1/2 z-50 flex flex-col w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border bg-popover text-popover-foreground p-5 shadow-2xl focus:outline-none",
+            className
+          )}
+          {...props}
+        >
         {children}
         {!hideClose && (
           <DialogPrimitive.Close

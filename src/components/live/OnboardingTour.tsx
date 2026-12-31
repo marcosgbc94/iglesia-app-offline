@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  Church,
   Compass,
   LayoutGrid,
   Megaphone,
@@ -122,6 +123,15 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       tip: t("tour.displaysTip"),
       icon: <Monitor className="h-4 w-4 text-sky-500" />,
       placement: "top",
+    },
+    {
+      id: "profile-menu",
+      selector: '[data-tour="profile-menu"]',
+      title: t("tour.profileMenuTitle"),
+      description: t("tour.profileMenuDesc"),
+      tip: t("tour.profileMenuTip"),
+      icon: <Church className="h-4 w-4 text-primary" />,
+      placement: "bottom",
     },
   ];
 

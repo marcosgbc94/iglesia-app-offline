@@ -1079,17 +1079,39 @@ export const BibleWorkspace: React.FC = () => {
 
           {/* Bible / Book / Chapter Selectors (shadcn Select pill group) */}
           <div className="px-3.5 py-2.5 shrink-0 text-xs">
-            <div className="grid grid-cols-[minmax(0,92px)_minmax(0,1fr)_78px] w-full rounded-full border border-input bg-background shadow-sm overflow-hidden divide-x divide-input focus-within:ring-1 focus-within:ring-ring">
+            <div className="grid grid-cols-[minmax(0,108px)_minmax(0,1fr)_76px] w-full rounded-full border border-input bg-background shadow-sm overflow-hidden divide-x divide-input focus-within:ring-1 focus-within:ring-ring">
               <Select
                 value={selectedBibleCode || ""}
                 onValueChange={handleSelectBible}
               >
                 <SelectTrigger
                   aria-label={t("bibleExtra.bibleVersionAria")}
-                  title={activeBible?.name ?? t("bibleExtra.bibleVersionAria")}
-                  className="h-8 min-w-0 w-full border-0 rounded-none bg-transparent shadow-none pl-3 pr-1.5 text-[11px] font-medium gap-1 focus:ring-0"
+                  title={
+                    activeBible
+                      ? `${activeBible.code} — ${activeBible.name}`
+                      : t("bibleExtra.bibleVersionAria")
+                  }
+                  className="h-8 min-w-0 w-full border-0 rounded-none bg-transparent shadow-none pl-2.5 pr-1.5 text-[11px] font-medium gap-1 focus:ring-0"
                 >
-                  <SelectValue placeholder={t("bibleExtra.bibleOptionPlaceholder")} />
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden">
+                    {activeBible ? (
+                      <>
+                        {activeBible.color && (
+                          <span
+                            className="h-2 w-2 rounded-full shrink-0 ring-1 ring-black/15 dark:ring-white/20"
+                            style={{ backgroundColor: activeBible.color }}
+                          />
+                        )}
+                        <span className="font-semibold truncate whitespace-nowrap">
+                          {activeBible.code}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground truncate whitespace-nowrap">
+                        {t("bibleExtra.bibleOptionPlaceholder")}
+                      </span>
+                    )}
+                  </div>
                 </SelectTrigger>
                 <SelectContent>
                   {bibles.map((b) => (

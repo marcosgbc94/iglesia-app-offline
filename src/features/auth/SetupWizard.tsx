@@ -27,6 +27,8 @@ import { useProjectionStore } from "@/stores/useProjectionStore";
 import { Button, RoundIconButton } from "@/components/ui/button";
 import { Stepper, type StepperStep } from "@/components/ui/stepper";
 import { Input } from "@/components/ui/primitives";
+import { Switch } from "@/components/ui/switch";
+import { formatPersonDisplay } from "@/features/settings/PeopleSectionPanel";
 import {
   Select,
   SelectContent,
@@ -49,7 +51,7 @@ interface DraftAdditionalUser {
   id: string;
   username: string;
   displayName: string;
-  displayTouched: boolean;
+  usePersonName: boolean;
   password: string;
   role: UserRole;
   reference: PersonReference;
@@ -83,7 +85,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
   const [adminLastName, setAdminLastName] = useState("");
   const [adminMotherLastName, setAdminMotherLastName] = useState("");
   const [adminDisplayName, setAdminDisplayName] = useState(() => t("auth.roleAdmin"));
-  const [adminDisplayTouched, setAdminDisplayTouched] = useState(false);
+  const [adminUsePersonName, setAdminUsePersonName] = useState(true);
   const [adminPassword, setAdminPassword] = useState("");
   const [adminPasswordConfirm, setAdminPasswordConfirm] = useState("");
   const [additionalUsers, setAdditionalUsers] = useState<DraftAdditionalUser[]>([]);
@@ -130,10 +132,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
     }
     setSubmitting(true);
     try {
-      const computedAdminDisplay =
-        adminDisplayName.trim() ||
-        [adminFirstName.trim(), adminLastName.trim()].filter(Boolean).join(" ") ||
-        t("auth.roleAdmin");
+      const adminPersonFullName = formatPersonDisplay({
+        firstName: adminFirstName,
+        lastName: adminLastName,
+        motherLastName: adminMotherLastName || null,
+      });
+      const computedAdminDisplay = adminUsePersonName
+        ? adminPersonFullName || t("auth.roleAdmin")
+        : adminDisplayName.trim() || adminPersonFullName || t("auth.roleAdmin");
       const res = await api.runInitialSetup({
         churchName: churchName.trim(),
         address: address.trim() || undefined,
@@ -148,21 +154,28 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
           motherLastName: adminMotherLastName.trim() || null,
           reference: adminReference,
         },
-        additionalUsers: additionalUsers.map((extra) => ({
-          username: extra.username.trim(),
-          displayName:
-            extra.displayName.trim() ||
-            [extra.firstName.trim(), extra.lastName.trim()].filter(Boolean).join(" "),
-          password: extra.password,
-          role: extra.role,
-          linkToAdminPerson: false,
-          person: {
-            firstName: extra.firstName.trim(),
-            lastName: extra.lastName.trim(),
-            motherLastName: extra.motherLastName.trim() || null,
-            reference: extra.reference,
-          },
-        })),
+        additionalUsers: additionalUsers.map((extra) => {
+          const extraFullName = formatPersonDisplay({
+            firstName: extra.firstName,
+            lastName: extra.lastName,
+            motherLastName: extra.motherLastName || null,
+          });
+          return {
+            username: extra.username.trim(),
+            displayName: extra.usePersonName
+              ? extraFullName
+              : extra.displayName.trim() || extraFullName,
+            password: extra.password,
+            role: extra.role,
+            linkToAdminPerson: false,
+            person: {
+              firstName: extra.firstName.trim(),
+              lastName: extra.lastName.trim(),
+              motherLastName: extra.motherLastName.trim() || null,
+              reference: extra.reference,
+            },
+          };
+        }),
       });
       if (churchLogoDataUrl) {
         useProjectionStore.getState().setScreensaverLogo({
@@ -412,8 +425,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                     onChange={(e) => {
                       const v = e.target.value;
                       setAdminFirstName(v);
-                      if (!adminDisplayTouched) {
-                        const auto = [v.trim(), adminLastName.trim()].filter(Boolean).join(" ");
+                      if (adminUsePersonName) {
+                        const auto = formatPersonDisplay({
+                          firstName: v,
+                          lastName: adminLastName,
+                          motherLastName: adminMotherLastName || null,
+                        });
                         setAdminDisplayName(auto || t("auth.roleAdmin"));
                       }
                     }}
@@ -428,8 +445,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                     onChange={(e) => {
                       const v = e.target.value;
                       setAdminLastName(v);
-                      if (!adminDisplayTouched) {
-                        const auto = [adminFirstName.trim(), v.trim()].filter(Boolean).join(" ");
+                      if (adminUsePersonName) {
+                        const auto = formatPersonDisplay({
+                          firstName: adminFirstName,
+                          lastName: v,
+                          motherLastName: adminMotherLastName || null,
+                        });
                         setAdminDisplayName(auto || t("auth.roleAdmin"));
                       }
                     }}
@@ -441,9 +462,43 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                     maxLength={80}
                     value={adminMotherLastName}
                     placeholder={t("people.motherLastNamePlaceholder")}
-                    onChange={(e) => setAdminMotherLastName(e.target.value)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setAdminMotherLastName(v);
+                      if (adminUsePersonName) {
+                        const auto = formatPersonDisplay({
+                          firstName: adminFirstName,
+                          lastName: adminLastName,
+                          motherLastName: v || null,
+                        });
+                        setAdminDisplayName(auto || t("auth.roleAdmin"));
+                      }
+                    }}
                   />
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/25 px-3 py-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium">{t("people.usePersonNameToggle")}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {t("people.usePersonNameToggleDesc")}
+                  </div>
+                </div>
+                <Switch
+                  checked={adminUsePersonName}
+                  onCheckedChange={(checked) => {
+                    setAdminUsePersonName(checked);
+                    if (checked) {
+                      const auto = formatPersonDisplay({
+                        firstName: adminFirstName,
+                        lastName: adminLastName,
+                        motherLastName: adminMotherLastName || null,
+                      });
+                      setAdminDisplayName(auto || t("auth.roleAdmin"));
+                    }
+                  }}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -465,8 +520,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                     leftIcon={<User />}
                     maxLength={80}
                     value={adminDisplayName}
+                    disabled={adminUsePersonName}
                     onChange={(e) => {
-                      setAdminDisplayTouched(true);
+                      setAdminUsePersonName(false);
                       setAdminDisplayName(e.target.value);
                     }}
                   />
@@ -517,7 +573,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                         id: `${Date.now()}-${prev.length}`,
                         username: "",
                         displayName: "",
-                        displayTouched: false,
+                        usePersonName: true,
                         password: "",
                         role: "Editor",
                         reference: "hno",
@@ -603,11 +659,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                         setAdditionalUsers((prev) =>
                           prev.map((u, i) => {
                             if (i !== idx) return u;
-                            const auto = [v.trim(), u.lastName.trim()].filter(Boolean).join(" ");
+                            const auto = formatPersonDisplay({
+                              firstName: v,
+                              lastName: u.lastName,
+                              motherLastName: u.motherLastName || null,
+                            });
                             return {
                               ...u,
                               firstName: v,
-                              displayName: u.displayTouched ? u.displayName : auto,
+                              displayName: u.usePersonName ? auto : u.displayName,
                             };
                           })
                         );
@@ -622,11 +682,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                         setAdditionalUsers((prev) =>
                           prev.map((u, i) => {
                             if (i !== idx) return u;
-                            const auto = [u.firstName.trim(), v.trim()].filter(Boolean).join(" ");
+                            const auto = formatPersonDisplay({
+                              firstName: u.firstName,
+                              lastName: v,
+                              motherLastName: u.motherLastName || null,
+                            });
                             return {
                               ...u,
                               lastName: v,
-                              displayName: u.displayTouched ? u.displayName : auto,
+                              displayName: u.usePersonName ? auto : u.displayName,
                             };
                           })
                         );
@@ -636,11 +700,48 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                       maxLength={80}
                       value={extra.motherLastName}
                       placeholder={t("people.motherLastNamePlaceholder")}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const v = e.target.value;
                         setAdditionalUsers((prev) =>
-                          prev.map((u, i) =>
-                            i === idx ? { ...u, motherLastName: e.target.value } : u
-                          )
+                          prev.map((u, i) => {
+                            if (i !== idx) return u;
+                            const auto = formatPersonDisplay({
+                              firstName: u.firstName,
+                              lastName: u.lastName,
+                              motherLastName: v || null,
+                            });
+                            return {
+                              ...u,
+                              motherLastName: v,
+                              displayName: u.usePersonName ? auto : u.displayName,
+                            };
+                          })
+                        );
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5">
+                    <span className="text-[11px] text-muted-foreground">
+                      {t("people.usePersonNameToggle")}
+                    </span>
+                    <Switch
+                      checked={extra.usePersonName}
+                      onCheckedChange={(checked) =>
+                        setAdditionalUsers((prev) =>
+                          prev.map((u, i) => {
+                            if (i !== idx) return u;
+                            const auto = formatPersonDisplay({
+                              firstName: u.firstName,
+                              lastName: u.lastName,
+                              motherLastName: u.motherLastName || null,
+                            });
+                            return {
+                              ...u,
+                              usePersonName: checked,
+                              displayName: checked ? auto : u.displayName,
+                            };
+                          })
                         )
                       }
                     />
@@ -667,13 +768,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({ onCompleted }) => {
                       leftIcon={<User />}
                       maxLength={80}
                       value={extra.displayName}
+                      disabled={extra.usePersonName}
                       placeholder={t("setup.displayNameLabel")}
                       onChange={(e) => {
                         const v = e.target.value;
                         setAdditionalUsers((prev) =>
                           prev.map((u, i) =>
                             i === idx
-                              ? { ...u, displayName: v, displayTouched: v.trim().length > 0 }
+                              ? { ...u, displayName: v, usePersonName: false }
                               : u
                           )
                         );

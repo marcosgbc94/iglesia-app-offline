@@ -1584,6 +1584,7 @@ export const OperatorShell: React.FC<OperatorShellProps> = ({ onLockSession }) =
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
+                  data-tour="profile-menu"
                   className="ml-1 h-9 p-0.5 pr-2.5 rounded-full hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-all duration-150 flex items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <span className="h-8 w-8 rounded-full bg-primary/15 text-primary ring-1 ring-primary/25 flex items-center justify-center shrink-0">
