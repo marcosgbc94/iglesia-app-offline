@@ -75,13 +75,13 @@ fn test_auth_roles_permissions_and_recovery() {
             ccli_number: Some("123456".to_string()),
             admin_username: "admin".to_string(),
             admin_display_name: "Administrador".to_string(),
-            admin_password: "secret-admin-pass".to_string(),
+            admin_password: "SecretAdmin1!".to_string(),
             admin_person: None,
             additional_users: vec![
                 AdditionalUserInput {
                     username: "editor1".to_string(),
                     display_name: "Editor Música".to_string(),
-                    password: "editor-pass".to_string(),
+                    password: "EditorPass1!".to_string(),
                     role: UserRole::Editor,
                     person: None,
                     link_to_admin_person: false,
@@ -89,7 +89,7 @@ fn test_auth_roles_permissions_and_recovery() {
                 AdditionalUserInput {
                     username: "viewer1".to_string(),
                     display_name: "Visualizador Extra".to_string(),
-                    password: "viewer-pass".to_string(),
+                    password: "ViewerPass1!".to_string(),
                     role: UserRole::Viewer,
                     person: None,
                     link_to_admin_person: false,
@@ -109,7 +109,7 @@ fn test_auth_roles_permissions_and_recovery() {
         auth_service::set_church_account_password(
             &conn,
             &setup.admin_user,
-            "secret-admin-pass",
+            "SecretAdmin1!",
             Some("1234")
         ),
         Err(AppError::Validation(_))
@@ -118,7 +118,7 @@ fn test_auth_roles_permissions_and_recovery() {
         auth_service::set_church_account_password(
             &conn,
             &setup.admin_user,
-            "secret-admin-pass",
+            "SecretAdmin1!",
             Some("iglesia")
         ),
         Err(AppError::Validation(_))
@@ -128,18 +128,18 @@ fn test_auth_roles_permissions_and_recovery() {
     auth_service::set_church_account_password(
         &conn,
         &setup.admin_user,
-        "secret-admin-pass",
-        Some("iglesia123"),
+        "SecretAdmin1!",
+        Some("Iglesia123!"),
     )
     .unwrap();
     assert!(auth_service::authenticate_user(&conn, &setup.church_account.uuid, None).is_err());
-    assert!(auth_service::authenticate_user(&conn, &setup.church_account.uuid, Some("iglesia123")).is_ok());
+    assert!(auth_service::authenticate_user(&conn, &setup.church_account.uuid, Some("Iglesia123!")).is_ok());
 
     // Admin removes password on "Mi Iglesia" -> passwordless login works again
     auth_service::set_church_account_password(
         &conn,
         &setup.admin_user,
-        "secret-admin-pass",
+        "SecretAdmin1!",
         None,
     )
     .unwrap();
@@ -150,10 +150,10 @@ fn test_auth_roles_permissions_and_recovery() {
         &conn,
         "admin",
         &setup.recovery_code,
-        "new-admin-pass",
+        "NewAdminPass1!",
     )
     .unwrap();
-    assert!(auth_service::authenticate_user(&conn, &setup.admin_user.uuid, Some("new-admin-pass")).is_ok());
+    assert!(auth_service::authenticate_user(&conn, &setup.admin_user.uuid, Some("NewAdminPass1!")).is_ok());
 
     let users = auth_service::list_active_users(&conn).unwrap();
     let editor = users.iter().find(|u| u.username == "editor1").unwrap().clone();
@@ -354,7 +354,7 @@ fn test_auth_roles_permissions_and_recovery() {
         "Editor Música",
         UserRole::Editor,
         true,
-        Some("editor-pass"),
+        Some("EditorPass1!"),
         Some("NewPass123!"),
         None,
     )
@@ -387,7 +387,7 @@ fn test_local_media_security_and_video_never_cloud_synced() {
             ccli_number: None,
             admin_username: "admin".into(),
             admin_display_name: "Admin".into(),
-            admin_password: "password123".into(),
+            admin_password: "Password123!".into(),
             admin_person: None,
             additional_users: vec![],
         },
@@ -570,7 +570,7 @@ fn test_catalog_active_flag_and_virtual_delete_vigencia() {
             ccli_number: None,
             admin_username: "admin".into(),
             admin_display_name: "Admin".into(),
-            admin_password: "password123".into(),
+            admin_password: "Password123!".into(),
             admin_person: None,
             additional_users: vec![],
         },
