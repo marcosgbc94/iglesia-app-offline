@@ -597,7 +597,7 @@ fn test_catalog_active_flag_and_virtual_delete_vigencia() {
     assert_eq!(deleted_list[0].deleted_by_name.as_deref(), Some("Admin"));
 
     // Non-admin cannot restore; Admin restores cleanly
-    let editor = auth_service::create_user_internal(&conn, "ed_audit", "Editor", "pass1234", UserRole::Editor).unwrap();
+    let editor = auth_service::create_user_internal(&conn, "ed_audit", "Editor", "Pass1234!", UserRole::Editor).unwrap();
     assert!(matches!(
         catalog_service::restore_author(&conn, &editor, &author.uuid),
         Err(AppError::Forbidden(_))
