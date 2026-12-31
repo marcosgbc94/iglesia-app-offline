@@ -173,7 +173,6 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         );
 
         CREATE INDEX IF NOT EXISTS idx_canciones_titulo ON canciones(titulo);
-        CREATE INDEX IF NOT EXISTS idx_canciones_vigencia ON canciones(vigencia);
 
         CREATE TABLE IF NOT EXISTS cancion_medios_locales (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -194,10 +193,6 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             eliminado_por TEXT,
             actualizado_en TEXT NOT NULL
         );
-
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_cancion_medios_locales_activo
-            ON cancion_medios_locales (cancion_uuid, tipo_medio)
-            WHERE activo = 1 AND vigencia = 1;
 
         CREATE TABLE IF NOT EXISTS cancion_diapositivas (
             uuid TEXT PRIMARY KEY,
@@ -568,6 +563,24 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             nota TEXT,
             orden INTEGER NOT NULL DEFAULT 0
         );
+
+        CREATE TABLE IF NOT EXISTS assets_fondo (
+            uuid TEXT PRIMARY KEY,
+            usuario_uuid TEXT NOT NULL,
+            nombre TEXT NOT NULL,
+            tipo TEXT NOT NULL,
+            ruta_relativa TEXT NOT NULL,
+            es_sistema INTEGER NOT NULL DEFAULT 0,
+            creado_por TEXT,
+            fecha_creacion TEXT NOT NULL,
+            modificado_por TEXT,
+            fecha_modificacion TEXT NOT NULL,
+            eliminado_en TEXT,
+            eliminado_por TEXT,
+            activo INTEGER NOT NULL DEFAULT 1,
+            vigencia INTEGER NOT NULL DEFAULT 1,
+            actualizado_en TEXT NOT NULL
+        );
         "#,
     )?;
 
@@ -601,25 +614,6 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
             creado_en TEXT NOT NULL,
             ultimo_error TEXT
         );
-
-        CREATE TABLE IF NOT EXISTS assets_fondo (
-            uuid TEXT PRIMARY KEY,
-            usuario_uuid TEXT NOT NULL,
-            nombre TEXT NOT NULL,
-            tipo TEXT NOT NULL,
-            ruta_relativa TEXT NOT NULL,
-            es_sistema INTEGER NOT NULL DEFAULT 0,
-            creado_por TEXT,
-            fecha_creacion TEXT NOT NULL,
-            modificado_por TEXT,
-            fecha_modificacion TEXT NOT NULL,
-            eliminado_en TEXT,
-            eliminado_por TEXT,
-            activo INTEGER NOT NULL DEFAULT 1,
-            vigencia INTEGER NOT NULL DEFAULT 1,
-            actualizado_en TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_assets_fondo_vigencia ON assets_fondo(vigencia, activo, tipo);
         "#,
     )?;
 
@@ -640,8 +634,17 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
         ("etiquetas", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
         ("etiquetas", "eliminado_en", "TEXT"),
         ("etiquetas", "eliminado_por", "TEXT"),
+        ("canciones", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
         ("canciones", "eliminado_en", "TEXT"),
         ("canciones", "eliminado_por", "TEXT"),
+        ("cancion_medios_locales", "activo", "INTEGER NOT NULL DEFAULT 1"),
+        ("cancion_medios_locales", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("cancion_medios_locales", "eliminado_en", "TEXT"),
+        ("cancion_medios_locales", "eliminado_por", "TEXT"),
+        ("assets_fondo", "activo", "INTEGER NOT NULL DEFAULT 1"),
+        ("assets_fondo", "vigencia", "INTEGER NOT NULL DEFAULT 1"),
+        ("assets_fondo", "eliminado_en", "TEXT"),
+        ("assets_fondo", "eliminado_por", "TEXT"),
         ("canciones", "titulo_alternativo", "TEXT"),
         ("canciones", "genero_musical_uuid", "TEXT"),
         ("canciones", "anio", "INTEGER"),
@@ -739,6 +742,11 @@ pub fn apply_migrations(conn: &Connection) -> AppResult<()> {
 
     conn.execute_batch(
         r#"
+        CREATE INDEX IF NOT EXISTS idx_canciones_vigencia ON canciones(vigencia);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_cancion_medios_locales_activo
+            ON cancion_medios_locales (cancion_uuid, tipo_medio)
+            WHERE activo = 1 AND vigencia = 1;
+        CREATE INDEX IF NOT EXISTS idx_assets_fondo_vigencia ON assets_fondo(vigencia, activo, tipo);
         CREATE INDEX IF NOT EXISTS idx_canciones_grupo_version ON canciones(grupo_version_uuid);
         CREATE INDEX IF NOT EXISTS idx_usuarios_persona ON usuarios(persona_uuid);
         CREATE INDEX IF NOT EXISTS idx_usuario_roles_usuario ON usuario_roles(usuario_uuid);
